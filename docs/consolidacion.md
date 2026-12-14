@@ -48,6 +48,4 @@ Las ocho specs se escribieron en threads separados y algunas quedaron con datos 
 
 - Nombres finales de la facción hostil, de los Núcleos y de los modos (arte / PvE).
 - Verificar que "Hardpoint" esté libre en Roblox y decidir el subtítulo ("Mech Combat").
-- `.gitignore` ignora `*.rbxm`, pero el flujo de syncback (T6) guarda modelos `.rbxm` en `assets/`: en Fase 0 añadir la excepción `!assets/**`.
-- Blink todavía no está en `rokit.toml` ni existe `scripts/test.ps1`; se añaden en Fase 0.
-- `default.project.json` todavía no mapea `ReplicatedStorage/Assets` a `assets/`; se añade en Fase 0 junto con `syncback.project.json`.
+- ~~Excepción `!assets/**` en `.gitignore`, Blink en `rokit.toml`, `scripts/test.ps1`, mapeo de `ReplicatedStorage/Assets` y `syncback.project.json`~~: resueltos en Fase 0 (rama `phase0/toolchain`). El archivo de red es `network/game.blink` (no `juego.blink`, por la regla de código en inglés).

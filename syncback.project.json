@@ -1,0 +1,19 @@
+{
+	"name": "MechaTycoonAssets",
+	"tree": {
+		"$className": "DataModel",
+		"ReplicatedStorage": {
+			"$className": "ReplicatedStorage",
+			"Assets": {
+				"$className": "Folder",
+				"$path": "assets"
+			}
+		}
+	},
+	"syncbackRules": {
+		"ignoreProperties": {
+			"Instance": ["SerializedOverrides", "ExplorerIconContent"]
+		},
+		"syncCurrentCamera": false
+	}
+}

@@ -18,3 +18,9 @@ sourcemap.json
 # OS / editor
 .DS_Store
 Thumbs.db
+
+# Exception: models written by `rojo syncback` (docs/arquitectura-tecnica.md, T6)
+!assets/**
+
+# Place copies used as syncback input
+snapshots/

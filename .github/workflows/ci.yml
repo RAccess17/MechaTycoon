@@ -1,0 +1,29 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  check:
+    # Windows matches the dev machine; the scripts are PowerShell.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: CompeyDev/setup-rokit@v0.2.1
+
+      - name: Install tools
+        run: rokit install --no-trust-check
+
+      - name: Checks (blink, format, lint, types)
+        shell: pwsh
+        run: ./scripts/check.ps1
+
+      - name: Generated network code is up to date
+        shell: pwsh
+        run: git diff --exit-code -- src/shared/Net
+
+      - name: Tests (Lune)
+        shell: pwsh
+        run: ./scripts/test.ps1
