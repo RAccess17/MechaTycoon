@@ -1,0 +1,387 @@
+# Hardpoint: dirección de arte con Parts
+
+> Spec aprobada por RAccess17 (diciembre de 2026). Origen: [Claude Doc](https://claude.ai/artifact/71UQYwYDW4cASrPtrWxX4E). Las correcciones de la consolidación ya están aplicadas; el registro está en [consolidacion.md](consolidacion.md).
+
+Todo el arte del juego se construye con Parts de Roblox, sin Blender ni free models, y debe correr bien en móvil. Este documento fija las reglas que Claude Code seguirá al construir modelos, entornos y efectos.
+
+## Tono visual
+
+Decidido (A1 = A): **"maquinaria de obra militar"**. Los Armazones son máquinas industriales reconvertidas para la guerra: chasis de grúa y excavadora, placas atornilladas, rayas de peligro, desgaste en los bordes. Es una dirección que se construye bien con bloques y cuñas, y se aleja de los mechas estilizados o de anime.
+
+| Opción | Cómo se ve | Por qué vale la pena | Costo |
+| --- | --- | --- | --- |
+| A. Maquinaria de obra militar | Bloques pesados, cilindros hidráulicos, amarillo y gris con rayas de peligro, mugre | Las Parts rectas son exactamente su vocabulario; conecta el hangar y la base con el mecha (todo es "equipo de obra") | Riesgo de verse tosco si no se cuida el detalle pequeño |
+| B. Militar limpio | Paneles lisos, gris y verde oliva, marcas de unidad | Lectura clara, sobria | Es el look más común en juegos de mechas; cuesta destacar |
+| C. Juguete premium | Formas redondeadas, colores saturados, estilo maqueta | Muy Roblox, atrae a jugadores jóvenes | Choca con la sensación de peso; se acerca al look genérico |
+
+Por qué A: el pilar "peso con agilidad" pide que el mecha parezca pesado, y la maquinaria de obra lo comunica sin texto. Además, la misma estética sirve para hangares, grúas y el Taller, así que la base y el Armazón parecen del mismo mundo.
+
+Reglas del tono:
+
+- **Funcional antes que decorativo.** Toda pieza visible "hace algo": pistón, ventilación, blindaje, cable, sensor.
+- **Asimetría controlada.** Un brazo distinto del otro, una antena de un solo lado. La simetría perfecta se ve de fábrica.
+- **Escala de detalle en tres niveles.** Formas grandes (lectura a 100 studs), formas medias (paneles, juntas) y detalle pequeño (tornillos, luces), en proporción aproximada 60/30/10.
+
+### Armazones de mercenario
+
+Los Operadores son mercenarios sin respaldo de un gobierno ni de una megacorporación. Sus Armazones son máquinas reutilizadas, reparadas una y otra vez en Fabricadoras que combinan impresión 3D de metal y polímero con maquinado CNC. Cada Armazón es un parche de épocas de fabricación distintas, y eso se ve.
+
+Cada método se usa donde un ingeniero de verdad lo usaría. Una pieza nunca se ve hecha con un método más caro o más débil de lo que pide su función: no hay blindaje impreso en FDM ni carcasas de monitor con celosía de diseño generativo.
+
+| Método | Piezas donde tiene sentido | Cómo se construye con Parts |
+| --- | --- | --- |
+| Placa de blindaje (acero laminado o fundido) | Todo el blindaje exterior, como en un tanque: planchas inclinadas, placas añadidas atornilladas, faldones | Placas gruesas en ángulo, bordes biselados con cuñas, filas de tornillos. Lleva las `PaintZone` |
+| Metal impreso (SLS) | Piezas estructurales complejas: nodos de unión, colectores de refrigeración, bastidores del Ligero | Gris mate granulado, nervaduras, celosía o formas de hueso. Sin pintar |
+| Polímero impreso (SLS) | Conductos, carcasas de sensores, cubiertas con formas curvas | Negro o hueso mate, formas redondeadas con pocas Parts |
+| Polímero FDM | Piezas de poca exigencia dentro de la cabina: carcasas de monitores, soportes de cables, perillas, tapas | Mate con líneas de capa (`Texture`); solo en interiores o zonas protegidas |
+| Maquinado CNC | Piezas de precisión: articulaciones, bisagras, soportes de actuadores, montajes de armas | Aluminio claro, chaflanes limpios, patrones de tornillos |
+
+### Rasgos por chasis
+
+- **Pesado (Forja Vardek):** el más parecido a un tanque. Blindaje inclinado y por capas, placas añadidas atornilladas, faldones en las piernas y muy poco metal impreso a la vista.
+- **Medio (Taller Osric):** mezcla equilibrada. Blindaje de tanque en el frente y en la cabina, estructura CNC y metal impreso visible en articulaciones y laterales.
+- **Ligero (Kestrel Dinámica):** la estructura está hecha (o lo parece) con diseño generativo para la mejor relación entre peso y resistencia, con bastidores de formas de hueso y celosía a la vista. El blindaje se reduce a paneles delgados.
+
+**Por qué solo el Ligero se hace invisible:** los paneles fotorreactivos del Camuflaje son muy caros y poco resistentes. En un chasis más pesado habría que cubrir mucha más superficie, y no compensa. Por eso el Camuflaje es exclusivo del Ligero. Los paneles fotorreactivos solo aparecen cuando el jugador equipa ese Táctico: las Parts de panel del Ligero llevan el atributo \`PanelFoto\`, y al equipar Camuflaje cambian al material PanelFotorreactivo (oscuro, con escamas hexagonales). Con otro Táctico se ven como blindaje normal. Esto además ayuda al rival, que puede saber de lejos qué Ligero lleva Camuflaje. Al activarse, esos paneles cambian a ForceField.
+
+Una advertencia técnica: las formas orgánicas del diseño generativo son lo más difícil de imitar con Parts. Se resuelven con cilindros delgados que se ramifican y esferas en los nodos, y solo en 2 o 3 piezas destacadas por Ligero (muslos, bastidor del hombro, espalda) para no pasarse de las 250 Parts.
+
+Reglas:
+
+- Las reparaciones y las piezas impresas no se pintan: así se leen como parches aunque el jugador cambie la pintura.
+- Nada de estética sci-fi brillante ni hologramas: la tecnología es futurista pero creíble, del tipo que hoy existe en un taller avanzado.
+- La cabina no tiene ventanas. Es un casco blindado, y el Operador ve el exterior por pantallas conectadas a sensores.
+
+## Lenguaje de formas de los Armazones
+
+Todo Armazón parte de uno de 3 chasis: Ligero, Medio o Pesado. El chasis (torso con cabina) fija la silueta principal, la hitbox y la escala, y brazos y piernas se adaptan a él. Cada chasis se reconoce en silueta negra a 100 studs; las piezas que cambia el jugador modifican el detalle, nunca la forma base.
+
+| Pieza | Variante | Forma base | Función |
+| --- | --- | --- | --- |
+| Chasis | Ligero | Cabina estrecha y alta, hombros caídos, mucho hueco visible. Altura total 16 a 18 studs | Define hitbox, Integridad y qué Tácticos, Hombros y Núcleos se pueden equipar |
+| Chasis | Medio | Caja ancha con cabina adelantada, como una cabina de grúa. Altura total 20 studs | Igual |
+| Chasis | Pesado | Bloque bajo y ancho, cabina hundida entre blindaje, placas en capas. Altura total 22 a 24 studs | Igual |
+| Piernas | Bípedas | Rodilla hacia adelante, pies anchos tipo zapata | Sidegrade: estándar, buen dash |
+| Piernas | Digitígradas | Rodilla hacia atrás, pie con garras | Sidegrade: salto y movilidad |
+| Piernas | Reforzadas | Bípedas cortas y anchas, postura abierta, blindaje de tanque, faldones y pistones a la vista | Sidegrade: Carga y Estabilidad altas, lentas |
+| Brazos | Cosméticos | Familias de brazos que respetan siempre dos puntos fijos: mano derecha que sostiene el arma y antebrazo izquierdo con el montaje del módulo Táctico | Solo estética, sin stats. En el MVP cada chasis trae sus brazos de serie; la ranura cosmética abre en Fase 2 |
+| Hombro | Ordnance | Contenedor visible sobre el hombro (cohetes, mortero, cañón) | Habilidad con recarga |
+
+Reglas que salen de esta estructura:
+
+- Cada tipo de pierna se modela una sola vez a la escala del chasis Medio y se escala para Ligero y Pesado con `Model:ScaleTo()`. Por eso las piernas no llevan detalle que se vea mal escalado (tornillos diminutos, placas de 0.2 studs).
+- Los brazos cosméticos son el escaparate de la personalización: aquí va el detalle fino y la variedad de estilos, como las piezas de armadura de un juego de héroes personalizables.
+- No hay orugas: en su lugar están las piernas Reforzadas, bípedas, cortas y anchas, con blindaje de tanque y faldones.
+
+Cada chasis lo hace un fabricante con su propio lenguaje visual, dentro del tono de maquinaria de obra militar: **Kestrel Dinámica** (Ligero) con estructura de diseño generativo, paneles delgados y luces frías; **Taller Osric** (Medio) industrial con paneles biselados y cables a la vista; **Forja Vardek** (Pesado) con blindaje de tanque inclinado y por capas, remaches, pistones expuestos y franjas naranjas. Los brazos cosméticos de un fabricante se pueden poner en cualquier chasis.
+
+Proporciones de referencia, para que todos los Armazones compartan escala:
+
+- Altura total del Armazón: **18 a 24 studs** (el personaje de Roblox mide unos 5). Esto deja ver al Operador entrar en la cabina sin que el mecha llene la pantalla en móvil.
+- La cabina es un casco blindado sin ventanas. Su "rostro" es un grupo de sensores (cámaras, lidar, antenas) con un acento de luz, y cada fabricante los agrupa de forma distinta.
+- El centro de masa visual va bajo: piernas y pies más anchos de lo realista.
+
+Cómo no parecerse a Titanfall ni a otros mechas conocidos:
+
+- Sin cabinas con cara humanoide ni "ojo" central único como rasgo principal.
+- Sin torsos en forma de V invertida con cabina frontal plana, que es el arquetipo más reconocible de esa saga.
+- La inspiración viene de maquinaria real (excavadoras, grúas portuarias, montacargas, tractores agrícolas), no de otros juegos. Antes de dar por buena una parte, se compara su silueta con referencias de mechas conocidos y se cambia si recuerda a uno concreto.
+
+## Reglas de construcción con Parts
+
+Cada parte de Armazón es un Model independiente que se encaja en el torso por puntos de anclaje con nombre fijo. Así el código ensambla cualquier combinación sin conocer el modelo por dentro.
+
+### Estructura de un modelo de parte
+
+Los nombres siguen el [doc de mechas y partes](mechas-y-partes.md), que es la fuente de verdad del ensamblaje:
+
+- `Root`: Part invisible (Transparency 1) que es el PrimaryPart y el pivote. Tamaño = caja de colisión de la pieza.
+- `Visual`: carpeta con todas las Parts decorativas, soldadas a `Root` con WeldConstraint, `Massless = true`, `CanCollide`, `CanTouch` y `CanQuery` en false.
+- `Hitbox`: solo en el chasis, Parts invisibles de formas simples. Mismo chasis, misma hitbox, sin importar piernas ni cosméticos.
+- Attachments: el chasis trae sockets para brazos, piernas, Hombro y Núcleo; cada pieza que se encaja lleva `Montaje`. El arma se suelda a `Agarre` en la mano derecha y el Táctico va en `Montaje_Tactico` en el antebrazo izquierdo. Las articulaciones animadas (cadera, rodilla, hombro) usan Motor6D.
+- Calcomanías en Attachments `Calco_1` y `Calco_2`.
+- Los stats viven en el código, nunca en el modelo.
+
+### Rejilla y escala
+
+- Mover en pasos de **0.2 studs** para formas grandes y **0.05** solo para detalle pequeño. Rotar en pasos de 15°.
+- Grosor mínimo de placa: 0.2 studs. Por debajo de eso parpadea en móvil a distancia.
+- Construir un lado y reflejarlo con Model Reflect, luego romper la simetría a mano en 1 o 2 piezas.
+
+### Formas permitidas
+
+| Opción | Qué hace | Por qué vale la pena | Costo |
+| --- | --- | --- | --- |
+| A. Solo Parts primitivas | Block, Wedge, CornerWedge, Cylinder, Ball | Máximo rendimiento y todo editable con F3X; es el look Roblox clásico | Bordes muy cuadrados; los biseles se hacen con cuñas |
+| B. Parts + pocos Unions | Primitivas, y Unions solo para piezas repetidas con curvas (llantas, cañones, rejillas) | Más riqueza de forma donde importa | Los Unions pesan más en memoria y son frágiles de editar |
+| C. Unions libres | Unions donde se quiera | Formas complejas sin límite | Malo para móvil, muchas mallas únicas, difícil de mantener |
+
+**Decidido: B.** Las primitivas cubren el 90 % del trabajo. Un Union se permite si se reutiliza en varias partes (por ejemplo, un cañón base) y entonces se guarda como Package para que todas las copias compartan la misma malla. Todo Union usa `CollisionFidelity = Box` porque no colisiona: las colisiones las llevan `Root` y `Hitbox`.
+
+### Organización
+
+- Partes terminadas en `ReplicatedStorage/Assets/MechaParts/<Ranura>/<IdPieza>`, con la misma ruta reflejada en el repo vía Rojo (archivos `.rbxm`).
+- Detalles repetidos (tornillos, rejillas, luces de cabina) como Packages, para cambiar todos a la vez.
+
+## Materiales y paleta
+
+La paleta base tiene 6 colores fijos y 3 zonas de pintura que el jugador personaliza. Ninguna Part usa los colores de serie de Roblox (Bright blue, Lime green, Really red).
+
+### Paleta base
+
+| Nombre | Hex | Uso |
+| --- | --- | --- |
+| Acero | `#4A4F55` | Estructura, piernas, partes mecánicas |
+| Acero claro | `#8A9096` | Pistones, ejes, bordes desgastados |
+| Carbón | `#1E2124` | Juntas, huecos, interior de cabina |
+| Amarillo obra | `#D9A43A` | Pintura de fábrica por defecto, rayas de peligro |
+| Óxido | `#7A4A2E` | Acentos de desgaste, solo en piezas pequeñas |
+| Luz de cabina | `#FF8A3D` | Luz de cabina de Osric y Vardek; Kestrel usa luz fría #6FD3FF |
+
+### Zonas de pintura
+
+Cada Part de `Visual` que se puede pintar lleva el atributo `PaintZone`: `Primario`, `Secundario`, `Acento` o `Luz`. Las Parts sin atributo (metal, juntas, pistones) nunca se repintan. Así cualquier pieza nueva acepta las pinturas cosméticas sin trabajo extra, lo que sostiene la monetización A.
+
+En PvP por equipos, el color de equipo va en las luces de cabina y en una franja de hombro, no en toda la pintura, para que el jugador no pierda su estilo.
+
+### MaterialVariants
+
+Hasta 9 variantes propias en MaterialService, cada una basada en un material de serie para que el fallback se vea bien en gráficos bajos:
+
+| Variante | Material base | Dónde |
+| --- | --- | --- |
+| PlacaArmazon | Metal | Blindaje principal del Armazón |
+| PinturaGastada | SmoothPlastic | Zonas de pintura, con bordes descascarados |
+| AceroEstriado | DiamondPlate | Pasarelas, pies, plataformas de las bahías |
+| HormigonHangar | Concrete | Suelo y muros de hangar y base |
+| MetalOxidado | CorrodedMetal | Detalle de desgaste, chatarra en PvE |
+| PanelFotorreactivo | SmoothPlastic | Paneles del Ligero, solo con Camuflaje equipado: oscuros con escamas hexagonales (base SmoothPlastic). Mangueras y suelas usan Rubber de serie |
+
+Se pueden crear con la herramienta `generate_material` del MCP de Studio o a mano con texturas propias. Las 3 de reparación son MetalImpreso (base Metal, granulado mate), PolimeroImpreso (base SmoothPlastic, líneas de capa) y AluminioCNC (base Metal, cepillado claro). Más de 9 variantes suben la memoria de texturas en móvil sin aportar mucho.
+
+### Reglas de Neon y transparencia
+
+- Neon máximo en el 5 % de la superficie visible de un Armazón: cabina, ventilaciones, carga de arma.
+- Nada de superficies grandes de Neon ni Parts semitransparentes. Roblox recomienda usar solo transparencia 0 o 1 para evitar sobrecoste de dibujo ([guía de rendimiento](https://create.roblox.com/docs/performance-optimization/design)). No hay vidrio de cabina: los sensores llevan lentes de Carbón con un punto de Neon.
+
+## Iluminación y post-proceso
+
+Cada zona tiene un preset de iluminación propio que el cliente aplica al entrar, guardado como módulo de datos en el repo. La iluminación hace gran parte del trabajo de que un juego de Parts no se vea genérico.
+
+| Zona | Ambiente | Lighting | Post-proceso |
+| --- | --- | --- | --- |
+| Base común | Atardecer industrial cálido, seguro | Sol bajo y naranja, sombras largas, `Atmosphere` con algo de bruma | `ColorCorrection` cálida, `Bloom` suave para los focos del hangar |
+| Misión PvE | Polvo y cielo cubierto, hostil | Luz difusa gris, `Atmosphere` densa para ocultar la distancia | `ColorCorrection` desaturada, contraste alto |
+| Arena PvP | Frío y legible, competitivo | Luz clara y alta, sombras cortas, poca bruma | Mínimo: solo `ColorCorrection` neutra, para que nada estorbe la lectura de enemigos |
+
+Reglas:
+
+- `Lighting.Technology = Future`. Roblox reduce la calidad sola en dispositivos débiles, pero hay que comprobar cada preset en un teléfono real de gama baja, no solo en el emulador de Studio, que no refleja bien la memoria ([guía de rendimiento](https://create.roblox.com/docs/performance-optimization/design)).
+- Sin `DepthOfField` ni `Blur` permanentes: cuestan en móvil y empeoran la lectura en combate. Se permiten momentos cortos (entrada al Armazón, menú del hangar).
+- `PointLight` y `SpotLight` solo donde una luz cuente algo (soldadura del Taller, focos del hangar, cabina del Armazón). Luces pequeñas con `Shadows = false`.
+- El Armazón del jugador lleva un único `SpotLight` frontal sin sombras, para que su silueta se lea también en zonas oscuras.
+
+## Entornos
+
+Hay dos escalas de mundo: la escala humana de la base (el Operador a pie) y la escala de Armazón en las zonas de combate. Mezclarlas es lo que hace que un mapa de mechas se sienta como un mapa normal con robots grandes.
+
+### Base común (escala humana)
+
+No hay fábrica ni droppers: la base es un servidor compartido y zona segura donde se pasa poco tiempo entre misiones (meta: menos de 2 minutos), según el [doc de economía](economia.md). Su trabajo visual es que el Armazón luzca y que todo quede a pocos pasos.
+
+- **Distribución:** una nave industrial con 6 bahías de hangar alrededor de un patio central. En el patio están el Taller (visualmente una Fabricadora: impresoras de metal y polímero y un centro CNC a la vista), la tienda, el campo de tiro y la plataforma de despliegue, a menos de 15 segundos a pie desde cualquier bahía.
+- **Bahía propia:** el Armazón del Operador siempre de pie en su bahía, con focos, grúa puente y brazos de servicio. Es la vitrina: los demás jugadores ven tu build al pasar.
+- **Un solo modelo de bahía** repetido 6 veces como Package. La personalización de la bahía (pintura, carteles, luces) es cosmético vendible más adelante.
+- **Plataforma de despliegue:** el punto focal del patio, con luces de aviso y compuerta. Es donde se ve la llegada del Armazón en tercera persona.
+- **Campo de tiro:** pegado a la nave y a escala de Armazón, con dianas de Parts simples.
+- Al ser un solo espacio fijo, la base puede llevar más detalle que las zonas de combate.
+
+### Zona PvE (escala de Armazón)
+
+- Ruinas industriales: refinerías, puertos, canteras. Todo construido para que un Armazón de 20 studs quepa: pasos de **30 studs de ancho mínimo** y coberturas de 10 a 15 studs de alto.
+- Enemigos (drones, torretas, Armazones enemigos) con la misma paleta pero un color de acento propio (por ejemplo rojo `#B8322A`) que nunca usan los jugadores.
+- Terreno de Roblox (Terrain) para el suelo, con Parts encima para estructuras. Brushtool para esparcir rocas, chatarra y escombros.
+
+### Arena PvP (escala de Armazón)
+
+- Legibilidad ante todo: fondo de colores apagados, coberturas de forma simple, líneas de visión claras.
+- Desniveles de cobertura que se alcanzan con rampas o con el salto corto, sin pisos superiores ni caminos verticales (no hay planeo), para que el dash siga siendo el movimiento principal.
+- Sin detalle pequeño en las zonas de combate: el presupuesto de Parts se gasta en los Armazones, no en el decorado.
+
+## Cabina en primera persona
+
+El combate se juega desde dentro de la cabina, así que hay 3 interiores, uno por chasis. La tercera persona queda para la llegada del Armazón, la killcam, la destrucción y el hangar.
+
+- No hay ventanas: el Operador ve el exterior en pantallas que llenan el frente de la cabina, alimentadas por los sensores. En la práctica, la cámara de juego es la "pantalla" y el interior es el marco que la rodea.
+- Cada interior se reconoce al instante: Ligero con una pantalla grande y curva y poco espacio, Medio con varias pantallas en mosaico tipo cabina de grúa, Pesado con pantallas pequeñas rodeadas de blindaje y más instrumentos físicos.
+- El interior también es de mercenario: paneles reparados con polímero impreso, cables a la vista, algún instrumento atornillado después.
+- Los brazos cosméticos se ven siempre (arma en la mano derecha, Táctico en el antebrazo izquierdo). Se ven a través de la pantalla, como si los grabara una cámara de hombro, así que el cosmético sigue en pantalla todo el combate.
+- Daño en la cabina: estática, líneas de interferencia y pantallas parpadeando. El sistema de pantallas da una excusa natural para estos efectos.
+- En primera persona el exterior propio se oculta en local, salvo los brazos. Solo el Operador dentro del Armazón renderiza su interior.
+- Presupuesto: 150 Parts por interior como máximo, sin luces con sombra. No cuenta para los demás jugadores porque no se replica en su vista.
+- El HUD se dibuja como si estuviera en esas pantallas; su diseño va en el thread de UI/UX. Se inspira en la idea de cabina con pantallas, no en el HUD de ningún juego concreto.
+
+## Efectos de los Tácticos
+
+Cada Táctico del MVP tiene un efecto que el rival entiende sin leer nada. Los efectos que ve el enemigo usan el color de equipo del dueño, y ninguno depende de transparencia parcial sostenida.
+
+| Chasis | Táctico | Efecto visual |
+| --- | --- | --- |
+| Ligero | Camuflaje | Las Parts de `Visual` cambian a material ForceField: queda un brillo débil que delata al que se mueve. Activación en oleada: los paneles van en chunks triangulares (pares de WedgePart con el atributo \`CamoChunk\`) que se camuflan de abajo hacia arriba en unos 0.5 s, con un retraso aleatorio pequeño por chunk y un clic metálico en cada uno. La estructura cambia junto con el chunk más cercano. Al desactivarse se revela todo de golpe, para que el rival lo note al instante. Desde la cabina propia los brazos se ven teñidos |
+| Ligero | Blink | Silueta simplificada (las cajas de la hitbox) que se desvanece en 0.3 s, con un Trail en color de equipo entre origen y destino. Nada de estela arcoíris |
+| Ligero | Escaneo | Anillo plano que se expande desde el Armazón y `Highlight` sobre los enemigos revelados |
+| Medio | Repulsor | Esfera de material ForceField que se expande rápido, con polvo levantado en el suelo |
+| Medio | PEM | Chispas blanco azuladas; el Armazón afectado apaga sus luces de cabina un momento |
+| Medio | Dron dirigido | Dron de Parts (20 como máximo) con luz de equipo y su propia hitbox, porque se puede derribar |
+| Pesado | Escudo de placas | Placas reales de Parts que se despliegan desde el antebrazo izquierdo como un abanico mecánico |
+| Pesado | Barrera | Muro de placas y postes que se clava en el suelo, con una franja de color de equipo |
+| Pesado | Embestida | El chasis baja, los pies sueltan chispas y polvo y la cámara tiembla al impactar |
+
+Reglas: máximo unas 50 partículas vivas por efecto, `Highlight` solo para información de combate (Roblox limita cuántos se dibujan a la vez) y ningún efecto de pantalla completa en el jugador que lo recibe, salvo un destello de 0.2 s.
+
+**Objetivo de alto valor (racha PvP).** El que va en racha desde x2 lleva una columna de luz vertical (un Beam en color de equipo) que sale del chasis y se ve por encima de las coberturas, más un ícono sobre la cabina. No usa `Highlight`, para no gastar ese límite. El aviso "NÉMESIS ELIMINADO" es un mensaje del HUD de cabina; su estilo va en el thread de UI/UX.
+
+## Cosméticos
+
+Los cosméticos son la mayor parte del trabajo de arte después del MVP, porque son lo único que compran los Isótopos y la monetización. Hay tres catálogos que no se cruzan ([doc de economía](economia.md)), y cada uno se tiene que distinguir a simple vista.
+
+| Catálogo | Qué incluye | Lenguaje visual |
+| --- | --- | --- |
+| Básicos (Créditos) | Colores de pintura, calcomanías simples | Limpio y de fábrica: colores lisos, símbolos sencillos |
+| Exclusivos (Isótopos) | Brazos, cabinas, accesorios, pinturas animadas, trofeos de bahía | "Ganado en combate": desgaste de batalla, marcas de derribos, piezas recuperadas de enemigos, acentos de luz en el color del Isótopo |
+| Premium (Robux) | Packs temáticos de pintura y bahía | Llamativo pero nunca mejor que un exclusivo, para que pagar no parezca superior a pelear |
+
+Reglas:
+
+- Un cosmético no cambia la silueta del chasis ni la hitbox, y no tapa las piezas que el rival necesita leer (Hombro, Táctico, tipo de pierna).
+- Brazos y cabinas cosméticos se ven desde la cabina en primera persona, así que son el producto estrella: cada familia de brazos necesita buena pinta vista desde dentro.
+- Pinturas animadas: `Texture` con desplazamiento animado o Neon que pulsa en las Parts `Acento`. Nunca partículas permanentes.
+- Trofeos de bahía: maquetas hechas con Parts (una pieza de un jefe derrotado, una placa de liga), 60 Parts como máximo cada uno.
+
+## Animación
+
+El reto es que los Armazones son modulares: tres tipos de pierna (Bípedas, Digitígradas y Reforzadas) se combinan con 3 chasis de distinto tamaño, más brazos cosméticos de varias familias. Animar cada combinación a mano no escala para un desarrollador solo.
+
+| Opción | Qué hace | Por qué vale la pena | Costo |
+| --- | --- | --- | --- |
+| A. Todo procedural | El código mueve las articulaciones: IKControl para pies, balanceo del torso por velocidad, retroceso por disparo | Funciona con cualquier combinación y pisa bien el terreno; no hace falta saber animar | Mucho código de ajuste; los gestos expresivos (saludos, entrada épica) quedan rígidos |
+| B. Todo keyframes | Animaciones hechas en el Animation Editor por clase de pierna y de brazo | Control artístico total | Hay que animar cada clase y cada acción; los pies patinan en pendientes |
+| C. Mixto | Piernas y peso procedurales; acciones puntuales (entrada a cabina, emotes, recarga) con keyframes cortos | Lo mejor de ambos: las piernas se adaptan solas y los momentos especiales se ven pensados | Dos sistemas que coordinar |
+
+**Decidido: C.** El caminar es lo que más se ve y lo que más varía entre partes, así que conviene que sea procedural. Los keyframes quedan para pocas acciones que se reutilizan entre todas las partes de una ranura.
+
+Reglas de "peso" para cualquier opción:
+
+- Cada paso pesado: sacudida corta de cámara, polvo en el pie y sonido grave.
+- El torso llega tarde a los giros (inercia) y se inclina en los dashes.
+- El disparo empuja el brazo y un poco el torso; el arma vuelve a su sitio en unos 0.15 s.
+- El peso cambia con el chasis: el Ligero da pasos rápidos y cortos, el Pesado pasos lentos con más sacudida. Es el mismo sistema con parámetros distintos.
+
+El Operador a pie usa las animaciones estándar de Roblox. La herramienta `generate_animation` del MCP solo crea animaciones para avatares R15, así que no sirve para los Armazones.
+
+**Dash en carrera.** Al combinar carrera y dash el Armazón sale más lejos. Se tiene que ver caro: llamarada larga de propulsores, el chasis se inclina hacia adelante y al frenar arrastra los pies con chispas y polvo. Después viene una estabilización de 0.6 s: el chasis se asienta, los propulsores humean y se apagan, y el rival lee que es el momento de castigar. Visualmente comunica "máquina pesada empujada al límite", no "robot ágil".
+
+**Recargas toscas y robóticas.** Las manos de un Armazón no están hechas para movimientos finos, así que recargar se parece a hacerlo con un guante de carnaza. Las armas están adaptadas a esa torpeza:
+
+- **Diseño del arma:** cargadores en bloque con asa grande, rieles guía en forma de embudo para meterlos, palancas y botones enormes. Nada de piezas pequeñas que haya que pellizcar.
+- **Mano:** 5 dedos, porque el Operador es humano y el Armazón imita su mano. Cada dedo tiene 2 segmentos gruesos, y se mueven en 3 grupos (pulgar, índice y los otros tres juntos), sin giros finos de muñeca. La mano completa usa unas 12 Parts para que el brazo quepa en sus 25.
+- **Animación:** 3 o 4 poses claras unidas con interpolación lineal y velocidad constante, con una pausa corta en cada pose y un pequeño rebote al llegar (el servo se asienta). Por ejemplo: golpe a la palanca, el cargador cae por gravedad, la mano toma uno nuevo del soporte de la cadera, lo empuja por el riel y lo asegura con un golpe.
+- Cada contacto tiene un sonido metálico seco y una sacudida pequeña de cámara. Como la cámara es en primera persona, la recarga se ve de cerca: es uno de los momentos que más vende el peso del Armazón.
+
+## Flujo de trabajo: plugins y MCP de Studio
+
+Claude puede crear Parts en Studio ejecutando Luau con `execute_luau`, ver el resultado con `screen_capture` y generar modelos de primitivas con `generate_procedural_model` ([herramientas del MCP](https://create.roblox.com/docs/studio/mcp)). Lo que no puede hacer es usar los plugins: esos son tu trabajo a mano.
+
+### Quién construye qué
+
+| Opción | Qué hace | Por qué vale la pena | Costo |
+| --- | --- | --- | --- |
+| A. Todo a mano | Tú construyes cada modelo con F3X y los plugins | Control total y aprendes a construir | Lento; los modelos se vuelven el cuello de botella del proyecto |
+| B. Todo Claude por MCP | Claude genera cada modelo con Luau y lo revisa con capturas | Rápido y repetible | Claude no tiene ojo artístico fino; los modelos tienden a verse "correctos pero sosos" |
+| C. Claude esboza, tú pules | Claude construye el blockout (Root, Hitbox, Sockets, formas grandes) cumpliendo las reglas; tú añades formas medias y detalle con los plugins | Claude hace lo técnico y repetitivo; tú pones el criterio visual | Requiere ida y vuelta entre ambos |
+
+**Decidido: C.** Las reglas técnicas (nombres, atributos, sockets, colisiones) son fáciles de romper a mano y triviales para un script. El detalle que hace que un modelo no se vea genérico es justo lo que mejor sale de tus manos. Claude además puede ejecutar un validador que revise cualquier modelo (nombres, `PaintZone`, colisiones, conteo de Parts) antes de guardarlo.
+
+### Para qué sirve cada plugin
+
+| Plugin | Tarea en este juego |
+| --- | --- |
+| F3X Building Tools | Herramienta principal: mover, redimensionar y rotar con incrementos exactos (0.2 / 0.05 studs, 15°) |
+| Stravant ResizeAlign | Hacer que dos placas se toquen cara con cara sin huecos; ajustar blindaje sobre la estructura |
+| Stravant GapFill & Extrude | Rellenar el hueco entre dos placas en ángulo (biseles, juntas de blindaje) y extruir caras para dar grosor |
+| Stravant Model Reflect | Reflejar un brazo o una pierna para tener el lado opuesto |
+| Archimedes | Arcos y anillos de Parts: ruedas dentadas, blindaje curvo, tuberías dobladas |
+| Brushtool 2.1 | Esparcir rocas, chatarra y escombros en entornos PvE |
+| AutoScale Lite | Solo para UI (escalar GUIs a pantallas distintas); se trata en el thread de UI/UX |
+| UI Labs | Previsualizar componentes de UI; también del thread de UI/UX |
+
+### Ciclo de una parte nueva
+
+1. Claude crea el blockout por MCP siguiendo la estructura de modelo.
+2. Tú lo detallas con los plugins, respetando la paleta y las `PaintZone`.
+3. Claude ejecuta el validador y saca capturas desde 4 ángulos y a 100 studs para revisar la silueta.
+4. El modelo se guarda en el repo con el flujo de syncback de [arquitectura-tecnica.md](arquitectura-tecnica.md#t6-modelos-y-assets).
+
+## Presupuesto de rendimiento
+
+Estos límites son metas iniciales para que el juego corra en un teléfono de gama baja; se ajustan cuando haya mediciones reales. La referencia de Roblox para un dispositivo base es mantenerse por debajo de unas 1,000 llamadas de dibujo y 1,000,000 de triángulos en pantalla ([guía de rendimiento](https://create.roblox.com/docs/performance-optimization/design)).
+
+| Elemento | Límite de Parts visuales | Otros límites |
+| --- | --- | --- |
+| Chasis (torso y cabina) | 90 (más Arma 25, Táctico 10, Hombro 15) | 1 luz (cabina) |
+| Piernas (par) | 60 | Sin luces |
+| Brazo cosmético (cada uno) | 25 | Partículas solo al disparar |
+| Armazón completo | 250, más 150 de cabina interior que solo ve su piloto | 2 luces, sin sombras propias |
+| Base común completa (6 bahías) | 5,000 | 20 luces; la bahía es un Package repetido |
+| Enemigo dron | 40 | 1 luz |
+
+**Decidido (A6 = B):** 250 Parts por Armazón más 150 de cabina interior. Reemplaza los 150 del doc de mechas. Se valida en Fase 0 con 8 Armazones en pantalla en un móvil de gama baja.
+
+Reglas que ayudan al motor:
+
+- Repetir tamaños, colores y materiales: Roblox agrupa al dibujar las Parts idénticas, así que 20 tornillos iguales cuestan menos que 20 distintos.
+- `StreamingEnabled` activo en todos los places, para que el móvil solo cargue lo cercano.
+- `CastShadow = false` en todo detalle menor de 1 stud.
+- La base usa el mismo modelo de bahía 6 veces, como Package, para compartir memoria.
+- El validador de modelos rechaza cualquier parte que supere su límite.
+
+## Terminología
+
+El juego usa nombres propios para no depender de los de Titanfall. La columna de código fija cómo se llama cada cosa en el repo, en inglés, para que Claude Code sea consistente aunque la UI cambie de idioma.
+
+| En el juego | Qué es | En el código | Se evita |
+| --- | --- | --- | --- |
+| Armazón | El mecha | `Frame` | Titan, Mech como nombre propio |
+| Operador | El jugador | `Operator` | Pilot |
+| Créditos | Moneda principal | `Credits` | Cash, Coins |
+| Planos | Desbloquean partes | `Blueprint` |  |
+| Isótopos | Moneda de cosméticos que solo se gana peleando | `Isotopes` |  |
+| Capacidad de Reactor | Límite de peso de la build en PvP | `ReactorCapacity` |  |
+| Núcleo | Habilidad que se llena peleando | `Core` | Overdrive |
+| Despliegue | Llamar y subir al Armazón | `Deploy` | Titanfall, "caída" |
+| Hangar | Donde se personaliza el Armazón | `Hangar` |  |
+| Taller | Donde se fabrican partes | `Workshop` |  |
+
+Armazón, Operador y Créditos ya venían propuestos en la visión; el resto es propuesta nueva de este documento.
+
+## Decisiones
+
+Cinco decisiones cierran este documento. Las recomendaciones están explicadas en cada sección.
+
+| # | Decisión | Opciones | Recomendación |
+| --- | --- | --- | --- |
+| A1 | Tono visual | A. Maquinaria de obra militar · B. Militar limpio · C. Juguete premium | A |
+| A2 | Formas permitidas | A. Solo primitivas · B. Primitivas + pocos Unions reutilizados · C. Unions libres | B |
+| A3 | Animación | A. Procedural · B. Keyframes · C. Mixto | C |
+| A4 | Quién construye los modelos | A. RAccess17 a mano · B. Claude por MCP · C. Claude esboza, RAccess17 pule | C |
+| A5 | Terminología | Aceptar la tabla o cambiar nombres concretos | Aceptar |
+
+**Decidido por RAccess17 el 14 de diciembre de 2026:** A1 = A (con el lore de mercenarios y cabinas sin ventanas), A2 = B, A3 = C, A4 = C, A5 = aceptar. A6 = B.
+
+**A6:** decidido B, 250 Parts por Armazón más 150 de cabina interior. Todas las decisiones de arte están cerradas.
+
+## Fuentes
+
+- [Design for performance, Roblox Creator Docs](https://create.roblox.com/docs/performance-optimization/design)
+- [Connect to the Roblox Studio MCP server, Roblox Creator Docs](https://create.roblox.com/docs/studio/mcp)
+- [Hardpoint: visión y loop principal](vision.md)

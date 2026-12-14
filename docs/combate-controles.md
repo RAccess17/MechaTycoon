@@ -1,0 +1,324 @@
+# Hardpoint: combate y controles
+
+> Spec aprobada por RAccess17 (diciembre de 2026). Origen: [Claude Doc](https://claude.ai/artifact/ScViMvZW5Y4o63hWn3bmMa). Las correcciones de la consolidación ya están aplicadas; el registro está en [consolidacion.md](consolidacion.md).
+
+El Armazón se controla en primera persona desde la cabina. Dispara el Arma con un gatillo y el Táctico con el otro, y se mueve con paso pesado, carrera y dashes por cargas, sin planeo. El servidor decide cada impacto. Este documento es la spec que Claude Code seguirá en la Fase 0. RAccess17 cerró las siete decisiones (C1 a C7) el 13 de diciembre de 2026.
+
+## Decisiones
+
+Siete decisiones definen el combate. RAccess17 las cerró todas el 13 de diciembre de 2026.
+
+### C1. Cámara
+
+| Opción | Qué hace | Por qué vale la pena | Costo |
+| --- | --- | --- | --- |
+| A. Primera persona (cabina) | Ves desde dentro del Armazón, como en Titanfall | Inmersión máxima, HUD de cabina natural | No ves tu propia build; en móvil marea y tapa la pantalla |
+| B. Tercera persona sobre el hombro | Cámara detrás y a la derecha del Armazón | Ves tu build todo el tiempo; más legible en móvil y TV; menos parecido a Titanfall | Hay que corregir el paralaje del disparo (ver Cámara) |
+| C. Ambas alternables | El jugador elige | Gusta a todos | Doble trabajo en animación, HUD y balance (ver por las esquinas) |
+
+**Decidido: A, primera persona desde la cabina.** Yo había recomendado B. Para compensar lo que se pierde, el jugador ve su build en tercera persona en la llegada, en el hangar, en el campo de tiro, en la killcam y en la destrucción. Dentro de la cabina siempre ve sus dos brazos (Arma y Táctico). Detalles en Cámara y punto de mira.
+
+### C2. Armas por brazo
+
+| Opción | Qué hace | Por qué vale la pena | Costo |
+| --- | --- | --- | --- |
+| A. Disparo independiente | Cada brazo es un arma; clic izquierdo y gatillo izquierdo disparan el brazo izquierdo, y lo mismo con el derecho | Las dos ranuras de brazo importan siempre; combinaciones visibles (escopeta + misiles); muy propio de mechas | Se pierde el clic derecho para apuntar con zoom; el zoom va a otra tecla |
+| B. Arma activa alternable | Un gatillo dispara el arma activa y otro botón cambia de brazo | Controles de shooter clásico con zoom en el clic derecho | Un brazo está siempre ocioso; la build se nota menos |
+| C. Brazo arma + brazo utilidad | Un brazo dispara, el otro lleva escudo, garfio o puño | Más variedad de roles | Duplica el tipo de partes que hay que diseñar en el MVP |
+
+**Decidido: una variante de C**, propuesta por RAccess17.
+
+**Cerrado el 14 de diciembre con el thread de Mechas y partes, por decisión de RAccess17.** Todo parte del **chasis** (Ligero, Medio o Pesado), que fija la hitbox, la Integridad y el peso, y filtra qué Tácticos, Hombros y Núcleos puedes equipar. La mano derecha lleva el **Arma**. El antebrazo izquierdo lleva el **Táctico**, con recarga. El **Hombro** es una ranura de artillería con recarga. El torso da un pasivo a elegir. Los brazos son cosméticos y las piernas, sidegrades. Los botones de combate quedan así: Disparo, Táctico, Hombro, Dash, Salto y Núcleo (este solo aparece cuando está cargado).
+
+- **Tácticos:** son exclusivos de cada chasis, tres por chasis. Los valores están en la tabla de abajo.
+- **Hombros del MVP:** Microcohetes (Ligero y Medio), Cañón de Pulso (Medio y Pesado) y Mortero (Pesado).
+- **Vórtice:** sigue fuera del MVP; si vuelve, tendrá nombre y aspecto propios.
+
+| Chasis | Táctico | Fase | Efecto y valores iniciales | Recarga |
+| --- | --- | --- | --- | --- |
+| Ligero | Camuflaje | MVP | Activación de 0,5 s (la animación de oleada de paneles): durante ese medio segundo el Armazón sigue visible y la asistencia de apuntado sí lo apunta. Después, distorsión durante 4 s; se rompe al disparar y la asistencia lo ignora | 18 s |
+| Ligero | Pulso de escaneo | F2 | Revela enemigos en 120 studs durante 3 s para todo el equipo | 20 s |
+| Ligero | Blink | F3 | Teletransporte de hasta 40 studs en línea de vista. Deja una estela del color del equipo, visible 4 s para todos. Sin invulnerabilidad. El servidor valida el destino (línea de vista y sin atravesar geometría) | 22 s |
+| Medio | Repulsor | MVP | Cono de 25 studs: empuja y desvía proyectiles del servidor durante 0,5 s, con un impulso propio hacia atrás | 12 s |
+| Medio | Pulso EMP | F2 | Radio de 30 studs: ralentiza un 30 % y bloquea el Táctico enemigo durante 3 s | 20 s |
+| Medio | Dron dirigido | F3 | Apuntas a un aliado (cono de 10°, hasta 80 studs) y pulsas; el dron vuela hasta él y repara el 20 % de su Integridad en 6 s. Sin objetivo, o con doble pulsación, vuelve y te repara a ti. Se puede derribar (vida igual al 15 % de la Integridad del Medio) | 25 s desde que termina o lo derriban |
+| Pesado | Escudo de Placa | MVP | Escudo frontal mientras lo mantienes, 6 s como máximo; absorbe hasta el 30 % de la Integridad del Pesado | 10 s desde que se agota o se suelta |
+| Pesado | Barrera | F2 | Muro de 20 × 12 studs que dura 8 s o hasta que lo destruyen | 22 s |
+| Pesado | Embestida | F2 | Carga de 25 studs en 0,6 s; empuja 15 studs y derriba 0,8 s a quien golpea; se detiene contra paredes | 16 s |
+
+Reglas de control en PvP: ningún aturdimiento dura más de 1 s, ninguna ralentización pasa del 30 %, y tras un efecto de control el objetivo queda inmune a ese mismo efecto durante 3 s, para que no se encadenen.
+
+El Repulsor desvía solo proyectiles simulados en el servidor (cohetes), no balas instantáneas. Así el validador de impactos no tiene que comprobar su estado en cada disparo. El tipo vórtice de la Fase 3 sí lo necesitará.
+
+### C3. Red del movimiento
+
+| Opción | Qué hace | Por qué vale la pena | Costo |
+| --- | --- | --- | --- |
+| A. Cliente mueve, servidor valida | El modelo clásico de Roblox: el cliente es dueño de la física de su Armazón y el servidor revisa velocidad y posiciones | Simple, documentado por años, fácil de depurar | Speedhacks y teleports solo se detectan a posteriori; en PvP es una debilidad real |
+| B. Server Authority de Roblox | El servidor simula el movimiento; el cliente predice y corrige con rollback | Anti-trampas de serie para movimiento y física; ideal para PvP | Tecnología reciente (2026): exige Input Action System, simulación fija, código en BindToSimulation y límites de atributos |
+| C. A ahora, B antes del PvP | Empezar con A y migrar en la Fase 2 | Arranque rápido | Reescribir el movimiento justo cuando ya está afinado |
+
+**Decidido: B.** Se prueba en la Fase 0 con una prueba de aceptación concreta (ver Red y registro de impactos). Si falla, se pasa a A antes de construir encima. Hay que confirmarlo con el thread de Arquitectura técnica.
+
+### C4. Registro de impactos
+
+| Opción | Qué hace | Por qué vale la pena | Costo |
+| --- | --- | --- | --- |
+| A. Cliente reporta, servidor valida con rebobinado | El cliente dice "le di a X"; el servidor rebobina posiciones al momento del disparo y comprueba distancia, línea de visión y cadencia | Se siente instantáneo hasta con 150 ms de ping | Hay que guardar historial de posiciones y escribir el validador |
+| B. Solo el servidor dispara | El servidor lanza el rayo con lo que él ve | Imposible de falsear | Con ping alto fallas tiros que en tu pantalla eran acierto |
+| C. Proyectiles simulados en el servidor | El servidor mueve cohetes y granadas; el cliente dibuja una copia | Justo para armas lentas, donde el ping importa menos | No sirve para armas instantáneas |
+
+**Decidido: A + C.** Las armas instantáneas usan A; los cohetes, el mortero y los microcohetes usan C.
+
+### C5. Asistencia de apuntado
+
+| Opción | Qué hace | Por qué vale la pena | Costo |
+| --- | --- | --- | --- |
+| A. Ninguna | Todos apuntan a mano | Cero trabajo | Mando y táctil pierden siempre contra ratón |
+| B. AimAssistController oficial | Módulo de Roblox con fricción, seguimiento y centrado; solo para mando y táctil | Ya existe y está probado; solo se configura | Hay que afinar fuerzas para que no sea abusiva |
+| C. Propia | Escribir la asistencia desde cero | Control total | Semanas de trabajo para reinventar B |
+
+**Decidido: B**, con más fuerza en PvE que en PvP y apagada para ratón.
+
+### C6. Disparo en móvil
+
+| Opción | Qué hace | Por qué vale la pena | Costo |
+| --- | --- | --- | --- |
+| A. Botones de disparo que giran la cámara | Mantener un botón dispara y arrastrarlo apunta a la vez | Estándar de los shooters móviles; justo contra PC | Curva de aprendizaje para niños pequeños |
+| B. Auto-disparo | El brazo dispara solo cuando la mira toca un enemigo | Muy accesible | En PvP es ventaja o desventaja según el caso; difícil de balancear |
+| C. A siempre, B opcional solo en PvE | Auto-disparo como ajuste, desactivado en la arena | Accesible en PvE sin romper el PvP | Un ajuste más que mantener |
+
+**Decidido: C.** El auto-disparo es un ajuste solo para PvE; en la arena todos usan A.
+
+### C7. Costo del dash en carrera
+
+Al hacer dash mientras corres, el Armazón se impulsa 1,7 veces más lejos. Para que sea una decisión y no un reflejo, debe costar algo.
+
+| Opción | Qué hace | Por qué vale la pena | Costo |
+| --- | --- | --- | --- |
+| A. Gasta 2 cargas | El dash en carrera consume dos cargas de dash | Muy simple de entender | Las piernas Reforzadas (1 carga) no podrían usarlo; castiga distinto a cada pierna |
+| B. Estabilización | Al terminar, 0,6 s sin disparar ni usar el Táctico, y la cámara gira al 50 % | Vende el peso de la máquina; da una ventana de castigo que el rival puede leer; igual para todas las piernas | Hay que dejarlo claro con animación y sonido |
+| C. Calor del reactor | El dash en carrera suma calor al Arma | Une movimiento y combate | Solo afecta a las armas de calor; las de cargador no pagan nada |
+| D. Recarga lenta | La carga usada tarda el doble en volver | Sin cambios en el combate inmediato | Castigo invisible: el jugador no lo siente en el momento |
+
+**Decidido: B.** Cada impulso largo deja al Armazón expuesto 0,6 s, como una máquina que tiene que asentarse.
+
+## Movimiento del Armazón
+
+Las piernas deciden cómo te mueves: son la parte que más cambia la forma de jugar. Los valores son puntos de partida para afinar en la Fase 0, pensados para un Armazón de unos 18 a 22 studs de alto (la escala exacta la fija el thread de Mechas y partes).
+
+| Piernas | Caminar (studs/s) | Correr (studs/s) | Dash | Salto | Identidad |
+| --- | --- | --- | --- | --- | --- |
+| Bípedas | 24 (referencia) | 32 | 2 cargas, 24 studs, recarga 4 s por carga | 8 studs de alto | Equilibrio, la opción por defecto |
+| Digitígradas | 29 (×1,2) | 38 | 3 cargas, 18 studs, recarga 3 s | 12 studs de alto | Movilidad y flanqueo, menos estabilidad al disparar |
+| Reforzadas | 20 (×0,85) | 26 | 1 carga, 24 studs, recarga 5 s | 5 studs de alto | Más Carga y Estabilidad alta al disparar |
+
+Cada tipo de pierna se escala al tamaño del chasis. El chasis aplica además un multiplicador a la velocidad y la recarga del dash; como punto de partida: Ligero ×1,15, Medio ×1 y Pesado ×0,85. Los valores finales los fija la spec de Mechas y partes. Las orugas quedan descartadas por estética; su papel lo cubren las piernas Reforzadas.
+
+Reglas comunes:
+
+- **Ritmo objetivo.** Es una máquina de guerra, no un mecha de anime. La habilidad está en elegir cuándo correr y cuándo usar el dash, no en encadenar movimientos sin parar. Si en los playtests se siente frenético, primero se bajan las cargas de dash y después la velocidad.
+- **Peso.** Aceleración de 0 a velocidad de caminar en 0,35 s y frenado en 0,25 s; el Armazón nunca arranca ni para en seco.
+- **Correr.** Mantienes el botón (en móvil, el joystick al borde) y el Armazón alcanza la velocidad de carrera en 0,5 s. Mientras corres, el Arma va baja y no dispara. Al soltar o disparar, volver a apuntar tarda 0,3 s. El Táctico y el Hombro sí se pueden usar.
+- **Dash.** Dura 0,3 s, en cualquier dirección relativa a la cámara, en el suelo o en el aire. Da 0,1 s de reducción de daño del 50 % para premiar esquivar a tiempo.
+- **Dash en carrera.** Si llevas al menos 0,5 s corriendo a toda velocidad, el dash recorre 1,7 veces más (unos 40 studs en bípedas) en 0,45 s y solo hacia delante o en diagonal. Al terminar llega la estabilización de C7: 0,6 s sin disparar ni usar el Táctico, con la cámara al 50 %.
+- **Salto sin planeo.** Un salto corto que sirve para superar obstáculos, no para ganar altura en combate. Los mapas no necesitan diseño vertical. Al aterrizar desde alto hay sacudida de cámara y polvo, sin daño por caída.
+- **Giro.** Las piernas siguen a la cámara con retraso (360°/s, menos en el chasis Pesado); en primera persona se nota en el sonido y la vibración de la cabina.
+- **Escalones.** Puede subir desniveles de hasta 4 studs sin saltar, para que el mapa no frene a un mecha.
+
+## Cámara y punto de mira
+
+La cámara va dentro de la cabina, a la altura de la cabeza del chasis. Cada chasis tiene su propia cabina; son tres interiores que hacer en el thread de Arte. Al Armazón propio solo se le dibujan los brazos y el marco de la cabina; el resto del modelo se oculta en local con LocalTransparencyModifier.
+
+- **Marco de cabina mínimo.** Montantes finos que ocupan menos del 10 % de la pantalla, y menos aún en móvil. La cabina no tiene ventanas: el HUD vive en el monitor de sensores (ver [ui-ux.md](ui-ux.md)), no en paneles que tapen la vista. El diseño del HUD debe ser propio, no el de Titanfall (thread de UI/UX).
+- **Brazos a la vista.** El Arma asoma abajo a la derecha y el Táctico abajo a la izquierda, con retroceso y animación propios. Es la forma de ver la build desde dentro.
+- **Convergencia de disparo.** La boca del Arma está desplazada respecto a los ojos, así que sigue haciendo falta: un rayo desde la cámara por el centro de la mira, y el Arma dispara hacia ese punto.
+- **Boca tapada.** Si hay un obstáculo cercano entre la boca del Arma y el punto de mira, la mira muestra un aviso de "bloqueado".
+- **Zoom.** Reduce el campo de visión de 80° a 50° y la sensibilidad al 60 %.
+- **Campo de visión.** 80° por defecto; ajustable entre 70° y 100° en PC y mando; fijo en 80° en móvil.
+- **Mareo.** La primera persona marea más, así que el balanceo de los pasos es solo vertical y de 0,3 studs como máximo. La sacudida de impactos y aterrizajes tiene un ajuste de intensidad con opción de apagarla.
+- **Momentos en tercera persona.** La llegada, la destrucción, la killcam, el modo espectador, el hangar y el campo de tiro usan una cámara exterior. Ahí luce la build.
+- **Fuera de combate.** En la base y el hangar se usa otra cámara (órbita libre alrededor del Armazón); este esquema solo se activa al desplegar.
+
+## Armas, daño, habilidades y despliegue
+
+Cada ranura aporta algo distinto al combate. La mano derecha lleva el Arma, el antebrazo izquierdo el Táctico, el torso el blindaje y el Núcleo, y las piernas el movimiento. Las estadísticas de cada parte las fija la [spec de Mechas y partes](mechas-y-partes.md).
+
+### Familias de armas del MVP
+
+| Familia | Registro | Munición | Papel |
+| --- | --- | --- | --- |
+| Ametralladora | Instantáneo | Calor: se sobrecalienta si no sueltas | Daño constante a media distancia |
+| Escopeta de placas | Instantáneo, 8 perdigones | Cargador de 4, recarga 2,5 s | Ráfaga brutal a corta distancia |
+| Cañón de riel | Instantáneo, carga de 0,8 s | Calor | Precisión a larga distancia |
+| Lanzacohetes | Proyectil en servidor | Cargador de 6 | Daño de área, castiga a quien no se mueve |
+
+**Armas del MVP (consolidado):** la lista de piezas de [mechas-y-partes.md](mechas-y-partes.md) manda. Rifle de Asalto = instantáneo con cargador (daño constante a media distancia); Escopeta Pesada = la Escopeta de placas de esta tabla; Lanzacohetes = igual. La Ametralladora de calor y el Cañón de riel quedan para la Fase 2 o después, y con ellas llega el sistema de calor (un arma sobrecalentada se bloquea 2 s). En el MVP todas las armas usan cargador.
+
+### Daño
+
+- **Escudo + Blindaje.** La Integridad del chasis se reparte en escudo (azul en el HUD) y casco o blindaje (naranja); la proporción se fija en la Fase 0. El escudo absorbe primero y se regenera tras 5 s sin recibir daño. El blindaje no se regenera durante la partida en PvP; en PvE hay estaciones de reparación.
+- **Punto débil.** Una sola Integridad, pero cada zona del Armazón multiplica el daño de forma distinta (ver Zonas de impacto). El núcleo trasero es el punto débil y premia el flanqueo.
+- **Daño visible.** Al 50 % y 25 % de blindaje salen chispas y humo del Armazón, para que todos lean su estado sin barras.
+- **Tiempo para destruir (TTK) objetivo en PvP.** Unos 8 s (entre 7 y 9) con el Arma disparando sin parar al torso frontal. Las peleas de mechas deben durar lo suficiente para que el dash y el posicionamiento cuenten.
+- **Fuego amigo:** desactivado.
+
+### Zonas de impacto
+
+Todo el daño va a una sola Integridad, pero la zona donde pega el tiro cambia cuánto quita. RAccess17 lo decidió el 14 de diciembre de 2026 para que el HUD muestre dónde te dieron. Los tres chasis tienen las mismas 6 zonas en la misma disposición; solo cambia el tamaño.
+
+| Zona | Multiplicador | Tamaño relativo | Por qué |
+| --- | --- | --- | --- |
+| Cabina (frontal superior) | ×1,25 | Pequeña | Premia la puntería sin volverse un tiro a la cabeza que mata al instante |
+| Torso frontal | ×1,0 | Grande | La referencia: el TTK se calcula con esta zona |
+| Núcleo trasero | ×1,5 | Media | Premia el flanqueo |
+| Brazo derecho (Arma) | ×0,8 | Media | Que tirar a las extremidades no compense |
+| Brazo izquierdo (Táctico) | ×0,8 | Media | Ídem |
+| Piernas | ×0,8 | Grande | Ídem |
+
+Reglas:
+
+- **Explosiones** (cohetes, mortero, microcohetes, Pulso) ignoran las zonas y aplican ×1,0. El HUD las marca en la zona más cercana al centro de la explosión.
+- **El escudo** absorbe el daño ya multiplicado.
+- **El servidor decide la zona.** Repite el rayo contra las hitboxes rebobinadas; la zona que envía el cliente solo sirve para mostrar el aviso de acierto al instante.
+- **Feedback.** Al tirador le llega un marcador distinto en la cabina y en el núcleo. A la víctima le llega la zona golpeada, para que la silueta del HUD parpadee ahí mientras se vacía la Integridad.
+- **Ajustes y armas** nunca modifican los multiplicadores de zona.
+
+### Habilidades
+
+- **Táctico (antebrazo izquierdo).** Habilidad activa con recarga de 10 a 20 s. El chasis decide cuáles puedes equipar.
+- **Hombro (artillería).** Segunda habilidad activa con recarga de 15 a 30 s: salva de misiles, mortero o humo. También la filtra el chasis. Los misiles y el mortero son proyectiles simulados en el servidor.
+- **Núcleo (Fase 3).** Una barra que se llena al hacer y recibir daño. Al llenarse, activa una habilidad fuerte durante 8 a 10 s. Se elige entre los Núcleos de tu chasis. Toma el principio de Titanfall con nombre y efectos propios.
+- **Torso.** Un pasivo a elegir entre 2 por chasis; no ocupa botón.
+- **Camuflaje (Táctico del Ligero).** Mientras está activo, la asistencia de apuntado ignora al objetivo y el modelo se ve como una distorsión, no invisible del todo. Los impactos se validan igual. Hay un límite: un tramposo puede ver su posición real, porque el cliente la recibe para dibujar la distorsión. Por eso dura poco (unos 4 s) y se rompe al disparar.
+
+### Despliegue y destrucción
+
+- **Llegada.** El Armazón cae desde el cielo con una estela y aterriza con un impacto que empuja y daña a quien esté debajo. Es el momento épico del despliegue y también el respawn en PvP.
+- **Destrucción.** Al llegar a 0 de blindaje el Armazón se apaga, chisporrotea 1,5 s y explota con daño de área pequeño. En PvP se reaparece con otra llegada a los 6 s; en PvE la misión puede permitir un número fijo de reapariciones.
+- **Sin piloto a pie.** No hay eyección; el Operador nunca sale del Armazón en combate.
+
+### Ajustes sidegrade: rangos seguros en PvP
+
+Los Ajustes (Fase 2) cuentan en PvP, así que cada uno debe ser un intercambio: una estadística sube y otra baja. Estos son los límites por Ajuste, pensados para que el TTK de la arena siga entre 7 y 9 s con un Arma.
+
+| Estadística | Rango máximo | Se compensa con | Nota |
+| --- | --- | --- | --- |
+| Alcance (inicio de la caída de daño) | ±15 % | Dispersión, cadencia o seguimiento del Arma | Nunca cambia el alcance máximo validado por el servidor |
+| Cadencia | ±10 % | Daño por tiro o calor por tiro | Toca el DPS directo: es la más peligrosa |
+| Cargador o capacidad de calor | ±25 % | Tiempo de recarga o ventilado | Cambia el ritmo, no el DPS en ráfaga |
+| Recarga o ventilado | ±20 % | Cargador o capacidad de calor |  |
+| Dispersión | ±20 % | Alcance o cadencia |  |
+| Velocidad de proyectil | ±20 % | Radio de explosión | Solo armas de proyectil |
+| Seguimiento del Arma | ±15 % (base 540°/s) | Alcance o dispersión | La cámara gira libre; el Arma sigue a la mira a esta velocidad y un círculo pequeño marca dónde apunta de verdad. Desventaja limpia para armas de largo alcance |
+| Recarga del Táctico | ±15 % | Duración o fuerza del Táctico |  |
+| Proyectiles del Hombro | ±1 proyectil, como máximo un 20 % del total | Recarga del Hombro (+15 % a +20 %) o daño por proyectil | El daño total por salva no sube más del 5 % |
+| Recarga del Hombro | ±20 % | Proyectiles o radio |  |
+| Velocidad de movimiento | ±8 % | Recarga del dash o Integridad | Las cargas de dash nunca cambian con Ajustes |
+
+Reglas que el balance comprueba automáticamente:
+
+- El DPS sostenido de un Arma con todos sus Ajustes no varía más de ±5 % respecto a la base.
+- El daño por tiro de las armas instantáneas no cambia más de ±10 %, porque altera cuántos tiros hacen falta para destruir.
+- Máximo 1 Ajuste por parte (4 por build), como fija la spec de Mechas y partes.
+- El servidor valida con los valores ya ajustados (cadencia, alcance, cargador). Los Ajustes viven en datos del servidor, nunca en el cliente.
+
+## Red y registro de impactos
+
+El servidor es la única fuente de verdad del daño; el cliente solo pide y dibuja. Lo que sigue asume C3 = B y C4 = A + C, y se confirma con el thread de Arquitectura técnica.
+
+### Movimiento con Server Authority
+
+- Workspace con AuthorityMode = Server, simulación fija, StreamingEnabled y el Input Action System en los PlayerScripts.
+- La lógica de movimiento (velocidad, dash, propulsor) vive en un ModuleScript compartido, ligado con RunService:BindToSimulation(), que corre igual en cliente y servidor.
+- Las entradas que afectan a la simulación llegan por InputActions, nunca por UserInputService.InputBegan.
+- Cargas de dash, estado de carrera y estabilización van en atributos del Armazón (menos de 64 atributos, nombres cortos) para que se predigan y corrijan solos.
+- Prueba de la Fase 0: dos clientes con 150 ms de ping simulado haciendo dash a la vez sin tirones visibles. Si falla, se pasa a C3 = A.
+
+### Armas instantáneas (cliente reporta, servidor valida)
+
+1. El cliente dispara: dibuja el trazo, el fogonazo y el sonido al instante, sin esperar al servidor.
+2. El cliente envía al servidor: arma, origen, dirección, objetivo alcanzado, hitbox y el momento del disparo.
+3. El servidor rebobina las posiciones de los Armazones a ese momento con un historial de 1 s (una muestra por frame de simulación). El rebobinado máximo es de 250 ms; con más ping, el jugador apunta adelantado.
+4. El servidor comprueba cadencia, calor o munición, distancia máxima, que el origen esté cerca del Armazón del tirador, y línea de visión con un rayo propio.
+5. Si todo cuadra aplica el daño y avisa a todos; el tirador ve el marcador de acierto con la confirmación del servidor, no antes.
+6. Si algo no cuadra, el disparo se descarta en silencio y se suma a un contador de sospecha por jugador.
+
+### Proyectiles (servidor simula)
+
+- El servidor crea y mueve cada cohete; el cliente que dispara muestra uno visual al instante y lo sustituye por el del servidor cuando llega.
+- La explosión y su daño los decide solo el servidor.
+
+### Hitboxes
+
+- Cada Armazón tiene 6 cajas invisibles y simples, una por zona de impacto (cabina, torso frontal, núcleo trasero, brazo derecho, brazo izquierdo, piernas), separadas del modelo decorativo de Parts. El kitbash nunca se usa para detectar impactos: sería injusto y caro.
+- La hitbox la define el chasis: mismo chasis, misma hitbox, sin importar brazos, piernas ni cosméticos. El Pesado es más grande y fácil de acertar a cambio de más Integridad.
+
+### Remotes
+
+- Un RemoteEvent por intención (disparar, habilidad), con validación de tipos y límite de frecuencia en el servidor.
+- Efectos puramente visuales de otros jugadores pueden ir por UnreliableRemoteEvent.
+
+## Controles en PC, mando y táctil
+
+Todo control se define una vez como InputAction dentro de un InputContext de combate, con un binding para cada dispositivo. Así la misma acción funciona en los tres y el HUD muestra la tecla correcta con InputActionLabel.
+
+| Acción | Tipo | PC | Mando | Táctil |
+| --- | --- | --- | --- | --- |
+| Moverse | Direction2D | WASD | Stick izquierdo | Joystick virtual izquierdo |
+| Cámara | Direction2D | Ratón | Stick derecho | Arrastrar en la mitad derecha |
+| Correr | Bool | Shift (mantener) | L3 (alternar; se corta al soltar el stick) | Joystick por encima del 90 %, con anillo visible |
+| Disparo (Arma) | Bool | Clic izquierdo | RT / R2 | Botón de disparo (también gira la cámara) |
+| Táctico | Bool | Clic derecho (pulsar o mantener, según el Táctico) | LT / L2 | Botón de Táctico |
+| Hombro | Bool | Q | LB / L1 | Botón de Hombro |
+| Dash | Bool | E | RB / R1 | Botón de dash |
+| Salto | Bool | Espacio | A / Cruz | Botón de salto |
+| Núcleo (Fase 3) | Bool | F | Y / Triángulo | Pulsación larga en el botón de Hombro, que brilla cuando está listo |
+| Zoom | Bool | Rueda del ratón (clic, mantener) | R3 (alternar) | Botón pequeño (alternar) |
+| Recargar / ventilar | Bool | R | X / Cuadrado | Automático |
+| Marcar enemigo | Bool | G | Cruceta arriba | Sin control en el MVP |
+| Marcador | Bool | Tab | Botón Vista / Share | Icono en el HUD |
+
+El dash va en E y no en Ctrl porque el dash en carrera exige mantener Shift: Shift y Ctrl usan el mismo meñique. Todas las teclas se podrán reasignar en la Fase 2.
+
+Notas por plataforma:
+
+- **Mando.** El dash va en RB y no en B para no soltar el stick derecho mientras apuntas. Curva de respuesta del stick con zona muerta del 12 % y aceleración suave al llegar al borde. Sensibilidad horizontal y vertical separadas.
+- **Consola.** La UI de combate se lee a 3 m de una TV: textos de al menos 24 px a 1080p y ningún aviso que mencione teclas. El MVP solo se prueba en PC y móvil, pero los bindings de mando existen desde la Fase 0 porque cuestan poco.
+- **Táctil.** 6 botones fijos en pantalla (disparo, Táctico, Hombro, dash, salto y zoom), con recarga automática. El Núcleo (Fase 3) no tiene botón propio: cuando está cargado, el botón de Hombro brilla y una pulsación larga de 0,4 s lo activa. Correr se activa con el joystick por encima del 90 % de su recorrido, con un anillo visible en el borde, para que el Arma no baje por accidente. Los botones de disparo están donde reposa el pulgar derecho; al mantener y arrastrar, apuntan. Recarga automática al vaciar el cargador. En la Fase 2 se añade un editor para mover y escalar botones.
+- **Reasignar teclas.** El Input Action System expone los bindings como instancias, así que un menú puede cambiar su KeyCode; está previsto para la Fase 2 en PC y mando. La documentación no detalla una API específica de reasignación, así que hay que verificarlo en la Fase 0.
+- **Contextos.** Un contexto de combate (prioridad normal) y uno de menús con Sink activado que lo anula mientras un menú está abierto. Fuera del Armazón, el contexto de la base a pie es otro distinto (ahí Tab abre el menú global).
+
+## Asistencia de apuntado y sensación del combate
+
+### Asistencia de apuntado
+
+Se usa el AimAssistController oficial de Roblox, activo solo con mando y táctil. Los objetivos llevan la etiqueta de CollectionService `AimTarget` en sus hitboxes, nunca en el modelo decorativo.
+
+| Método | PvE | PvP | Qué hace |
+| --- | --- | --- | --- |
+| Fricción | 0,6 | 0,35 | Frena la cámara al pasar sobre un enemigo |
+| Seguimiento | 0,5 | 0,2 | Acompaña a un objetivo que se mueve |
+| Centrado | 0,2 | 0 | Atrae la mira al centro del objetivo; nada en PvP |
+
+Alcance 300 studs, campo de visión de 20°, apagada a menos de 15 studs para no pegar la cámara en peleas cuerpo a cuerpo. Los valores son el punto de partida y se afinan en el campo de tiro del hangar.
+
+### Sensación (game feel)
+
+Esto separa un combate que se siente caro de uno genérico. Cada punto es una tarea concreta de la Fase 0:
+
+- [ ] Pasos con IKControl que pisan el terreno, con sonido grave y sacudida leve de cámara
+- [ ] Retroceso visible en el brazo que dispara y leve empuje de cámara por arma
+- [ ] Búfer de entrada de 150 ms: un dash pulsado justo antes de terminar otro se ejecuta
+- [ ] Marcador de acierto con sonido metálico al recibir la confirmación del servidor; distinto para el punto débil
+- [ ] Indicador direccional de daño recibido en el borde de la pantalla
+- [ ] Pausa de impacto de 40 ms en golpes fuertes (cohete, riel cargado), solo visual
+- [ ] Fogonazos y casquillos hechos con Parts y partículas propias, nada de efectos de serie
+- [ ] Sonido del reactor que sube de tono con el calor de las armas
+
+## Fuentes
+
+- [Server authority model](https://create.roblox.com/docs/projects/server-authority), documentación de Roblox
+- [Roblox: responsive, cheat-resistant games with server authority](https://about.roblox.com/newsroom/2026/07/creating-responsive-cheat-resistant-games-roblox-server-authority), julio de 2026
+- [Input Action System](https://create.roblox.com/docs/en-us/input/input-action-system), documentación de Roblox
+- [Get Aim Assist in Studio Templates](https://devforum.roblox.com/t/get-aim-assist-in-studio-templates-or-add-it-to-your-experience/4082644), DevForum, noviembre de 2025

@@ -1,0 +1,260 @@
+# Hardpoint: modos PvE y PvP
+
+> Spec aprobada por RAccess17 (diciembre de 2026). Origen: [Claude Doc](https://claude.ai/artifact/C31kUBPXuE1HcsDYzoX5eT). Las correcciones de la consolidación ya están aplicadas; el registro está en [consolidacion.md](consolidacion.md).
+
+Este documento define dónde y cómo se pelea. Parte de las decisiones de visión: partes sidegrade con Capacidad de Reactor igual para todos en PvP (D1 = C), el combate da planos y materiales raros (D2 = C) y nada de pay-to-win (D3 = A + B).
+
+## Decisiones
+
+P1, P3 y P6 quedaron resueltas por otras specs. RAccess17 decidió el 13 de diciembre de 2026: P2 = A + B por fases, P4 = C y P5 = B con rating visible. P7 = C en la Fase 1 y D en la Fase 3. Todas las decisiones de esta área están cerradas.
+
+### P1. Dónde se pelea
+
+Roblox no ofrece colas de partida nativas: su matchmaking solo elige servidores públicos y no permite vetar ni separar en grupos. Una cola PvP entre servidores exige MemoryStoreService y servidores reservados con TeleportService, hecho a mano ([docs de matchmaking](https://create.roblox.com/docs/matchmaking), [petición de pools en DevForum](https://devforum.roblox.com/t/server-matchmaking-pools/4802417)).
+
+| Opción | Qué hace | Por qué vale la pena | Costo |
+| --- | --- | --- | --- |
+| A. Todo en el servidor del Tycoon | Zonas de PvE y una arena PvP dentro del mismo mapa, lejos de las parcelas | Sin teleports; la fábrica sigue produciendo de verdad mientras peleas; partidas instantáneas | El PvP solo junta a los 6 a 8 jugadores del servidor; más carga en móvil |
+| B. Todo en places separados | El Tycoon es un lobby; cada misión o partida es un servidor reservado | Servidores de combate livianos; PvP con jugadores de todo el juego | Teleports de 5 a 15 s en cada ida y vuelta; traspaso de datos con bloqueo de sesión; colas vacías con poca población |
+| C. Híbrido por fases | PvE en el mismo servidor. PvP empieza como arena del servidor y pasa a un place con cola cuando haya población | Lo simple primero; la cola se construye solo si hace falta | Habrá que migrar el PvP más adelante |
+
+**Resuelta por la [spec de arquitectura](arquitectura-tecnica.md) (T1 = C): un place en las Fases 0 y 1, y un place Arena propio para el PvP desde la Fase 2.** El PvE vive en el place de la base, que ahora es un hangar común sin fábrica (spec de economía). Yo había recomendado esperar a tener unos 150 jugadores concurrentes antes de separar el PvP, porque una cola vacía lo mata. Desgaste con bots reduce ese riesgo: si la cola no se llena en 30 s, la partida arranca con los jugadores que haya y el resto lo cubren unidades IA.
+
+### P2. Formato de las misiones PvE
+
+| Opción | Qué hace | Por qué vale la pena | Costo |
+| --- | --- | --- | --- |
+| A. Oleadas | Sobrevivir N oleadas crecientes en una arena | Lo más barato de hacer; prueba el combate rápido | Repetitivo a la larga |
+| B. Contratos con objetivo | Destruir, defender, escoltar o recuperar en un mapa | Variedad con los mismos enemigos y mapas | Cada objetivo es código y prueba nuevos |
+| C. Mundo abierto | Zona grande con enemigos y eventos que aparecen solos | Sensación de mundo vivo | Lo más caro en IA, streaming y balance |
+
+**Decidido: A en la Fase 1 y B en la Fase 3.** RAccess17 pidió explorar una defensa por oleadas y un modo roguelike; eso está en P7.
+
+### P3. Cómo crece el poder en PvE
+
+**Resuelta por la [spec de mechas y partes](mechas-y-partes.md): sin poder vertical.** La Capacidad de Reactor es 100 para todos, en PvE y en PvP, y no hay niveles de parte. Toda build legal en una misión es legal en la arena.
+
+En PvE el progreso viene de tres cosas: más piezas para combinar, Ajustes desde la Fase 2 y niveles de amenaza más altos con mejor botín. La dificultad sube por los enemigos, no porque el jugador necesite números más grandes.
+
+Riesgo a vigilar: el jugador espera sentirse cada vez más fuerte. Aquí esa sensación tiene que venir de la colección y de dominar builds. Los Módulos de misión de P7, bonos que solo duran una misión de PvE, cubren esa sensación sin tocar el CR.
+
+### P4. Modo PvP principal
+
+| Opción | Qué hace | Por qué vale la pena | Costo |
+| --- | --- | --- | --- |
+| A. Todos contra todos | Gana quien más derribos hace | Funciona con 2 jugadores | Caótico; no premia jugar en equipo |
+| B. Equipos de 3 | Dos equipos, gana el primero en N derribos | Clásico y claro | Con poca gente los equipos quedan cojos |
+| C. Desgaste con bots | Equipos que suman puntos por derribar mechas rivales y unidades IA de la arena | Los bots llenan el mapa aunque haya 4 jugadores; reutiliza los enemigos de PvE | Los bots consumen servidor; hay que balancear puntos |
+| D. Duelos 1v1 | Desafío directo entre dos jugadores | Trivial de montar en la arena del servidor | No sostiene una sesión larga |
+
+**Decidido: C, Desgaste con bots,** con Todos contra todos como segundo modo (RAccess17, 14 de diciembre de 2026) y duelos 1v1 como extra. Más modos llegarán después.
+
+### P5. Matchmaking y ligas
+
+| Opción | Qué hace | Por qué vale la pena | Costo |
+| --- | --- | --- | --- |
+| A. Solo casual | Sin ranking | Cero trabajo | Sin meta a largo plazo |
+| B. MMR oculto | Un rating interno que reparte equipos parejos | Partidas más justas sin presión | Poco visible para el jugador |
+| C. Ligas visibles por temporada | Rangos con reinicio periódico | Retención fuerte | Necesita mucha población y anti-trampas |
+
+**Decidido: B, con dos números separados.** Un MMR oculto y puro que solo sirve para emparejar, y Puntos de Liga visibles, como las copas de Clash Royale. Las reglas de liga están en la spec de economía.
+
+### P6. Qué da el PvP
+
+| Opción | Qué hace | Por qué vale la pena | Costo |
+| --- | --- | --- | --- |
+| A. Lo mismo que PvE | Planos y materiales al mismo ritmo | Cada jugador elige cómo progresar | Incentiva farmear PvP con cuentas alternas o pactos |
+| B. Materiales y cosméticos | Materiales raros con tope diario, insignias y pinturas de PvP; los planos salen sobre todo de PvE | El PvP no es obligatorio para progresar y es difícil de abusar | Menos razón para jugar PvP si no te gusta competir |
+| C. Solo cosméticos | El PvP no da progreso | Imposible de abusar | Rompe el pilar "la fábrica alimenta el frente" en PvP |
+
+**Resuelta por la spec de economía.** El PvP da Créditos, Isótopos multiplicados por la racha y cosméticos, nunca planos. Los Isótopos solo compran cosméticos.
+
+### P7. Defensa por oleadas y modo roguelike
+
+De Titanfall se toma solo el principio: un cooperativo por oleadas donde se defiende algo. El objetivo, los nombres y las mejoras son propios.
+
+| Opción | Qué hace | Por qué vale la pena | Costo |
+| --- | --- | --- | --- |
+| A. Oleadas puras | Sobrevivir 10 oleadas | Lo más barato | Se vuelve repetitivo pronto |
+| B. Defensa de un objetivo | Proteger un Relé de energía; los enemigos atacan al Relé o a los Armazones | Obliga a posicionarse y coordinar; da tensión | Rutas de la IA hacia el objetivo y balance del Relé |
+| C. Defensa + Módulos de misión | B, y cada 2 oleadas cada jugador elige 1 de 3 bonos temporales | Cada partida se siente distinta; el jugador crece dentro de la misión sin tocar el PvP | Unos 8 módulos y una pantalla de elección |
+| D. Modo Incursión | Roguelike: cadena de encuentros al azar con módulos y jefe final; si caes, la incursión termina | Rejugabilidad muy alta | Un modo entero más; necesita jefe y variedad de encuentros |
+
+**Decidido: C en la Fase 1 y D en la Fase 3 o después** (RAccess17, 13 de diciembre de 2026). Los Módulos de misión cubren el riesgo de un PvE plano sin tocar el PvP. La Incursión necesita al jefe y a los enemigos de la Fase 3.
+
+## PvE
+
+El PvE es la fuente principal de planos. Se juega solo o en cooperativo con hasta 4 jugadores del mismo servidor, en una zona de despliegue separada de la base. Las cifras son valores de partida para ajustar en pruebas.
+
+### Despliegue
+
+1. El jugador entra al mecha en la plataforma de su hangar y elige misión en la consola de cabina.
+2. Puede abrir un escuadrón: los jugadores del servidor ven la invitación y se unen en 20 s.
+3. El mecha cae en la zona con una secuencia de llegada corta (cámara, impacto, polvo). Es el momento épico del pilar de Titanfall, hecho con nuestro propio estilo.
+4. Al terminar o fallar, vuelve a su hangar con el botín ya guardado; la pantalla de botín aparece al terminar la misión.
+
+Perder en PvE nunca quita partes ni materiales. Fallar da el 30 % del botín ya ganado en la misión. Cada jugador tiene 2 reapariciones por misión, cada una con la llegada desde el cielo; al agotarlas pasa a espectador. Como el blindaje no se regenera solo, cada arena tiene 2 estaciones de reparación. El auto-disparo opcional y la asistencia de apuntado más fuerte (valores PvE de la spec de combate) solo funcionan en PvE.
+
+### Enemigos
+
+Toda la IA corre en el servidor con máquinas de estado simples. Tope de 30 enemigos activos a la vez para cuidar móvil.
+
+| Enemigo | Fase | Rol | Qué le enseña al jugador |
+| --- | --- | --- | --- |
+| Dron de enjambre | 1 | Grupos rápidos y frágiles que se lanzan contra el mecha | Apuntar y moverse a la vez |
+| Torreta fija | 1 | Disparo a distancia desde posiciones elevadas | Usar cobertura y el dash |
+| Mecha ligero hostil | 1 | Esquiva y flanquea; es el enemigo élite de las oleadas | Duelos parecidos al PvP |
+| Artillero pesado | 3 | Lento, blindado al frente, débil por detrás | Rodear y usar el movimiento |
+| Jefe de contrato | 3 | Mecha grande con fases y ataques telegrafiados | Coordinar un escuadrón |
+
+Los enemigos se construyen con Parts como los mechas del jugador y usan la paleta de una facción hostil propia. El nombre y el estilo de esa facción se deciden en el thread de Arte y modelos.
+
+Reglas para los enemigos, alineadas con la spec de combate:
+
+- **Hitboxes simples, separadas del modelo.** Dron: 1 caja. Torreta: 2 cajas (base y cabezal, este con +50 % de daño). Mecha ligero hostil: las 6 cajas de zona del chasis Ligero. Artillero pesado: las 6 cajas del Pesado, con el núcleo trasero como punto débil. Todas llevan la etiqueta AimTarget.
+- **Avisos claros.** En primera persona se ve menos alrededor, así que todo ataque fuerte se anuncia: las torretas muestran un láser 0,5 s antes de disparar y los cohetes enemigos son proyectiles del servidor que se esquivan con dash.
+- **Daño recibido legible.** Los enemigos activan el mismo indicador direccional de daño que en PvP.
+
+### Misiones de la Fase 1: Defensa
+
+- Una arena con 10 oleadas. El escuadrón defiende un Relé de energía (nombre provisional) en el centro; si el Relé cae, la misión falla.
+- Los drones van a por los Armazones; las torretas y los mecha ligeros hostiles reparten el fuego entre el Relé y los jugadores.
+- Cada 5 oleadas aparece un mecha ligero hostil; la oleada 10 trae dos.
+- Entre oleadas hay 20 s de pausa para reparar en las estaciones.
+- Cada 2 oleadas, cada jugador elige 1 de 3 Módulos de misión.
+- Escalado por jugadores: +60 % de vida y +40 % de enemigos por cada jugador extra del escuadrón.
+- Tres niveles de amenaza (I, II, III). Cada nivel sube vida, daño y número de enemigos, y mejora el botín. El nivel II se desbloquea al completar el I, y así sucesivamente.
+- Duración objetivo: de 8 a 12 minutos por partida.
+
+### Módulos de misión
+
+Solo existen en PvE, duran una misión y no se guardan, se compran ni se intercambian. Se ofrecen al azar y se pueden apilar hasta 5 por misión. Solo se ofrecen módulos que apliquen a la build: Ventilación rápida y Sobrecalentador requieren un arma de calor, así que no salen en el MVP (todas las armas del MVP usan cargador). Valores iniciales:
+
+| Módulo | Efecto |
+| --- | --- |
+| Blindaje reforzado | +15 % de Integridad |
+| Ventilación rápida | −20 % de calor por disparo |
+| Recarga táctica | −20 % de recarga del Táctico |
+| Carga extra | +1 carga de dash |
+| Salva extendida | +2 proyectiles por salva del Hombro |
+| Recuperación | Cada derribo repara el 5 % de la Integridad |
+| Sobrecalentador | +25 % de daño del Arma por encima del 70 % de calor |
+| Escudo del Relé | El Relé recibe un 30 % menos de daño; ayuda a todo el escuadrón |
+
+### Contratos de la Fase 3
+
+Los contratos reutilizan mapas y enemigos con un objetivo encima: destruir un objetivo, defender un punto, escoltar un convoy o recuperar una carga. Un tablón de contratos rota cada día, y el contrato con jefe es el que da los planos más raros.
+
+### Incursión (modo roguelike, Fase 3 o después)
+
+Una cadena de 5 a 7 encuentros cortos en orden aleatorio (oleada, defensa, emboscada, élite) que termina con un jefe. Entre encuentros se eligen Módulos de misión, así que cada incursión arma una build temporal distinta. Sin reapariciones: si el escuadrón cae, la incursión termina y se cobra el botín de los encuentros superados. Reutiliza mapas, enemigos y módulos; lo nuevo es el encadenado y el jefe.
+
+### Botín
+
+| Tipo | Fuente | Uso |
+| --- | --- | --- |
+| Plano | Fin de misión PvE, según el nivel de amenaza | Desbloquea fabricar una parte para siempre |
+| Créditos | Cada misión y partida; no hay producción pasiva | Fabricar partes, desbloquear Ajustes y ranuras |
+| Isótopos | Élites (20 %) y jefes en PvE; partidas PvP | Solo cosméticos; se ganan jugando y nunca se venden |
+
+- Cada jugador del escuadrón recibe su propio botín; nada se reparte ni se roba.
+- Un plano repetido vale 5 Isótopos (ver [economia.md](economia.md)), así nunca hay un drop inútil.
+- Protección de racha: si pasan 4 misiones seguidas sin plano, la siguiente garantiza uno.
+- Costos y tasas: [spec de economía](economia.md). Las partes se fabrican con Créditos. La primera misión da un plano seguro como parte del tutorial.
+
+### Planos por nivel de amenaza (MVP)
+
+El jugador empieza con la build Inicial fabricada (Medio, Bípedas, Rifle, Repulsor, Microcohetes). Quedan 10 planos por ganar, repartidos para que cada nivel abra opciones nuevas.
+
+| Amenaza | Planos que puede soltar | Por qué ahí |
+| --- | --- | --- |
+| I | Escopeta Pesada, Lanzacohetes, Piernas Digitígradas, Piernas Reforzadas, Cañón de Pulso | Todo se puede montar en el chasis Medio inicial |
+| II | Chasis Ligero, Chasis Pesado | Cambian el papel del jugador; piden dominar lo básico |
+| III | Camuflaje óptico, Escudo de Placa, Mortero | Son exclusivos de Ligero o Pesado, que ya se consiguieron en II |
+
+El sorteo da prioridad a planos que el jugador puede usar con los chasis que ya tiene. Un nivel superior también puede soltar planos de los inferiores.
+
+## Mapas
+
+Los mapas se diseñan para un Armazón de 18 a 22 studs de alto que corre a unos 32 studs/s, con salto corto y sin planeo. Las medidas son de partida y se validan en la Fase 0.
+
+| Mapa | Fase | Tamaño | Diseño |
+| --- | --- | --- | --- |
+| Arena de oleadas | 1 | Unos 500 × 500 studs | Plana con desniveles de hasta 4 studs, coberturas de al menos 25 studs de alto, 2 estaciones de reparación y 4 puntos de aparición de enemigos |
+| Arena PvP | 2 | Unos 600 × 600 studs | Tres carriles con cruces, coberturas altas, sin pisos superiores; dos zonas de llegada por equipo |
+| Mapa de contratos | 3 | Unos 1000 × 1000 studs | Zonas conectadas para escolta o defensa; reutiliza piezas de las arenas |
+
+Sin diseño vertical: la altura sirve de cobertura y de punto de torreta, no de camino. La arena de oleadas y los mapas de contratos viven en el place de la base, lejos de las bahías de hangar y con StreamingEnabled. La arena PvP vive en el place Arena.
+
+## PvP
+
+El PvP llega en la Fase 2. Vive en un place Arena aparte, en servidores reservados. Desgaste es el modo principal, Todos contra todos el segundo y los duelos 1v1 un extra.
+
+### Desgaste (modo principal)
+
+- De 2 a 8 jugadores en dos equipos. Si los equipos quedan impares, el equipo corto recibe más unidades IA.
+- Puntos: 1 por dron, 3 por mecha IA, 10 por derribar a un jugador. Gana el primer equipo en 150 puntos o el que más tenga a los 10 minutos.
+- Reaparición a los 6 s con una nueva caída del mecha en un punto seguro de tu equipo.
+- Las unidades IA son las mismas de PvE con menos vida, para que el jugador de PvE reconozca el terreno.
+- La partida empieza cuando hay al menos 2 jugadores listos; los que llegan después entran al equipo más corto.
+
+### Todos contra todos (Fase 2)
+
+- De 4 a 8 jugadores en la arena PvP. Si hay menos de 4 humanos, mechas IA completan hasta 4 participantes.
+- Gana el primero en 15 derribos de jugadores, o quien más tenga a los 10 minutos. Los derribos de bots no cuentan para ganar.
+- Reaparición a los 6 s con la llegada, en el punto más alejado de los rivales.
+- Clasificación final por derribos, con el daño como desempate. El top 3 cuenta como victoria para la racha, como fija la spec de economía.
+- Puntos de Liga por puesto con 8 jugadores: +30, +20, +10, 0, −5, −10, −15 y −20; con menos jugadores se escalan (con 4: +15, +10, +5, −10). Isótopos antes de la racha: 3 al 1.º, 2 al 2.º y 3.º, y 1 al resto con participación. Detalle en la spec de economía.
+- **Solo en solitario.** No se puede entrar en party, para evitar que dos amigos se ayuden contra el resto. Las parties juegan Desgaste.
+- Desde x2 de racha, el líder aparece marcado como Objetivo de alto valor para todos.
+
+### Duelos 1v1
+
+Desde la terminal de despliegue, un jugador desafía a otro de su servidor y ambos viajan juntos a un servidor reservado del place Arena. Primero en 3 derribos. Sin botín ni Puntos de Liga, solo estadísticas e insignias, para que no se pueda farmear entre amigos.
+
+### Reglas de justicia
+
+1. **Misma build en todos lados.** El CR es 100 en PvE y en PvP. Al entrar a la arena, el servidor vuelve a validar la build guardada: piezas fabricadas, catálogo del chasis y CR de 100 o menos.
+2. **Loadouts.** Cada jugador tiene 3 loadouts gratis (hasta 6 comprando ranuras con Créditos) y elige uno antes de cada partida. Cambiar de loadout solo se permite al reaparecer.
+3. **Sin efectos de compras.** La Licencia de Operador, los anuncios con recompensa y cualquier compra no afectan nada dentro de la arena.
+4. **Autoridad del servidor.** Movimiento con Server Authority de Roblox; las armas instantáneas las reporta el cliente y el servidor las valida rebobinando hasta 250 ms; cohetes y mortero los simula el servidor. Todo según la spec de combate.
+5. **Partes nuevas a prueba.** Una parte recién lanzada puede quedar fuera del PvP una semana mientras se mide su balance.
+
+En la arena, la asistencia de apuntado usa los valores de PvP de la spec de combate (solo mando y táctil, sin centrado) y el auto-disparo opcional queda desactivado.
+
+### Qué muestra el HUD a través de paredes
+
+El HUD de visión artificial (recuadros y señales fuera de pantalla) no puede funcionar como un wallhack en PvP. Regla general: **en PvP nada sigue a un rival a través de paredes de forma continua**; solo se muestra dirección o una última posición conocida, por poco tiempo.
+
+| Señal | PvP | PvE |
+| --- | --- | --- |
+| Recuadro sobre un enemigo | Solo con línea de visión directa | Igual |
+| Señal fuera de pantalla por daño recibido | Dirección del atacante durante 3 s, sin distancia ni silueta | Igual |
+| Señal fuera de pantalla por disparos cercanos | Dirección de un rival que dispara a menos de 60 studs, 1,5 s, sin atravesar paredes como recuadro | Todos los enemigos a menos de 100 studs, a través de paredes |
+| Marca de equipo (Marcar enemigo) | Última posición vista, fija, durante 5 s; no sigue al rival | Sigue al enemigo marcado |
+| Pulso de escaneo (Táctico del Ligero) | Única excepción: revela a través de paredes en 120 studs durante 3 s | Igual |
+| Objetivo de alto valor | Marca visible a cualquier distancia, pero solo como pulso de última posición conocida cada 3 s, sin silueta ni recuadro tras paredes | No aplica |
+| Relé y aliados | Siempre visibles | Siempre visibles |
+
+- **Camuflaje óptico:** mientras está activo no genera recuadro ni señales, y pausa el pulso de Objetivo de alto valor.
+- **Servidor:** el pulso de Objetivo de alto valor lo envía el servidor cada 3 s con la posición de ese momento; el cliente no la calcula por su cuenta. La línea de visión de los recuadros se comprueba en el cliente, así que un tramposo podría ver posiciones que ya recibe; es el mismo límite que se acepta con el Camuflaje.
+
+### Matchmaking
+
+- **MMR oculto (Fase 2):** un rating puro de habilidad que solo sirve para emparejar. No lo mueven la racha ni las bonificaciones.
+- **Puntos de Liga (Fase 2):** el número visible, como las copas de Clash Royale. Suben con victorias, racha, dominación y venganza. Hay piso de liga en Bronce, Plata y Oro; una protección de calentamiento de 3, 2, 1 y 0 partidas diarias sin perder puntos según la liga; no se pierden puntos si abandona un aliado; y cada temporada hay un reinicio parcial. La fuente de verdad es la [spec de economía](economia.md).
+- **Cola:** desde la terminal de despliegue. Vive en MemoryStoreService, empareja por MMR y abre un servidor reservado del place Arena con TeleportService. El rango aceptado se amplía con la espera; a los 30 s la partida arranca igual con bots.
+- **Partidas con muchos bots:** si los bots ocupan más de la mitad de los puestos de jugadores, los Puntos de Liga ganados o perdidos se reducen a la mitad.
+- **Abandono:** salir antes de tiempo cuenta como derrota para quien sale. Quien no hace daño real no cobra nada.
+- **Guardado:** ProfileStore bloquea la sesión durante el viaje, para no duplicar ni perder progreso. Al entrar a la arena, el servidor vuelve a validar el CR de 100 y la compatibilidad con el chasis.
+- **Vuelta:** al terminar, todos regresan al place de la base con su recompensa ya guardada.
+
+### Recompensas de PvP
+
+- Créditos en cada partida.
+- Isótopos: 2 por victoria y 1 por derrota con participación, multiplicados por la racha (x1 a x3). Sin tope diario.
+- Racha de combate: sube con victorias seguidas, baja un nivel si pierdes con buen desempeño y se degrada un nivel cada 15 min sin PvP. En party empieza en x1 y es compartida.
+- Objetivo de alto valor desde x2, Escolta, dominación y venganza dan Isótopos extra; paga el juego, nunca otro jugador. No se pagan entre jugadores que estuvieron en grupo en las últimas 24 h.
+- Insignias, pinturas y calcomanías exclusivas de PvP por liga alcanzada.
+- El PvP no da planos; salen solo del PvE.
+- Cifras y reglas exactas: sección "Racha de combate y Puntos de Liga" de la spec de economía.

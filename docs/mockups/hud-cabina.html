@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>HUD de cabina, PC, PvP</title>
+
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sarpanch:wght@600;700&amp;family=Roboto+Condensed:wght@400;500;700&amp;family=Roboto+Mono:wght@400;500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#FF8A3D}a:hover{color:#FFB98A}
+</style>
+</helmet>
+<div style="width: 1600px; height: 900px; background: #08090a; position: relative; overflow: hidden; font-family: 'Roboto Condensed', sans-serif; color: #FF8A3D">
+<div style="position: absolute; left: -21px; top: -21px; width: 1600px; height: 900px; transform: scale(1.0265); transform-origin: 0 0" data-locked="true">
+
+<div style="position: absolute; left: 20px; top: 20px; width: 1560px; height: 860px; border-radius: 6px; overflow: hidden; background: #1b1f23">
+<div style="position: absolute; left: 0; top: 470px; width: 1560px; height: 390px; background: #14171a"></div>
+<div style="position: absolute; left: 0; top: 470px; width: 1560px; height: 1px; background: #3a3f45"></div>
+<div style="position: absolute; left: 120px; top: 300px; width: 140px; height: 170px; background: #23282d"></div>
+<div style="position: absolute; left: 1080px; top: 250px; width: 260px; height: 220px; background: #202429"></div>
+<div style="position: absolute; left: 1380px; top: 340px; width: 90px; height: 130px; background: #262b30"></div>
+
+<svg style="position: absolute; left: 935px; top: 330px" width="160" height="220" viewBox="0 0 160 220" role="img" aria-label="Armazón enemigo pesado">
+<path d="M45 20h70l12 50h-94z" fill="#2c3136"></path>
+<rect x="35" y="68" width="90" height="70" fill="#30363b"></rect>
+<path d="M5 74h30v64h-22z" fill="#2a2f34"></path>
+<path d="M5 74h30v64h-22z" fill="#FF8A3D" fill-opacity="0.45" stroke="#FF8A3D" stroke-width="2"></path>
+<path d="M125 74h30l-8 64h-22z" fill="#2a2f34"></path>
+<path d="M45 138h28l-6 80h-26z" fill="#2a2f34"></path>
+<path d="M87 138h28l4 80h-26z" fill="#2a2f34"></path>
+</svg>
+<div style="position: absolute; left: 918px; top: 316px; width: 194px; height: 248px; border: 2px solid transparent; box-sizing: border-box">
+<div style="position: absolute; left: -2px; top: -2px; width: 22px; height: 22px; border-left: 2px solid #E5484D; border-top: 2px solid #E5484D"></div>
+<div style="position: absolute; right: -2px; top: -2px; width: 22px; height: 22px; border-right: 2px solid #E5484D; border-top: 2px solid #E5484D"></div>
+<div style="position: absolute; left: -2px; bottom: -2px; width: 22px; height: 22px; border-left: 2px solid #E5484D; border-bottom: 2px solid #E5484D"></div>
+<div style="position: absolute; right: -2px; bottom: -2px; width: 22px; height: 22px; border-right: 2px solid #E5484D; border-bottom: 2px solid #E5484D"></div>
+</div>
+<div style="position: absolute; left: 918px; top: 252px; width: 194px; display: flex; flex-direction: column; gap: 3px; transform: scale(0.82); transform-origin: left bottom">
+<div style="background: #E5484D; color: #0b0d0f; font-weight: 700; font-size: 15px; letter-spacing: 2px; padding: 3px 8px">KRAKEN_88</div>
+<div style="display: flex; justify-content: space-between; align-items: center"><div style="font-family: 'Roboto Mono', monospace; font-size: 12px; color: #FFB98A; letter-spacing: 1px">TRK-014 · 142 m</div><div style="background: #E5484D; color: #0b0d0f; font-family: 'Roboto Mono', monospace; font-weight: 700; font-size: 11px; letter-spacing: 1px; padding: 0 6px">HVT</div></div>
+<div style="display: flex; gap: 2px"><sc-for list="{{ eshield }}" as="s" hint-placeholder-count="10"><div style="flex: 1; height: 4px; background: {{ s.c }}"></div></sc-for></div>
+<div style="display: flex; gap: 6px; align-items: center"><div style="flex: 1; display: flex; gap: 2px"><sc-for list="{{ ehull }}" as="s" hint-placeholder-count="10"><div style="flex: 1; height: 8px; background: {{ s.c }}"></div></sc-for></div></div>
+</div>
+
+<svg style="position: absolute; left: 530px; top: 382px" width="80" height="110" viewBox="0 0 160 220" aria-hidden="true"><path d="M50 20h60l10 50h-80z M35 68h90v70h-90z M45 138h28l-6 80h-26z M87 138h28l4 80h-26z M8 74h27v60h-20z M125 74h27l-7 60h-20z" fill="#2c3136"></path></svg>
+<div style="position: absolute; left: 520px; top: 366px; width: 100px; height: 3px; background: #3a2c22"><div style="width: 80%; height: 3px; background: #FF8A3D"></div></div>
+<div style="position: absolute; left: 520px; top: 374px; width: 100px; height: 124px">
+<div style="position: absolute; left: 0; top: 0; width: 14px; height: 14px; border-left: 2px solid #FF8A3D; border-top: 2px solid #FF8A3D"></div>
+<div style="position: absolute; right: 0; top: 0; width: 14px; height: 14px; border-right: 2px solid #FF8A3D; border-top: 2px solid #FF8A3D"></div>
+<div style="position: absolute; left: 0; bottom: 0; width: 14px; height: 14px; border-left: 2px solid #FF8A3D; border-bottom: 2px solid #FF8A3D"></div>
+<div style="position: absolute; right: 0; bottom: 0; width: 14px; height: 14px; border-right: 2px solid #FF8A3D; border-bottom: 2px solid #FF8A3D"></div>
+</div>
+
+<svg style="position: absolute; left: 1250px; top: 420px" width="36" height="50" viewBox="0 0 160 220" aria-hidden="true"><path d="M50 20h60l10 50h-80z M35 68h90v70h-90z M45 138h28l-6 80h-26z M87 138h28l4 80h-26z" fill="#2c3136"></path></svg>
+<div style="position: absolute; left: 1244px; top: 414px; width: 4px; height: 4px; background: #FF8A3D"></div>
+<div style="position: absolute; left: 1286px; top: 414px; width: 4px; height: 4px; background: #FF8A3D"></div>
+<div style="position: absolute; left: 1244px; top: 472px; width: 4px; height: 4px; background: #FF8A3D"></div>
+<div style="position: absolute; left: 1286px; top: 472px; width: 4px; height: 4px; background: #FF8A3D"></div>
+
+<svg style="position: absolute; left: 300px; top: 372px" width="76" height="104" viewBox="0 0 160 220" aria-hidden="true"><path d="M50 20h60l10 50h-80z M35 68h90v70h-90z M45 138h28l-6 80h-26z M87 138h28l4 80h-26z M8 74h27v60h-20z M125 74h27l-7 60h-20z" fill="#2c3136"></path></svg>
+<div style="position: absolute; left: 288px; top: 362px; width: 100px; height: 124px">
+<div style="position: absolute; left: 0; top: 0; width: 14px; height: 14px; border-left: 2px solid #FF8A3D; border-top: 2px solid #FF8A3D"></div>
+<div style="position: absolute; right: 0; top: 0; width: 14px; height: 14px; border-right: 2px solid #FF8A3D; border-top: 2px solid #FF8A3D"></div>
+<div style="position: absolute; left: 0; bottom: 0; width: 14px; height: 14px; border-left: 2px solid #FF8A3D; border-bottom: 2px solid #FF8A3D"></div>
+<div style="position: absolute; right: 0; bottom: 0; width: 14px; height: 14px; border-right: 2px solid #FF8A3D; border-bottom: 2px solid #FF8A3D"></div>
+</div>
+<div style="position: absolute; left: 288px; top: 356px; width: 100px; height: 3px; background: #3a2c22"><div style="width: 45%; height: 3px; background: #FF8A3D"></div></div>
+
+<svg style="position: absolute; left: 640px; top: 522px" width="20" height="14" viewBox="0 0 20 14" aria-hidden="true"><path d="M2 2l8 9l8-9" fill="none" stroke="#3FA7D6" stroke-width="3"></path></svg>
+<div style="position: absolute; left: 664px; top: 518px; font-size: 13px; color: #3FA7D6; letter-spacing: 1px">RAZA_07</div>
+
+<div style="position: absolute; left: 0; top: 300px; width: 70px; height: 220px; background: radial-gradient(ellipse at left center, rgba(229,72,77,0.75), rgba(229,72,77,0) 70%)"></div>
+<div style="position: absolute; left: 14px; top: 402px; font-family: 'Roboto Mono', monospace; font-size: 11px; font-weight: 700; color: #ffd6d7">DAÑO</div>
+
+<svg style="position: absolute; left: 680px; top: 330px" width="200" height="200" viewBox="0 0 200 200" role="img" aria-label="Marca de dirección de impacto: disparo desde la izquierda">
+<path d="M20.1 126.0 A84 84 0 0 1 20.1 74.0" fill="none" stroke="#E5484D" stroke-width="5"></path>
+<path d="M26.3 118.4 A76 76 0 0 1 26.3 81.6" fill="none" stroke="#E5484D" stroke-width="2" stroke-opacity="0.55"></path>
+<path d="M10.5 109.4 L0.0 100.0 L10.5 90.6 Z" fill="#E5484D"></path>
+</svg>
+<svg style="position: absolute; left: 736px; top: 386px" width="88" height="88" viewBox="0 0 88 88" role="img" aria-label="Retícula con estabilización al 60 %">
+<circle cx="44" cy="44" r="36" fill="none" stroke="#5a4636" stroke-width="3"></circle>
+<circle cx="44" cy="44" r="36" fill="none" stroke="#FF8A3D" stroke-width="3" stroke-dasharray="136 227" transform="rotate(-90 44 44)"></circle>
+<path d="M44 26v10M44 52v10M26 44h10M52 44h10" stroke="#FFB98A" stroke-width="2"></path>
+<rect x="42.5" y="42.5" width="3" height="3" fill="#FFB98A"></rect>
+</svg>
+<div style="position: absolute; left: 734px; top: 478px; width: 92px; text-align: center; font-family: 'Roboto Mono', monospace; font-size: 11px; color: #FFB98A">ESTAB 0,36 s</div>
+
+<div style="position: absolute; left: 520px; top: 64px; width: 520px; display: flex; flex-direction: column; align-items: center; gap: 4px">
+<div style="position: relative; width: 520px; height: 18px; display: flex; justify-content: space-between; align-items: flex-end"><svg style="position: absolute; left: 0; top: 0" width="520" height="34" viewBox="0 0 520 34" aria-hidden="true"><path d="M0 32Q260 -4 520 32" fill="none" stroke="#8A5530" stroke-width="1"></path></svg>
+<sc-for list="{{ ticks }}" as="t" hint-placeholder-count="27"><div style="width: 1px; height: {{ t.h }}; background: #C98A5E; transform: translateY({{ t.y }})"></div></sc-for>
+</div>
+<div style="display: flex; gap: 8px; align-items: center">
+<div style="font-family: 'Roboto Mono', monospace; font-size: 11px; color: #C98A5E">SO</div>
+<div style="background: #FF8A3D; color: #0b0d0f; font-family: 'Roboto Mono', monospace; font-weight: 700; font-size: 18px; padding: 1px 10px">247</div>
+<div style="font-family: 'Roboto Mono', monospace; font-size: 11px; color: #C98A5E">O</div>
+</div>
+</div>
+
+
+
+<div style="position: absolute; left: 44px; top: 676px; width: 440px; height: 160px; transform: perspective(1400px) rotateY(9deg); transform-origin: left center; filter: drop-shadow(0 0 3px rgba(0,0,0,0.9)) drop-shadow(0 0 6px rgba(255,138,61,0.25))" role="group" aria-label="Integridad">
+<div style="position: absolute; left: 26px; bottom: -2px"><svg width="72" height="103" viewBox="-14 -14 148 212" role="img" aria-label="Silueta del Armazón: casco al 45 %, escudo al 70 %, brazo izquierdo golpeado">
+<defs><clipPath id="sil3"><path d="M40 8h40l6 30h-52z M26 40h68v66h-68z M6 44h18v60h-14z M96 44h18l-4 60h-14z M30 108h24l-4 70h-22z M66 108h24l4 70h-22z"></path></clipPath></defs>
+<path d="M36 2h48l8 36h8v6h18l-6 66h-14v6h0l6 72h-32l-4-64h-6l-4 64h-32l6-72v-6h-14l-6-66h18v-6h8z" fill="none" stroke="#1f3a47" stroke-width="5" transform="translate(60 92) scale(1.1) translate(-60 -92)"></path>
+<path d="M36 2h48l8 36h8v6h18l-6 66h-14v6h0l6 72h-32l-4-64h-6l-4 64h-32l6-72v-6h-14l-6-66h18v-6h8z" fill="none" stroke="#9fd3ee" stroke-width="5" pathLength="100" stroke-dasharray="70 100" transform="translate(60 92) scale(1.1) translate(-60 -92)"></path>
+<g clip-path="url(#sil3)"><rect x="0" y="0" width="120" height="184" fill="#2a2017"></rect><rect x="0" y="101" width="120" height="83" fill="#FF8A3D"></rect><rect x="0" y="97" width="120" height="4" fill="#FFE3CF"></rect></g>
+<path d="M40 8h40l6 30h-52z M26 40h68v66h-68z M6 44h18v60h-14z M96 44h18l-4 60h-14z M30 108h24l-4 70h-22z M66 108h24l4 70h-22z" fill="none" stroke="#C98A5E" stroke-width="2"></path>
+<path d="M6 44h18v60h-14z" fill="#E5484D" fill-opacity="0.7" stroke="#E5484D" stroke-width="4"></path>
+</svg></div>
+<div style="position: absolute; left: 104px; bottom: 0; width: 336px; display: flex; gap: 6px; align-items: stretch">
+<div style="flex: 1; display: flex; flex-direction: column; gap: 6px; justify-content: center">
+<div style="display: flex; gap: 3px" role="img" aria-label="Escudo al 70 %"><sc-for list="{{ shield }}" as="s" hint-placeholder-count="19"><div style="flex: 1; height: 12px; background: {{ s.c }}"></div></sc-for></div>
+<div style="display: flex; gap: 3px" role="img" aria-label="Casco al 45 %"><sc-for list="{{ hull }}" as="s" hint-placeholder-count="20"><div style="flex: 1; height: 24px; background: {{ s.c }}"></div></sc-for></div>
+</div>
+<div style="width: 14px; background: #1f3a47" role="img" aria-label="Último segmento del escudo: se ilumina solo con el escudo al 100 %"></div>
+</div>
+</div>
+
+<div style="position: absolute; left: 600px; top: 690px; width: 360px; display: flex; justify-content: center; align-items: flex-end; gap: 10px; transform: perspective(1400px) rotateX(8deg); transform-origin: center bottom">
+<div style="display: flex; flex-direction: column; align-items: center; gap: 2px">
+<div style="position: relative; width: 48px; height: 48px; background: rgba(11,13,15,0.85); border: 1px solid #8A5530; box-sizing: border-box; overflow: hidden" role="img" aria-label="Táctico bloqueado por estabilización">
+<div style="position: absolute; left: 0; bottom: 0; width: 100%; height: 100%; background: rgba(255,138,61,0.32); border-top: 2px solid #FF8A3D; box-sizing: border-box"></div>
+<div style="position: absolute; inset: 0; background: repeating-linear-gradient(45deg, rgba(229,72,77,0.35) 0 3px, rgba(0,0,0,0) 3px 8px)"></div>
+<svg style="position: absolute; left: 0; top: 0" width="46" height="46" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 10L36 16V26C36 33 30 37 24 39C18 37 12 33 12 26V16Z" fill="none" stroke="#FFB98A" stroke-width="3"></path><path d="M19 24h10" stroke="#FFB98A" stroke-width="3"></path></svg>
+</div>
+<div style="font-family: 'Roboto Mono', monospace; font-size: 11px; font-weight: 700; color: #C98A5E">RMB</div>
+</div>
+<div style="display: flex; flex-direction: column; align-items: center; gap: 2px">
+<div style="position: relative; width: 62px; height: 62px; background: rgba(11,13,15,0.85); border: 1px solid #FF8A3D; box-sizing: border-box; overflow: hidden" role="img" aria-label="Núcleo cargado al 72 %">
+<div style="position: absolute; left: 0; bottom: 0; width: 100%; height: 72%; background: rgba(255,138,61,0.32); border-top: 2px solid #FF8A3D; box-sizing: border-box"></div>
+<svg style="position: absolute; left: 0; top: 0" width="60" height="60" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="7" fill="#FFB98A"></circle><circle cx="24" cy="24" r="13" fill="none" stroke="#FFB98A" stroke-width="2.5" stroke-dasharray="6 4"></circle><path d="M24 4v5M24 39v5M4 24h5M39 24h5" stroke="#FFB98A" stroke-width="2.5"></path></svg>
+</div>
+<div style="font-family: 'Roboto Mono', monospace; font-size: 11px; font-weight: 700; color: #C98A5E">F</div>
+</div>
+<div style="display: flex; flex-direction: column; align-items: center; gap: 2px">
+<div style="position: relative; width: 48px; height: 48px; background: rgba(11,13,15,0.85); border: 1px solid #4A4F55; box-sizing: border-box; overflow: hidden" role="img" aria-label="Hombro recargando, 60 %">
+<div style="position: absolute; left: 0; bottom: 0; width: 100%; height: 60%; background: rgba(255,138,61,0.32); border-top: 2px solid #FF8A3D; box-sizing: border-box"></div>
+<svg style="position: absolute; left: 0; top: 0" width="46" height="46" viewBox="0 0 48 48" aria-hidden="true"><rect x="11" y="15" width="26" height="18" fill="none" stroke="#FFB98A" stroke-width="3"></rect><circle cx="18" cy="21" r="2.5" fill="#FFB98A"></circle><circle cx="30" cy="21" r="2.5" fill="#FFB98A"></circle><circle cx="18" cy="28" r="2.5" fill="#FFB98A"></circle><circle cx="30" cy="28" r="2.5" fill="#FFB98A"></circle></svg>
+</div>
+<div style="font-family: 'Roboto Mono', monospace; font-size: 11px; font-weight: 700; color: #C98A5E">Q</div>
+</div>
+</div>
+<div style="position: absolute; left: 690px; top: 778px; width: 180px; display: flex; justify-content: center; transform: perspective(1400px) rotateX(8deg)" role="img" aria-label="Cargas de dash: 2 de 3">
+<div style="display: flex; gap: 4px"><div style="width: 34px; height: 12px; background: #FF8A3D"></div><div style="width: 34px; height: 12px; background: #FF8A3D"></div><div style="width: 34px; height: 12px; border: 1px solid #8A5530; box-sizing: border-box"></div></div>
+</div>
+
+<div style="position: absolute; left: 1100px; top: 690px; width: 400px; height: 146px; transform: perspective(1400px) rotateY(-9deg); transform-origin: right center; filter: drop-shadow(0 0 3px rgba(0,0,0,0.9)) drop-shadow(0 0 6px rgba(255,138,61,0.25))" role="group" aria-label="Armamento">
+<div style="position: absolute; left: 0; bottom: 0; width: 400px; display: flex; align-items: flex-end; gap: 14px">
+<div style="flex: 1; display: flex; flex-direction: column; gap: 14px">
+<div style="font-weight: 700; font-size: 15px; letter-spacing: 2px">CAÑÓN ROTATIVO M4</div>
+<div style="display: flex; gap: 2px; height: 18px; align-items: flex-end" role="img" aria-label="Cargador: 84 de 120"><div style="width: 10px; height: 26px; margin-top: -8px; align-self: flex-end; background: #FF8A3D" aria-label="Último segmento: la última bala"></div><sc-for list="{{ mag }}" as="m" hint-placeholder-count="39"><div style="flex: 1; height: 18px; background: {{ m.c }}"></div></sc-for></div>
+</div>
+<div style="font-family: 'Roboto Mono', monospace; font-size: 44px; font-weight: 700; line-height: 44px">84</div>
+<svg style="opacity: 0.55; flex: none" width="22" height="125" viewBox="0 0 60 352" role="img" aria-label="Icono del arma: cañón rotativo, vertical, empuñadura a la izquierda"><g transform="translate(60 352) rotate(90) scale(-1 1)">
+<rect x="40" y="16" width="150" height="28" fill="#FF8A3D"></rect>
+<rect x="190" y="20" width="120" height="6" fill="#FF8A3D"></rect><rect x="190" y="29" width="130" height="6" fill="#FF8A3D"></rect><rect x="190" y="38" width="120" height="4" fill="#FF8A3D"></rect>
+<rect x="306" y="17" width="8" height="28" fill="#FF8A3D"></rect>
+<path d="M40 16L14 22V44H40Z" fill="#FF8A3D"></path>
+<rect x="80" y="44" width="16" height="12" fill="#FF8A3D"></rect><rect x="110" y="44" width="40" height="8" fill="#C98A5E"></rect>
+</g></svg>
+</div>
+</div>
+
+<div style="position: absolute; inset: 0; background: repeating-linear-gradient(0deg, rgba(0,0,0,0.16) 0 1px, rgba(0,0,0,0) 1px 3px); pointer-events: none" aria-hidden="true" data-locked="true"></div>
+</div>
+
+</div>
+
+<svg style="position: absolute; left: 0px; top: 13px" width="1600" height="900" viewBox="0 0 1600 900" aria-hidden="true">
+<path d="M0 0H1600V40H1180L1150 26H450L420 40H0Z" fill="#101215"></path>
+<path d="M0 0H120L0 150Z" fill="#0e1012"></path>
+<path d="M1600 0H1480L1600 150Z" fill="#0e1012"></path>
+<path d="M0 900V760L70 900Z" fill="#0e1012"></path>
+<path d="M1600 900V760L1530 900Z" fill="#0e1012"></path>
+<path d="M0 878H1600V900H0Z" fill="#101215"></path>
+<path d="M120 0L175 75" stroke="#1d2024" stroke-width="3"></path>
+<path d="M1480 0L1432 70" stroke="#1d2024" stroke-width="3"></path>
+<path d="M30 40C80 120 60 220 20 300" fill="none" stroke="#3a1d10" stroke-width="5"></path>
+<path d="M1570 40C1520 110 1545 200 1585 280" fill="none" stroke="#3a1d10" stroke-width="5"></path>
+</svg>
+<div style="position: absolute; left: 600px; top: 4px; width: 400px; height: 52px; padding-bottom: 14px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; gap: 14px; filter: drop-shadow(0 3px 0 #060708)">
+<svg style="position: absolute; left: -44px; top: -4px; z-index: -1" width="488" height="60" viewBox="-44 -4 488 60" aria-hidden="true">
+<path d="M-40 -4H0V30L-10 36H-40Z" fill="#121417" stroke="#1d2024" stroke-width="2"></path><path d="M440 -4H400V30L410 36H440Z" fill="#121417" stroke="#1d2024" stroke-width="2"></path>
+<circle cx="-26" cy="8" r="3" fill="#24282d" stroke="#3a3f45" stroke-width="1"></circle><path d="M-27.5 8h3" stroke="#0b0d0f" stroke-width="1"></path><circle cx="-26" cy="24" r="3" fill="#24282d" stroke="#3a3f45" stroke-width="1"></circle><path d="M-27.5 24h3" stroke="#0b0d0f" stroke-width="1"></path><circle cx="426" cy="8" r="3" fill="#24282d" stroke="#3a3f45" stroke-width="1"></circle><path d="M424.5 8h3" stroke="#0b0d0f" stroke-width="1"></path><circle cx="426" cy="24" r="3" fill="#24282d" stroke="#3a3f45" stroke-width="1"></circle><path d="M424.5 24h3" stroke="#0b0d0f" stroke-width="1"></path>
+<path d="M0 0H400V38H244L232 52H168L156 38H0Z" fill="#1a1d21" stroke="#2c3136" stroke-width="1"></path>
+<path d="M0 0.5H400" stroke="#23272c" stroke-width="1"></path>
+<rect x="5" y="5" width="390" height="29" fill="#0b0d0f" stroke="#000" stroke-width="1"></rect>
+<circle cx="6" cy="43" r="3" fill="#24282d" stroke="#3a3f45" stroke-width="1"></circle><path d="M4.5 43h3" stroke="#0b0d0f" stroke-width="1"></path><circle cx="394" cy="43" r="3" fill="#24282d" stroke="#3a3f45" stroke-width="1"></circle><path d="M392.5 43h3" stroke="#0b0d0f" stroke-width="1"></path>
+</svg>
+<div style="position: absolute; left: 50%; top: 41px; transform: translateX(-50%); display: flex; gap: 3px" role="img" aria-label="Pantalla auxiliar 2 de 3"><div style="width: 9px; height: 5px; background: #2a2017"></div><div style="width: 9px; height: 5px; background: #FF8A3D; box-shadow: 0 0 4px #FF8A3D"></div><div style="width: 9px; height: 5px; background: #2a2017"></div></div>
+<div style="font-size: 13px; letter-spacing: 2px; color: #3FA7D6; font-weight: 700">EQUIPO A</div>
+<div style="font-family: 'Roboto Mono', monospace; font-size: 20px; font-weight: 700; color: #3FA7D6">34</div>
+<div style="font-family: 'Roboto Mono', monospace; font-size: 13px; color: #FFB98A; border: 1px solid #8A5530; padding: 0 8px">06:12</div>
+<div style="font-family: 'Roboto Mono', monospace; font-size: 20px; font-weight: 700; color: #E5484D">29</div>
+<div style="font-size: 13px; letter-spacing: 2px; color: #E5484D; font-weight: 700">EQUIPO B</div>
+</div>
+
+
+
+
+<svg style="position: absolute; left: 0; top: 0" width="270" height="340" viewBox="0 0 270 340" aria-hidden="true">
+<path d="M0 0H250V36H222V250H34L0 292Z M5.6 49.8 L25.8 75.0 L5.6 100.2Z M28.4 84.8 L8.2 110.0 L28.4 135.2Z M5.6 119.8 L25.8 145.0 L5.6 170.2Z M28.4 154.8 L8.2 180.0 L28.4 205.2Z M5.6 189.8 L25.8 215.0 L5.6 240.2Z M27.1 6.6 L53.0 26.8 L78.9 6.6Z M63.1 29.4 L89.0 9.2 L114.9 29.4Z M99.1 6.6 L125.0 26.8 L150.9 6.6Z M135.1 29.4 L161.0 9.2 L186.9 29.4Z M171.1 6.6 L197.0 26.8 L222.9 6.6Z" fill="#22262b" fill-rule="evenodd" stroke="#33393f" stroke-width="1.5"></path>
+<path d="M5.6 49.8 L25.8 75.0 L5.6 100.2Z M28.4 84.8 L8.2 110.0 L28.4 135.2Z M5.6 119.8 L25.8 145.0 L5.6 170.2Z M28.4 154.8 L8.2 180.0 L28.4 205.2Z M5.6 189.8 L25.8 215.0 L5.6 240.2Z M27.1 6.6 L53.0 26.8 L78.9 6.6Z M63.1 29.4 L89.0 9.2 L114.9 29.4Z M99.1 6.6 L125.0 26.8 L150.9 6.6Z M135.1 29.4 L161.0 9.2 L186.9 29.4Z M171.1 6.6 L197.0 26.8 L222.9 6.6Z" fill="none" stroke="#0b0d0f" stroke-width="2" transform="translate(0.8 0.8)"></path>
+<circle cx="12" cy="266" r="3.5" fill="#24282d" stroke="#3a3f45" stroke-width="1"></circle><path d="M10 266h4" stroke="#0b0d0f" stroke-width="1"></path><circle cx="17" cy="36" r="3.5" fill="#24282d" stroke="#3a3f45" stroke-width="1"></circle><path d="M15 36h4" stroke="#0b0d0f" stroke-width="1"></path><circle cx="240" cy="22" r="3.5" fill="#24282d" stroke="#3a3f45" stroke-width="1"></circle><path d="M238 22h4" stroke="#0b0d0f" stroke-width="1"></path>
+<path d="M120 252C112 290 70 310 18 340" fill="none" stroke="#3a1d10" stroke-width="5"></path>
+<path d="M150 252C150 284 128 300 104 340" fill="none" stroke="#24282d" stroke-width="4"></path>
+</svg>
+<div style="position: absolute; left: 34px; top: 34px; width: 190px; height: 217px; background: #0b0d0f; border: 5px solid #1a1d21; border-bottom-width: 18px; border-top-color: #23272c; outline: 1px solid #2c3136; box-shadow: inset 0 0 0 1px #000, inset 0 0 14px rgba(255,138,61,0.06), 0 4px 0 #060708; box-sizing: border-box; padding: 6px; transform: perspective(900px) rotateY(10deg); transform-origin: left center; display: flex; flex-direction: column; gap: 4px" role="img" aria-label="AUX-1: minimapa con aliados y enemigos detectados"><div style="position: absolute; left: 4px; right: 4px; bottom: -16px; height: 12px; display: flex; align-items: center; justify-content: space-between"><div style="display: flex; gap: 3px" role="img" aria-label="Pantalla auxiliar 1 de 3"><div style="width: 9px; height: 5px; background: #FF8A3D; box-shadow: 0 0 4px #FF8A3D"></div><div style="width: 9px; height: 5px; background: #2a2017"></div><div style="width: 9px; height: 5px; background: #2a2017"></div></div><div style="font-family: 'Roboto Mono', monospace; font-size: 7px; letter-spacing: 1px; color: #3a3f45">OSRIC · SNS-1</div><div style="display: flex; gap: 2px"><div style="width: 2px; height: 7px; background: #0b0d0f"></div><div style="width: 2px; height: 7px; background: #0b0d0f"></div><div style="width: 2px; height: 7px; background: #0b0d0f"></div><div style="width: 2px; height: 7px; background: #0b0d0f"></div><div style="width: 2px; height: 7px; background: #0b0d0f"></div><div style="width: 2px; height: 7px; background: #0b0d0f"></div></div></div><div style="position: absolute; left: -4px; top: -4px; width: 4px; height: 4px; border-radius: 50%; background: #2c3136; box-shadow: inset 0 0 0 1px #0b0d0f"></div><div style="position: absolute; right: -4px; top: -4px; width: 4px; height: 4px; border-radius: 50%; background: #2c3136; box-shadow: inset 0 0 0 1px #0b0d0f"></div><div style="position: absolute; left: -4px; bottom: -15px; width: 4px; height: 4px; border-radius: 50%; background: #2c3136; box-shadow: inset 0 0 0 1px #0b0d0f"></div><div style="position: absolute; right: -4px; bottom: -15px; width: 4px; height: 4px; border-radius: 50%; background: #2c3136; box-shadow: inset 0 0 0 1px #0b0d0f"></div>
+<svg width="164" height="164" viewBox="0 0 164 164" aria-hidden="true">
+<rect width="164" height="164" fill="#14100c"></rect>
+<path d="M0 41H164M0 82H164M0 123H164M41 0V164M82 0V164M123 0V164" stroke="#2a2017" stroke-width="1"></path>
+<circle cx="82" cy="82" r="60" fill="none" stroke="#3a2c22" stroke-width="1" stroke-dasharray="3 3"></circle>
+<path d="M20 30h34v22h-34z M112 18h30v40h-30z M100 110h44v20h-44z M14 110h26v34h-26z" fill="#2a3036"></path>
+<path d="M82 82L48 30A62 62 0 0 1 116 30Z" fill="#FF8A3D" fill-opacity="0.12"></path>
+<path d="M82 72l7 16l-7-4l-7 4z" fill="#FF8A3D"></path>
+<circle cx="70" cy="104" r="4" fill="#3FA7D6"></circle><circle cx="96" cy="118" r="4" fill="#3FA7D6"></circle>
+<path d="M101 44l5 5l-5 5l-5-5z" fill="#E5484D"></path><circle cx="101" cy="49" r="9" fill="none" stroke="#E5484D" stroke-width="1.5"></circle>
+<path d="M60 52l5 5l-5 5l-5-5z" fill="#FF8A3D"></path>
+<text x="82" y="12" text-anchor="middle" fill="#C98A5E" font-family="Roboto Mono, monospace" font-size="10">N</text>
+</svg>
+</div>
+<svg style="position: absolute; left: 1320px; top: 0" width="280" height="220" viewBox="1320 0 280 220" aria-hidden="true">
+<path d="M1600 0H1330V40H1350V48H1582V134H1600Z M1585.8 53.3 L1594.5 62.0 L1585.8 70.7Z M1596.2 67.3 L1587.5 76.0 L1596.2 84.7Z M1585.8 81.3 L1594.5 90.0 L1585.8 98.7Z M1596.2 95.3 L1587.5 104.0 L1596.2 112.7Z M1585.8 109.3 L1594.5 118.0 L1585.8 126.7Z M1352.0 5.0 L1381.9 35.0 L1411.8 5.0Z M1393.6 35.0 L1423.5 5.0 L1453.4 35.0Z M1435.2 5.0 L1465.1 35.0 L1495.0 5.0Z M1476.8 35.0 L1506.7 5.0 L1536.6 35.0Z M1518.4 5.0 L1548.3 35.0 L1578.2 5.0Z" fill="#22262b" fill-rule="evenodd" stroke="#33393f" stroke-width="1.5"></path>
+<path d="M1585.8 53.3 L1594.5 62.0 L1585.8 70.7Z M1596.2 67.3 L1587.5 76.0 L1596.2 84.7Z M1585.8 81.3 L1594.5 90.0 L1585.8 98.7Z M1596.2 95.3 L1587.5 104.0 L1596.2 112.7Z M1585.8 109.3 L1594.5 118.0 L1585.8 126.7Z M1352.0 5.0 L1381.9 35.0 L1411.8 5.0Z M1393.6 35.0 L1423.5 5.0 L1453.4 35.0Z M1435.2 5.0 L1465.1 35.0 L1495.0 5.0Z M1476.8 35.0 L1506.7 5.0 L1536.6 35.0Z M1518.4 5.0 L1548.3 35.0 L1578.2 5.0Z" fill="none" stroke="#0b0d0f" stroke-width="2" transform="translate(0.8 0.8)"></path>
+<circle cx="1340" cy="30" r="3.5" fill="#24282d" stroke="#3a3f45" stroke-width="1"></circle><path d="M1338 30h4" stroke="#0b0d0f" stroke-width="1"></path><circle cx="1591" cy="40" r="3.5" fill="#24282d" stroke="#3a3f45" stroke-width="1"></circle><path d="M1589 40h4" stroke="#0b0d0f" stroke-width="1"></path>
+<path d="M1470 132C1478 164 1530 184 1600 204" fill="none" stroke="#3a1d10" stroke-width="5"></path>
+</svg>
+<div style="position: absolute; right: 18px; top: 48px; width: 232px; background: #0b0d0f; border: 5px solid #1a1d21; border-bottom-width: 18px; border-top-color: #23272c; outline: 1px solid #2c3136; box-shadow: inset 0 0 0 1px #000, inset 0 0 14px rgba(255,138,61,0.06), 0 4px 0 #060708; box-sizing: border-box; padding: 8px 10px; transform: perspective(900px) rotateY(-10deg); transform-origin: right center; display: flex; flex-direction: column; gap: 6px"><div style="position: absolute; left: 4px; right: 4px; bottom: -16px; height: 12px; display: flex; align-items: center; justify-content: space-between"><div style="display: flex; gap: 3px" role="img" aria-label="Pantalla auxiliar 3 de 3"><div style="width: 9px; height: 5px; background: #2a2017"></div><div style="width: 9px; height: 5px; background: #2a2017"></div><div style="width: 9px; height: 5px; background: #FF8A3D; box-shadow: 0 0 4px #FF8A3D"></div></div><div style="font-family: 'Roboto Mono', monospace; font-size: 7px; letter-spacing: 1px; color: #3a3f45">VARDEK · 03</div><div style="display: flex; gap: 2px"><div style="width: 2px; height: 7px; background: #0b0d0f"></div><div style="width: 2px; height: 7px; background: #0b0d0f"></div><div style="width: 2px; height: 7px; background: #0b0d0f"></div><div style="width: 2px; height: 7px; background: #0b0d0f"></div><div style="width: 2px; height: 7px; background: #0b0d0f"></div><div style="width: 2px; height: 7px; background: #0b0d0f"></div></div></div><div style="position: absolute; left: -4px; top: -4px; width: 4px; height: 4px; border-radius: 50%; background: #2c3136; box-shadow: inset 0 0 0 1px #0b0d0f"></div><div style="position: absolute; right: -4px; top: -4px; width: 4px; height: 4px; border-radius: 50%; background: #2c3136; box-shadow: inset 0 0 0 1px #0b0d0f"></div><div style="position: absolute; left: -4px; bottom: -15px; width: 4px; height: 4px; border-radius: 50%; background: #2c3136; box-shadow: inset 0 0 0 1px #0b0d0f"></div><div style="position: absolute; right: -4px; bottom: -15px; width: 4px; height: 4px; border-radius: 50%; background: #2c3136; box-shadow: inset 0 0 0 1px #0b0d0f"></div>
+<div style="display: flex; justify-content: center; align-items: center">
+<div style="display: flex; align-items: center; gap: 8px"><div style="font-family: 'Sarpanch', sans-serif; font-weight: 700; font-size: 18px; letter-spacing: 2px">RACHA</div><div style="background: #FF8A3D; color: #0b0d0f; font-family: 'Roboto Mono', monospace; font-weight: 700; font-size: 18px; padding: 0 8px">x2</div></div>
+</div>
+<div style="display: flex; gap: 3px"><div style="flex: 1; height: 6px; background: #FF8A3D"></div><div style="flex: 1; height: 6px; background: #FF8A3D"></div><div style="flex: 1; height: 6px; background: #3a2c22"></div></div>
+</div>
+<div style="position: absolute; left: 1060px; top: 8px; display: flex; gap: 6px; align-items: center; opacity: 0.75" aria-label="Calcomanía de calibración tipo AprilTag en la carcasa">
+<svg width="24" height="24" viewBox="0 0 8 8" style="shape-rendering: crispEdges" aria-hidden="true"><rect width="8" height="8" fill="#8A5530"></rect><rect x="1" y="1" width="6" height="6" fill="#101215"></rect><rect x="1" y="1" width="2" height="1" fill="#8A5530"></rect><rect x="4" y="2" width="1" height="2" fill="#8A5530"></rect><rect x="2" y="4" width="2" height="1" fill="#8A5530"></rect><rect x="5" y="5" width="2" height="1" fill="#8A5530"></rect><rect x="1" y="6" width="1" height="1" fill="#8A5530"></rect></svg>
+<div style="font-family: 'Roboto Mono', monospace; font-size: 9px; line-height: 11px; color: #6b4a33">SNS-A<br>0x3F2A</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1600,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const ticks = Array.from({ length: 27 }, (_, i) => ({ h: i % 13 === 0 ? '16px' : (i % 2 === 0 ? '10px' : '6px'), y: (Math.pow((i - 13) / 13, 2) * 14).toFixed(1) + 'px' }));
+    const shield = Array.from({ length: 19 }, (_, i) => ({ c: i < 14 ? '#9fd3ee' : '#1f3a47' }));
+    const mag = Array.from({ length: 39 }, (_, i) => ({ c: i < 27 ? '#FF8A3D' : '#2a2017' }));
+    const hull = Array.from({ length: 20 }, (_, i) => ({ c: i < 9 ? '#FF8A3D' : (i < 11 ? '#FFE3CF' : '#2a2017') }));
+    const pattern = [2, 1, 1, 3, 1, 2, 1, 1, 2, 3, 1, 1, 2, 1, 3, 1, 2, 2, 1, 1, 3, 1, 1, 2, 1, 2, 1, 3, 1, 2];
+    const bars = pattern.map((w, i) => ({ w: w + 'px', c: i % 2 === 0 ? '#C98A5E' : 'transparent' }));
+    const eshield = Array.from({ length: 10 }, (_, i) => ({ c: i < 3 ? '#9fd3ee' : '#2a2f34' }));
+    const ehull = Array.from({ length: 10 }, (_, i) => ({ c: i < 6 ? '#FFB98A' : '#2a2017' }));
+    return { ticks, shield, hull, bars, eshield, ehull, mag };
+  }
+}
+</script>
+</body>
+</html>
