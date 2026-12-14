@@ -1,6 +1,8 @@
-# MechaTycoon
+# Hardpoint
 
-Roblox mecha tycoon. Code lives in this repo and syncs to Studio with Rojo.
+Roblox mech combat game (repo name: MechaTycoon). Code lives in this repo and syncs to Studio with Rojo.
+
+Design specs (Spanish) are in [`docs/`](docs/README.md); rules for Claude Code are in [`CLAUDE.md`](CLAUDE.md).
 
 ## Toolchain
 

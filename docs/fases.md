@@ -1,0 +1,78 @@
+# Fases de implementación
+
+No hay fecha límite: cada fase termina cuando su **criterio de salida** se cumple y RAccess17 la juega. No se empieza una fase sin cerrar la anterior. Cada tarea enlaza la spec que la define; si una tarea y una spec no coinciden, manda la spec (y se avisa a RAccess17).
+
+## Fase 0: base técnica y "¿se siente bien el Armazón?"
+
+Objetivo: un Armazón gris que camina, corre, hace dash y dispara con Server Authority en un mapa vacío. Si el mecha no se siente bien aquí, nada más importa.
+
+**Repo y toolchain** ([arquitectura](arquitectura-tecnica.md))
+
+- [ ] Añadir Blink a `rokit.toml`, crear `network/game.blink` y el paso de generación a `src/shared/Net` en `scripts/check.ps1`.
+- [ ] Crear `scripts/test.ps1` (Lune sobre `tests/**/*.spec.luau`) y un GitHub Action que corra `check.ps1` y `test.ps1`.
+- [ ] Wally: `jsdotlua/react`, `jsdotlua/react-roblox`, Charm, ProfileStore (verificar nombres y versiones actuales en el índice de Wally antes de añadirlos).
+- [ ] `.gitignore`: excepción `!assets/**` para los `.rbxm` de syncback; `syncback.project.json`; mapear `ReplicatedStorage/Assets` a `assets/` en `default.project.json`.
+- [ ] Cargadores `src/server/init.server.luau` y `src/client/init.client.luau` (Init/Start, require explícitos).
+- [ ] `DataService` con ProfileStore, perfil v1 y store de pruebas separado en Studio.
+
+**Armazón** ([combate](combate-controles.md), [mechas](mechas-y-partes.md))
+
+- [ ] `Workspace.AuthorityMode = Server`, StreamingEnabled, Input Action System con contextos Combate / Menú / Base y bindings de PC, mando y táctil.
+- [ ] Armazón como `Character` del jugador al desplegar; módulo de movimiento en `src/shared/Simulation` con `BindToSimulation`: caminar, correr, dash, dash en carrera + estabilización (C7), salto corto, escalones de 4 studs.
+- [ ] Decidir `Humanoid` + `ControllerManager` o controlador propio, con una prueba de cada uno y nota en `docs/`.
+- [ ] Hitboxes de 6 zonas por chasis con etiqueta `AimTarget`; historial de posiciones de 1 s.
+- [ ] Rifle de Asalto hitscan: cliente reporta, servidor rebobina (máx. 250 ms) y valida; multiplicadores de zona; contador de sospecha.
+- [ ] Un proyectil simulado en el servidor (Lanzacohetes) para probar el esquema C.
+- [ ] Cámara en primera persona desde la cabina, campo de visión, zoom, `LocalTransparencyModifier` del modelo propio salvo brazos.
+- [ ] Sensación: pasos con IKControl, retroceso, búfer de 150 ms, marcador de acierto, indicador direccional de daño (lista en combate).
+- [ ] Lógica pura en `src/shared/Logic` con pruebas Lune: CR, peso/velocidad, daño por zona, validación de build.
+
+**Arte** ([dirección de arte](direccion-arte.md))
+
+- [ ] Validador de modelos (nombres, `Root`, `Montaje`, `PaintZone`, colisiones, conteo de Parts por pieza).
+- [ ] Blockout del chasis Medio + piernas Bípedas + Rifle por MCP en `Workspace/_Taller`, primer ciclo completo de syncback.
+
+**Criterio de salida**
+
+- Dos clientes con 150 ms de ping simulado haciendo dash a la vez sin tirones visibles, y simulación del servidor a 59 Hz o más. Si falla: pasar a C3 = A (cliente mueve, servidor valida) antes de construir nada encima, y avisar a RAccess17.
+- 8 Armazones de 250 Parts en pantalla en un móvil de gama baja a 45 FPS o más.
+- RAccess17 juega el Armazón gris y dice que se siente pesado pero ágil.
+
+## Fase 1: MVP (PC y móvil)
+
+Objetivo: el loop completo (hangar → despliegue → defensa → botín → Taller) con las 15 piezas.
+
+- [ ] Base común: 6 bahías (Package repetido), patio con Taller, campo de tiro, plataforma de despliegue y tienda (vacía); asignación de bahía al entrar. ([arte](direccion-arte.md#entornos), [economía](economia.md#la-base))
+- [ ] Services: `BayService`, `WorkshopService`, `LoadoutService`, `DeployService`, `MissionService`, `LootService`, `CombatService`. ([arquitectura](arquitectura-tecnica.md))
+- [ ] Las 15 piezas en `src/shared/Data/MechaParts.luau` y sus modelos (blockout de Claude, detalle de RAccess17); 3 cabinas interiores. ([mechas](mechas-y-partes.md#partes-del-mvp))
+- [ ] Tácticos MVP: Camuflaje (Ligero), Repulsor (Medio), Escudo de Placa (Pesado). Hombros MVP: Microcohetes (con fijación), Cañón de Pulso, Mortero. Escopeta Pesada y Lanzacohetes.
+- [ ] Hangar: ensamblaje por sockets, validación de CR y catálogo de chasis, 3 loadouts gratis (+3 con Créditos), pintura por índice de paleta.
+- [ ] Taller: fabricar al instante, una vez para siempre, transacción atómica.
+- [ ] Misión de Defensa del Relé: 10 oleadas, amenazas I a III, drones, torretas, mecha ligero hostil, estaciones de reparación, 2 reapariciones, escuadrón de hasta 4, Módulos de misión. ([PvE](pve-pvp.md#pve))
+- [ ] Botín en servidor: Créditos, Isótopos, planos por amenaza, lástima (a la 5.ª), duplicado = 5 Isótopos, participación mínima, plano Especial seguro en la primera misión. ([economía](economia.md#botín-por-actividad))
+- [ ] UI con react-lua + Charm + Styling: tokens, temas Base y Cabina, catálogo de componentes con stories, HUD de cabina según el mock-up final, Informe de misión, HUD de base, Taller, Hangar, Despliegue, Ajustes. ([UI/UX](ui-ux.md))
+- [ ] Llegada del Armazón (caída) y destrucción en tercera persona.
+- [ ] Presets de iluminación por zona; AnalyticsService para la economía.
+- [ ] Tutorial: primer despliegue antes del minuto 2.
+
+**Criterio de salida:** se cumple el ritmo de [economía](economia.md#ritmo) (primer plano antes del minuto 10), 45 FPS en móvil en combate, y RAccess17 juega varias misiones seguidas sin pasar más de 2 minutos en la base.
+
+## Fase 2: PvP y profundidad de builds
+
+- [ ] Place Arena (`arena.project.json`), cola en MemoryStore por MMR, servidores reservados, bots a los 30 s, revalidación de build al entrar.
+- [ ] Modos: Desgaste (principal), Todos contra todos (solo en solitario), duelos 1v1.
+- [ ] MMR oculto, Puntos de Liga con piso, Warm-Up y abandono de aliado; racha individual y de party, Objetivo de alto valor, Escolta, dominación y venganza.
+- [ ] Reglas de visión a través de paredes de PvP. ([PvE/PvP](pve-pvp.md#qué-muestra-el-hud-a-través-de-paredes))
+- [ ] Ajustes (revisar con RAccess17 el origen, ver consolidación R14), pasivos de torso, Rango de Operador.
+- [ ] Tácticos de Fase 2: Pulso de escaneo, Pulso EMP, Barrera, Embestida. Primera arma de calor y sistema de calor.
+- [ ] Cosméticos: brazos, cabinas, accesorios; tres catálogos (Créditos, Isótopos, Robux).
+- [ ] Mando y consola probados; reasignar teclas; editor de botones táctiles.
+- [ ] Monetización F2: Licencia de Operador, servidores privados, anuncios con recompensa, perk Premium, tienda (decoración de cabina, efectos de llegada).
+
+## Fase 3: profundidad
+
+- Núcleos por chasis, Blink, Dron dirigido, Artillero pesado y jefe de contrato, contratos con tablón diario, modo Incursión, Maestría de parte, monetización F3 (voces de IA de cabina, kits de fabricante, regalos, ejecuciones).
+
+## Fase 4: servicio en vivo
+
+- Temporadas con reinicio parcial de liga y recompensas, pase de temporada solo cosmético, camuflaje de escuadrón, eventos.
