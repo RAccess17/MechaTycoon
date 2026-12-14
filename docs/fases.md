@@ -8,11 +8,11 @@ Objetivo: un Armazón gris que camina, corre, hace dash y dispara con Server Aut
 
 **Repo y toolchain** ([arquitectura](arquitectura-tecnica.md))
 
-- [ ] Añadir Blink a `rokit.toml`, crear `network/game.blink` y el paso de generación a `src/shared/Net` en `scripts/check.ps1`.
-- [ ] Crear `scripts/test.ps1` (Lune sobre `tests/**/*.spec.luau`) y un GitHub Action que corra `check.ps1` y `test.ps1`.
-- [ ] Wally: `jsdotlua/react`, `jsdotlua/react-roblox`, Charm, ProfileStore (verificar nombres y versiones actuales en el índice de Wally antes de añadirlos).
-- [ ] `.gitignore`: excepción `!assets/**` para los `.rbxm` de syncback; `syncback.project.json`; mapear `ReplicatedStorage/Assets` a `assets/` en `default.project.json`.
-- [ ] Cargadores `src/server/init.server.luau` y `src/client/init.client.luau` (Init/Start, require explícitos).
+- [x] Añadir Blink a `rokit.toml`, crear `network/game.blink` y el paso de generación a `src/shared/Net` en `scripts/check.ps1`.
+- [x] Crear `scripts/test.ps1` (Lune sobre `tests/**/*.spec.luau`) y un GitHub Action que corra `check.ps1` y `test.ps1`.
+- [x] Wally: `jsdotlua/react`, `jsdotlua/react-roblox`, Charm, ProfileStore (verificar nombres y versiones actuales en el índice de Wally antes de añadirlos).
+- [x] `.gitignore`: excepción `!assets/**` para los `.rbxm` de syncback; `syncback.project.json`; mapear `ReplicatedStorage/Assets` a `assets/` en `default.project.json`.
+- [x] Cargadores `src/server/init.server.luau` y `src/client/init.client.luau` (Init/Start, require explícitos).
 - [ ] `DataService` con ProfileStore, perfil v1 y store de pruebas separado en Studio.
 
 **Armazón** ([combate](combate-controles.md), [mechas](mechas-y-partes.md))

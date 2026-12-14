@@ -1,0 +1,9 @@
+-- Network definition for Hardpoint (Blink IDL). Regenerate with ./scripts/check.ps1.
+-- Output lives in src/shared/Net and must never be edited by hand.
+-- Blink validates the shape of every message; handlers still validate content and rate.
+-- Simulation input (movement, firing) never goes through here: it uses InputActions.
+
+option Casing = Pascal
+option ServerOutput = "../src/shared/Net/Server.luau"
+option ClientOutput = "../src/shared/Net/Client.luau"
+option TypesOutput = "../src/shared/Net/Types.luau"

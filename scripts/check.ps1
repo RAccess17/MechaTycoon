@@ -17,8 +17,11 @@ if (-not (Test-Path $defs)) {
 	Invoke-WebRequest "https://raw.githubusercontent.com/JohnnyMorganz/luau-lsp/main/scripts/globalTypes.d.luau" -OutFile $defs
 }
 
+# Blink: network/game.blink -> src/shared/Net (generated, never edit by hand)
+Write-Host "== blink"; blink network/game.blink --yes --quiet; if ($LASTEXITCODE) { $failed += "blink" }
+
 Write-Host "== rojo sourcemap"; rojo sourcemap default.project.json --output sourcemap.json --include-non-scripts; if ($LASTEXITCODE) { $failed += "rojo" }
-if ($Fix) { Write-Host "== stylua (fix)"; stylua src } else { Write-Host "== stylua --check"; stylua --check src }; if ($LASTEXITCODE) { $failed += "stylua" }
+if ($Fix) { Write-Host "== stylua (fix)"; stylua src tests } else { Write-Host "== stylua --check"; stylua --check src tests }; if ($LASTEXITCODE) { $failed += "stylua" }
 Write-Host "== selene"; selene src; if ($LASTEXITCODE) { $failed += "selene" }
 Write-Host "== luau-lsp analyze"
 luau-lsp analyze --platform roblox --sourcemap sourcemap.json --definitions "@roblox=$defs" --base-luaurc .luaurc --ignore "Packages/**" --ignore "ServerPackages/**" src
