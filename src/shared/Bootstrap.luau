@@ -5,9 +5,10 @@
 -- Phase 2: every module's Start() runs in its own thread; Start may yield.
 -- No Roblox APIs, so it also runs under Lune for tests.
 
+-- `read` so any module table with these functions (plus its own API) fits.
 export type Module = {
-	Init: (() -> ())?,
-	Start: (() -> ())?,
+	read Init: (() -> ())?,
+	read Start: (() -> ())?,
 }
 
 export type Entry = {

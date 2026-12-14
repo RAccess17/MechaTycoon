@@ -13,7 +13,7 @@ Objetivo: un Armazón gris que camina, corre, hace dash y dispara con Server Aut
 - [x] Wally: `jsdotlua/react`, `jsdotlua/react-roblox`, Charm, ProfileStore (verificar nombres y versiones actuales en el índice de Wally antes de añadirlos).
 - [x] `.gitignore`: excepción `!assets/**` para los `.rbxm` de syncback; `syncback.project.json`; mapear `ReplicatedStorage/Assets` a `assets/` en `default.project.json`.
 - [x] Cargadores `src/server/init.server.luau` y `src/client/init.client.luau` (Init/Start, require explícitos).
-- [ ] `DataService` con ProfileStore, perfil v1 y store de pruebas separado en Studio.
+- [x] `DataService` con ProfileStore, perfil v1 y store de pruebas separado en Studio.
 
 **Armazón** ([combate](combate-controles.md), [mechas](mechas-y-partes.md))
 
