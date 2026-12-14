@@ -1,0 +1,20 @@
+# Wally
+Packages/
+ServerPackages/
+wally.lock.bak
+
+# Rojo / luau-lsp generated
+sourcemap.json
+.luau-defs/
+
+# Studio files (the repo is the source of truth)
+*.rbxl
+*.rbxlx
+*.rbxl.lock
+*.rbxlx.lock
+*.rbxm
+*.rbxmx
+
+# OS / editor
+.DS_Store
+Thumbs.db

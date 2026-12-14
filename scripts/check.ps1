@@ -1,0 +1,28 @@
+# Runs every static check on the project: format, lint and type check.
+# Usage (from the repo root):  ./scripts/check.ps1        -> check only
+#                              ./scripts/check.ps1 -Fix   -> also auto-format with StyLua
+param([switch]$Fix)
+$ErrorActionPreference = "Stop"
+Set-Location (Split-Path $PSScriptRoot -Parent)
+$failed = @()
+
+# Wally packages (folders must exist so Rojo can map them, even with no deps yet)
+if ((Select-String -Path wally.toml -Pattern '^\s*\w+\s*=\s*".+/.+@' -Quiet)) { wally install; if ($LASTEXITCODE) { $failed += "wally" } }
+foreach ($d in "Packages", "ServerPackages") { if (-not (Test-Path $d)) { New-Item -ItemType Directory $d | Out-Null } }
+
+# Roblox type definitions for luau-lsp CLI (VS Code extension downloads its own)
+$defs = ".luau-defs/globalTypes.d.luau"
+if (-not (Test-Path $defs)) {
+	New-Item -ItemType Directory -Force .luau-defs | Out-Null
+	Invoke-WebRequest "https://raw.githubusercontent.com/JohnnyMorganz/luau-lsp/main/scripts/globalTypes.d.luau" -OutFile $defs
+}
+
+Write-Host "== rojo sourcemap"; rojo sourcemap default.project.json --output sourcemap.json --include-non-scripts; if ($LASTEXITCODE) { $failed += "rojo" }
+if ($Fix) { Write-Host "== stylua (fix)"; stylua src } else { Write-Host "== stylua --check"; stylua --check src }; if ($LASTEXITCODE) { $failed += "stylua" }
+Write-Host "== selene"; selene src; if ($LASTEXITCODE) { $failed += "selene" }
+Write-Host "== luau-lsp analyze"
+luau-lsp analyze --platform roblox --sourcemap sourcemap.json --definitions "@roblox=$defs" --base-luaurc .luaurc --ignore "Packages/**" --ignore "ServerPackages/**" src
+if ($LASTEXITCODE) { $failed += "luau-lsp" }
+
+if ($failed.Count) { Write-Host "FAILED: $($failed -join ', ')" -ForegroundColor Red; exit 1 }
+Write-Host "All checks passed" -ForegroundColor Green
