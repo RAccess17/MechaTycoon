@@ -5,7 +5,14 @@
 -- ReplicatedStorage/Assets/MechaParts once the chassis, legs and Rifle models exist; the
 -- Root, sensor and controller setup below stays.
 
-local FrameSimulation = require(game:GetService("ReplicatedStorage").Shared.Simulation.FrameSimulation)
+local CollectionService = game:GetService("CollectionService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
+local HitZones = require(ReplicatedStorage.Shared.Data.HitZones)
+local MechaParts = require(ReplicatedStorage.Shared.Data.MechaParts)
+local ShotGroups = require(ReplicatedStorage.Shared.Simulation.ShotGroups)
+local Weapons = require(ReplicatedStorage.Shared.Data.Weapons)
 
 local FrameBuilder = {}
 
@@ -19,7 +26,7 @@ local COCKPIT_LIGHT = Color3.fromHex("FF8A3D")
 -- Root spans 4 to 14 studs above the ground: the legs below it do not collide, so any
 -- step up to 4 studs passes under the Root and the ground controller lifts the Frame.
 local ROOT_SIZE = Vector3.new(7, 10, 6)
-local ROOT_HEIGHT = 9 -- center of the Root above the ground
+local ROOT_HEIGHT = HitZones.ROOT_HEIGHT -- center of the Root above the ground
 local GROUND_OFFSET = 4 -- tuned in the Phase 0 playtest
 local SENSOR_REACH = 11
 
@@ -80,6 +87,7 @@ function FrameBuilder.build(spec: Spec): Model
 	local base = spec.at
 	local root = newPart("Root", ROOT_SIZE, STEEL)
 	root.Transparency = 1
+	root.CollisionGroup = ShotGroups.FRAME
 	root.CFrame = base * CFrame.new(0, ROOT_HEIGHT, 0)
 	root.Parent = model
 	model.PrimaryPart = root
@@ -88,8 +96,32 @@ function FrameBuilder.build(spec: Spec): Model
 		local part = newPart(piece.name, piece.size, piece.color, piece.material)
 		part.CFrame = base * CFrame.new(piece.at)
 		part.CanCollide = false
+		part.CanQuery = false -- shots and aim assist only see the hitboxes
+		part.CanTouch = false
 		part.Massless = true
 		part.Parent = model
+		local weld = Instance.new("WeldConstraint")
+		weld.Part0 = root
+		weld.Part1 = part
+		weld.Parent = part
+	end
+
+	-- Hit zones: invisible boxes set by the chassis, welded to the Root so they move with it.
+	local chassis = MechaParts[spec.slots.Chassis]
+	local layout = HitZones.layoutFor(chassis and chassis.chassisClass)
+	local hitbox = Instance.new("Folder")
+	hitbox.Name = "Hitbox"
+	hitbox.Parent = model
+	for _, box in layout do
+		local part = newPart(box.zone, Vector3.new(box.size[1], box.size[2], box.size[3]), STEEL)
+		part.CFrame = base * CFrame.new(box.at[1], box.at[2], box.at[3])
+		part.Transparency = 1
+		part.CanCollide = false
+		part.CanTouch = false
+		part.Massless = true
+		part.CollisionGroup = ShotGroups.HITBOX
+		CollectionService:AddTag(part, "AimTarget")
+		part.Parent = hitbox
 		local weld = Instance.new("WeldConstraint")
 		weld.Part0 = root
 		weld.Part1 = part
@@ -147,6 +179,10 @@ function FrameBuilder.build(spec: Spec): Model
 	root:SetAttribute(Attr.Legs, spec.slots.Legs)
 	root:SetAttribute(Attr.Chassis, spec.slots.Chassis)
 	root:SetAttribute(Attr.Weight, spec.weight)
+	root:SetAttribute(Attr.Weapon, spec.slots.Weapon)
+	local weapon = Weapons[spec.slots.Weapon]
+	root:SetAttribute(Attr.Ammo, if weapon then weapon.magazine else 0)
+	root:SetAttribute(Attr.Shots, 0)
 	local stats = FrameSimulation.statsFor(root)
 	root:SetAttribute(Attr.Charges, if stats then stats.dashCharges else 0)
 

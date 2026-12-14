@@ -9,6 +9,7 @@ local Workspace = game:GetService("Workspace")
 
 local Build = require(ReplicatedStorage.Shared.Logic.Build)
 local CombatInputs = require(ReplicatedStorage.Shared.Simulation.CombatInputs)
+local CombatService = require(script.Parent.CombatService)
 local DataService = require(script.Parent.DataService)
 local FrameBuilder = require(script.Parent.Parent.Frame.FrameBuilder)
 local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
@@ -52,6 +53,7 @@ function FrameService.deploy(player: Player): string?
 		at = spawnPoint(),
 	})
 	model.Name = player.Name
+	CombatService.resetIntegrity(player, loadout.slots.Chassis)
 	model.Parent = Workspace
 	player.Character = model
 	if old and old ~= model then
