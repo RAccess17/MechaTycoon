@@ -6,7 +6,9 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Bootstrap = require(ReplicatedStorage.Shared.Bootstrap)
 
--- Add each Service here as it is created (e.g. require(script.Services.DataService)).
-local services: { Bootstrap.Entry } = {}
+local services: { Bootstrap.Entry } = {
+	{ name = "DataService", module = require(script.Services.DataService) },
+	{ name = "FrameService", module = require(script.Services.FrameService) },
+}
 
 Bootstrap.run(services)

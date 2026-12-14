@@ -6,7 +6,9 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Bootstrap = require(ReplicatedStorage.Shared.Bootstrap)
 
--- Add each Controller here as it is created (e.g. require(script.Controllers.InputController)).
-local controllers: { Bootstrap.Entry } = {}
+local controllers: { Bootstrap.Entry } = {
+	{ name = "FrameController", module = require(script.Controllers.FrameController) },
+	{ name = "CameraController", module = require(script.Controllers.CameraController) },
+}
 
 Bootstrap.run(controllers)
