@@ -9,6 +9,7 @@ local Bootstrap = require(ReplicatedStorage.Shared.Bootstrap)
 local controllers: { Bootstrap.Entry } = {
 	{ name = "FrameController", module = require(script.Controllers.FrameController) },
 	{ name = "CameraController", module = require(script.Controllers.CameraController) },
+	{ name = "WeaponController", module = require(script.Controllers.WeaponController) },
 }
 
 Bootstrap.run(controllers)

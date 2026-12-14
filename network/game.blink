@@ -7,3 +7,37 @@ option Casing = Pascal
 option ServerOutput = "../src/shared/Net/Server.luau"
 option ClientOutput = "../src/shared/Net/Client.luau"
 option TypesOutput = "../src/shared/Net/Types.luau"
+
+-- Hit zones, in the order of Data/HitZones.ZONES.
+enum Zone = { Cockpit, Front, Core, ArmR, ArmL, Legs }
+
+-- Instant weapons (docs/combate-controles.md, "Armas instantáneas"). The shot itself is
+-- simulation input (Fire); this only says what the shooter saw it hit. The server checks
+-- it against its own ray for that shot, rewinding the target to where it was then.
+event ShotReport {
+	From: Client,
+	Type: Reliable,
+	Call: SingleSync,
+	Data: struct {
+		Shot: u16, -- the shot id from the Frame's Shots attribute
+		Origin: vector, -- the ray the shooter's screen fired, spread included
+		Direction: vector,
+		Target: Instance(Player),
+		Seen: vector, -- where the shooter saw the target's Root
+		Zone: Zone, -- for the instant marker only; the server decides the zone
+	},
+}
+
+-- A confirmed hit, to everyone: the shooter's marker, the victim's damage silhouette.
+event Hit {
+	From: Server,
+	Type: Reliable,
+	Call: SingleSync,
+	Data: struct {
+		Shooter: Instance(Player),
+		Victim: Instance(Player),
+		Zone: Zone,
+		Damage: u16,
+		At: vector,
+	},
+}

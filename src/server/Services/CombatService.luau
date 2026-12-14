@@ -1,0 +1,316 @@
+--!strict
+-- Instant-weapon hits (docs/combate-controles.md, "Armas instantáneas" and "Zonas de impacto").
+-- The shot itself is decided by the simulation: the server fires on the same frames as the
+-- client, from the same inputs, and records each shot's ray here. The client then reports
+-- what it saw the shot hit, with the ray its screen fired. The server checks that ray is its
+-- own shot give or take a frame of aim motion, rewinds the target (at most 250 ms) to where
+-- the shooter saw it, casts the ray against the rewound hitboxes, checks range and line of
+-- sight, and decides zone and damage. Anything that does not add up is dropped silently
+-- and counted as suspicion.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+
+local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
+local HitZones = require(ReplicatedStorage.Shared.Data.HitZones)
+local Hitscan = require(ReplicatedStorage.Shared.Logic.Hitscan)
+local Locomotion = require(ReplicatedStorage.Shared.Data.Locomotion)
+local MechaParts = require(ReplicatedStorage.Shared.Data.MechaParts)
+local Net = require(ReplicatedStorage.Shared.Net.Server)
+local ShotGroups = require(ReplicatedStorage.Shared.Simulation.ShotGroups)
+local Weapon = require(ReplicatedStorage.Shared.Logic.Weapon)
+local Weapons = require(ReplicatedStorage.Shared.Data.Weapons)
+
+local CombatService = {}
+
+local Attr = FrameSimulation.Attr
+
+local HISTORY_SECONDS = 1
+local MAX_REWIND = 0.25
+local FRAME = 1 / 60
+-- How far the reported target position may be from the rewound path. The path is
+-- interpolated between 60 Hz samples, so this only absorbs rounding and render smoothing.
+local SEEN_TOLERANCE = 1.5
+-- The simulation reads the camera once per 60 Hz step; the screen fires along the camera of
+-- the frame it renders. While the aim moves those differ by up to a frame of mouse motion,
+-- so the reported ray may drift this far from the server's. Measured in the Phase 0 playtest.
+local MAX_AIM_DRIFT = math.rad(3)
+local MAX_ORIGIN_DRIFT = 4 -- studs from the cockpit camera point
+-- The line-of-sight ray stops short of the hit so it does not touch the floor under a foot.
+local SIGHT_MARGIN = 0.5
+-- A shot waits this long for its report (and a report for its shot) before it is dropped.
+local PAIRING_WINDOW = 0.5
+local INTEGRITY = "Integrity" -- attribute on the Player (not predicted, so writable here)
+
+type Sample = { t: number, cframe: CFrame, dashGuard: boolean }
+type ShotRecord = { t: number, origin: Vector3, direction: Vector3, weapon: string }
+type Report = {
+	at: number,
+	origin: Vector3,
+	direction: Vector3,
+	target: Player,
+	seen: Vector3,
+	claimed: HitZones.Zone,
+}
+type ShotReport = {
+	Shot: number,
+	Origin: Vector3,
+	Direction: Vector3,
+	Target: Player,
+	Seen: Vector3,
+	Zone: HitZones.Zone,
+}
+
+local history: { [Player]: { Sample } } = {}
+local shots: { [Player]: { [number]: ShotRecord } } = {}
+local pending: { [Player]: { [number]: Report } } = {}
+local suspicion: { [Player]: number } = {}
+
+local function suspect(player: Player, reason: string)
+	suspicion[player] = (suspicion[player] or 0) + 1
+	if RunService:IsStudio() then
+		warn(`[CombatService] rejected shot from {player.Name}: {reason} (suspicion {suspicion[player]})`)
+	end
+end
+
+local function rootOf(player: Player): BasePart?
+	local character = player.Character
+	return character and character.PrimaryPart
+end
+
+-- Records every Frame's Root after each simulation step.
+local function recordHistory()
+	local now = time()
+	for _, player in Players:GetPlayers() do
+		local root = rootOf(player)
+		if root then
+			local samples = history[player]
+			if samples == nil then
+				samples = {}
+				history[player] = samples
+			end
+			local dashAge = root:GetAttribute(Attr.DashAge)
+			local dashLeft = root:GetAttribute(Attr.DashLeft)
+			table.insert(samples, {
+				t = now,
+				cframe = root.CFrame,
+				dashGuard = type(dashLeft) == "number"
+					and dashLeft > 0
+					and type(dashAge) == "number"
+					and dashAge <= Locomotion.DASH_DAMAGE_REDUCTION_WINDOW,
+			})
+			while samples[1] and samples[1].t < now - HISTORY_SECONDS do
+				table.remove(samples, 1)
+			end
+		end
+	end
+end
+
+-- Where `player`'s Root was when the shooter saw it at `seen`, searching back from
+-- `shotTime` up to MAX_REWIND. Interpolates between samples.
+local function rewind(player: Player, shotTime: number, seen: Vector3): (CFrame?, boolean, number)
+	local samples = history[player]
+	if samples == nil then
+		return nil, false, math.huge
+	end
+	local best: CFrame?, bestGuard, bestDistance = nil, false, math.huge
+	for i = 2, #samples do
+		local a, b = samples[i - 1], samples[i]
+		if b.t >= shotTime - MAX_REWIND and a.t <= shotTime + FRAME then
+			local pa, pb = a.cframe.Position, b.cframe.Position
+			local t, distance = Hitscan.closestOnSegment(pa.X, pa.Y, pa.Z, pb.X, pb.Y, pb.Z, seen.X, seen.Y, seen.Z)
+			if distance < bestDistance then
+				best = a.cframe:Lerp(b.cframe, t)
+				bestGuard = if t < 0.5 then a.dashGuard else b.dashGuard
+				bestDistance = distance
+			end
+		end
+	end
+	return best, bestGuard, bestDistance
+end
+
+-- The zone the ray hits first on a Frame whose Root is at `root`, and the distance to it.
+local function hitZone(chassisId: string, root: CFrame, origin: Vector3, direction: Vector3): (HitZones.Zone?, number)
+	local chassis = MechaParts[chassisId]
+	local layout = HitZones.layoutFor(chassis and chassis.chassisClass)
+	-- The layout is measured from the ground; the Root's center is ROOT_HEIGHT above it.
+	local ground = root * CFrame.new(0, -HitZones.ROOT_HEIGHT, 0)
+	local bestZone: HitZones.Zone?, bestDistance = nil, math.huge
+	for _, box in layout do
+		local boxFrame = ground * CFrame.new(box.at[1], box.at[2], box.at[3])
+		local o = boxFrame:PointToObjectSpace(origin)
+		local d = boxFrame:VectorToObjectSpace(direction)
+		local distance = Hitscan.rayBox(o.X, o.Y, o.Z, d.X, d.Y, d.Z, box.size[1] / 2, box.size[2] / 2, box.size[3] / 2)
+		if distance and distance < bestDistance then
+			bestZone, bestDistance = box.zone, distance
+		end
+	end
+	return bestZone, bestDistance
+end
+
+local function resolve(shooter: Player, shot: ShotRecord, report: Report)
+	local target = report.target
+	if target == shooter then
+		return suspect(shooter, "hit itself")
+	end
+	local targetRoot = rootOf(target)
+	local weapon = Weapons[shot.weapon]
+	if targetRoot == nil or weapon == nil then
+		return -- the target left or was rebuilt; nothing to judge
+	end
+	-- The reported ray must be the server's own shot, give or take a frame of aim motion.
+	local direction = report.direction
+	if math.abs(direction.Magnitude - 1) > 0.01 then
+		return suspect(shooter, "direction is not a unit vector")
+	end
+	local drift = math.acos(math.clamp(direction:Dot(shot.direction), -1, 1))
+	if drift > MAX_AIM_DRIFT then
+		return suspect(shooter, `aim drift {math.floor(math.deg(drift) * 10) / 10} degrees`)
+	end
+	if (report.origin - shot.origin).Magnitude > MAX_ORIGIN_DRIFT then
+		return suspect(shooter, "origin away from the cockpit")
+	end
+	if RunService:IsStudio() then
+		local most = shooter:GetAttribute("DebugAimDrift")
+		shooter:SetAttribute("DebugAimDrift", math.max(if type(most) == "number" then most else 0, math.deg(drift)))
+	end
+	local origin = report.origin
+
+	local cframe, dashGuard, offset = rewind(target, shot.t, report.seen)
+	if cframe == nil or offset > SEEN_TOLERANCE then
+		return suspect(shooter, `target was never at the reported spot (off by {math.floor(offset * 10) / 10})`)
+	end
+	local zone, distance = hitZone(targetRoot:GetAttribute(Attr.Chassis) :: string, cframe, origin, direction)
+	if zone == nil then
+		return suspect(shooter, "the shot's ray misses the rewound hitboxes")
+	end
+	if distance > weapon.maxRange then
+		return suspect(shooter, "out of range")
+	end
+	local sightLength = math.max(0, distance - SIGHT_MARGIN)
+	local sight = Workspace:Raycast(origin, direction * sightLength, ShotGroups.params(ShotGroups.SIGHT))
+	if sight then
+		return suspect(shooter, "no line of sight")
+	end
+
+	local multiplier = HitZones.MULTIPLIER[zone]
+	if dashGuard then
+		multiplier *= HitZones.DASH_DAMAGE_MULTIPLIER
+	end
+	local damage = Weapon.damageAt(weapon, distance, multiplier)
+	local integrity = target:GetAttribute(INTEGRITY)
+	if type(integrity) ~= "number" or integrity <= 0 then
+		return
+	end
+	-- Phase 0: one Integrity, no shield split or destruction yet (docs/fases.md).
+	target:SetAttribute(INTEGRITY, math.max(0, integrity - damage))
+	Net.Hit.FireAll({
+		Shooter = shooter,
+		Victim = target,
+		Zone = zone,
+		Damage = damage,
+		At = origin + direction * distance,
+	})
+end
+
+local function onShot(player: Player, shotId: number, origin: Vector3, direction: Vector3)
+	local root = rootOf(player)
+	if root == nil then
+		return
+	end
+	local record =
+		{ t = time(), origin = origin, direction = direction, weapon = root:GetAttribute(Attr.Weapon) :: string }
+	local reports = pending[player]
+	local report = reports and reports[shotId]
+	if report then
+		reports[shotId] = nil
+		resolve(player, record, report)
+		return
+	end
+	local records = shots[player]
+	if records == nil then
+		records = {}
+		shots[player] = records
+	end
+	records[shotId] = record
+end
+
+local function onReport(player: Player, value: ShotReport)
+	local report = {
+		at = time(),
+		origin = value.Origin,
+		direction = value.Direction,
+		target = value.Target,
+		seen = value.Seen,
+		claimed = value.Zone,
+	}
+	local records = shots[player]
+	local record = records and records[value.Shot]
+	if record then
+		records[value.Shot] = nil
+		resolve(player, record, report)
+		return
+	end
+	local reports = pending[player]
+	if reports == nil then
+		reports = {}
+		pending[player] = reports
+	end
+	if reports[value.Shot] then
+		return suspect(player, "reported the same shot twice")
+	end
+	reports[value.Shot] = report
+end
+
+-- Drops shots nobody reported (misses) and reports whose shot never fired on the server.
+-- The second is normal now and then: a client can predict a shot that a correction undoes.
+local function expire()
+	local cutoff = time() - PAIRING_WINDOW
+	for _, records in shots do
+		for id, record in records do
+			if record.t < cutoff then
+				records[id] = nil
+			end
+		end
+	end
+	for _, reports in pending do
+		for id, report in reports do
+			if report.at < cutoff then
+				reports[id] = nil
+			end
+		end
+	end
+end
+
+-- Sets the Integrity a freshly deployed Frame starts with.
+function CombatService.resetIntegrity(player: Player, chassisId: string)
+	local chassis = MechaParts[chassisId]
+	player:SetAttribute(INTEGRITY, chassis and chassis.integrity or 0)
+end
+
+function CombatService.suspicionOf(player: Player): number
+	return suspicion[player] or 0
+end
+
+function CombatService.Init()
+	ShotGroups.register()
+end
+
+function CombatService.Start()
+	FrameSimulation.setShotListener(onShot)
+	Net.ShotReport.On(onReport)
+	RunService.PostSimulation:Connect(function()
+		recordHistory()
+		expire()
+	end)
+	Players.PlayerRemoving:Connect(function(player)
+		history[player] = nil
+		shots[player] = nil
+		pending[player] = nil
+		suspicion[player] = nil
+	end)
+end
+
+return CombatService

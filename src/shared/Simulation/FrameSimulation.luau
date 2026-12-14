@@ -14,6 +14,8 @@ local CombatInputs = require("./CombatInputs")
 local Locomotion = require("../Data/Locomotion")
 local MechaParts = require("../Data/MechaParts")
 local Movement = require("../Logic/Movement")
+local Weapon = require("../Logic/Weapon")
+local Weapons = require("../Data/Weapons")
 
 local FrameSimulation = {}
 
@@ -23,6 +25,7 @@ FrameSimulation.Attr = table.freeze({
 	Legs = "Legs", -- part id
 	Chassis = "Chassis", -- part id
 	Weight = "Weight",
+	Weapon = "Weapon", -- part id
 	-- Simulation state
 	VelX = "VelX", -- planned horizontal velocity, studs/s
 	VelZ = "VelZ",
@@ -40,10 +43,21 @@ FrameSimulation.Attr = table.freeze({
 	AirLock = "AirLock", -- seconds after a jump before the ground controller may take over
 	DashWas = "DashWas", -- previous frame's Dash input, for edge detection
 	JumpWas = "JumpWas",
+	-- Weapon state
+	Ammo = "Ammo",
+	FireCd = "FireCd", -- seconds until the next shot may fire
+	Reload = "Reload", -- seconds of reload left
+	Shots = "Shots", -- shots fired since deploy; also the shot's id and spread seed
+	ReloadWas = "ReloadWas",
 })
 local Attr = FrameSimulation.Attr
 
 local MIN_SPEED = 0.05
+local SHOT_ID_RANGE = 65536 -- shot ids travel as u16
+
+export type ShotListener = (player: Player, shot: number, origin: Vector3, direction: Vector3) -> ()
+-- Server only: told of every shot the simulation fires, on the frame it fires.
+local shotListener: ShotListener? = nil
 local JUMP_AIR_LOCK = 0.2
 
 type FrameParts = {
@@ -94,6 +108,45 @@ end
 local function flat(vector: Vector3): Vector3
 	local v = Vector3.new(vector.X, 0, vector.Z)
 	return if v.Magnitude > 1e-4 then v.Unit else Vector3.zero
+end
+
+-- Where a shot starts and where it goes: from the cockpit camera point (the crosshair is at
+-- the center of the screen), along the camera's aim plus this shot's spread. The Rifle's
+-- muzzle converges on that line, so validation only needs this ray.
+function FrameSimulation.shotRay(root: BasePart, look: CFrame, shot: number, spread: number): (Vector3, Vector3)
+	local vista = root:FindFirstChild("Vista")
+	local origin = if vista and vista:IsA("Attachment") then vista.WorldPosition else root.Position
+	local yaw, pitch = Weapon.spreadOffset(shot, spread)
+	local direction = (look.Rotation * CFrame.Angles(pitch, yaw, 0)).LookVector
+	return origin, direction
+end
+
+local function stepWeapon(player: Player, frame: FrameParts, context: Instance, look: CFrame, dt: number)
+	local root = frame.root
+	local weapon = Weapons[root:GetAttribute(Attr.Weapon) :: string]
+	if weapon == nil then
+		return
+	end
+	local reloadDown = CombatInputs.isDown(context, "Reload")
+	local reloadPressed = reloadDown and root:GetAttribute(Attr.ReloadWas) ~= true
+	root:SetAttribute(Attr.ReloadWas, reloadDown)
+
+	local state, fired = Weapon.step({
+		ammo = number(root, Attr.Ammo),
+		cooldown = number(root, Attr.FireCd),
+		reload = number(root, Attr.Reload),
+	}, weapon, CombatInputs.isDown(context, "Fire"), reloadPressed, dt)
+	root:SetAttribute(Attr.Ammo, state.ammo)
+	root:SetAttribute(Attr.FireCd, state.cooldown)
+	root:SetAttribute(Attr.Reload, state.reload)
+	if fired then
+		local shot = (number(root, Attr.Shots) + 1) % SHOT_ID_RANGE
+		root:SetAttribute(Attr.Shots, shot)
+		if shotListener then
+			local origin, direction = FrameSimulation.shotRay(root, look, shot, weapon.spread)
+			shotListener(player, shot, origin, direction)
+		end
+	end
 end
 
 local function stepFrame(player: Player, frame: FrameParts, dt: number)
@@ -212,6 +265,8 @@ local function stepFrame(player: Player, frame: FrameParts, dt: number)
 	manager.FacingDirection = forward
 	manager.BaseTurnSpeed = math.rad(stats.turnRate)
 
+	stepWeapon(player, frame, context, look, dt)
+
 	root:SetAttribute(Attr.VelX, planned.X)
 	root:SetAttribute(Attr.VelZ, planned.Y)
 	root:SetAttribute(Attr.Charges, charges)
@@ -226,6 +281,13 @@ local function stepFrame(player: Player, frame: FrameParts, dt: number)
 end
 
 local started = false
+
+-- Server only. Damage is not decided here: the client reports what it hit and the server
+-- checks it against this ray (CombatService).
+function FrameSimulation.setShotListener(listener: ShotListener)
+	assert(RunService:IsServer(), "shots are only listened to on the server")
+	shotListener = listener
+end
 
 -- Binds the simulation once. Call from the server loader and the client loader.
 function FrameSimulation.start()

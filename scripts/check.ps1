@@ -30,8 +30,9 @@ if (Test-Stale network/game.blink src/shared/Net/Client.luau) { Write-Host "== b
 Write-Host "== rojo sourcemap"; rojo sourcemap default.project.json --output sourcemap.json --include-non-scripts; if ($LASTEXITCODE) { $failed += "rojo" }
 if ($Fix) { Write-Host "== stylua (fix)"; stylua src tests } else { Write-Host "== stylua --check"; stylua --check src tests }; if ($LASTEXITCODE) { $failed += "stylua" }
 Write-Host "== selene"; selene src; if ($LASTEXITCODE) { $failed += "selene" }
+# src/shared/Net is Blink output: generated, never edited, so its diagnostics are not ours.
 Write-Host "== luau-lsp analyze"
-luau-lsp analyze --platform roblox --sourcemap sourcemap.json --definitions "@roblox=$defs" --base-luaurc .luaurc --ignore "Packages/**" --ignore "ServerPackages/**" src
+luau-lsp analyze --platform roblox --sourcemap sourcemap.json --definitions "@roblox=$defs" --base-luaurc .luaurc --ignore "Packages/**" --ignore "ServerPackages/**" --ignore "src/shared/Net/**" src
 if ($LASTEXITCODE) { $failed += "luau-lsp" }
 
 if ($failed.Count) { Write-Host "FAILED: $($failed -join ', ')" -ForegroundColor Red; exit 1 }

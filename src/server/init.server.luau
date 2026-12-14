@@ -8,6 +8,7 @@ local Bootstrap = require(ReplicatedStorage.Shared.Bootstrap)
 
 local services: { Bootstrap.Entry } = {
 	{ name = "DataService", module = require(script.Services.DataService) },
+	{ name = "CombatService", module = require(script.Services.CombatService) },
 	{ name = "FrameService", module = require(script.Services.FrameService) },
 }
 

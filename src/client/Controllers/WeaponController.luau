@@ -1,0 +1,150 @@
+--!strict
+-- Client side of instant weapons. The shot is fired by the simulation (Shots attribute on
+-- the Root); this only draws it and reports what it hit, outside the simulation, as the
+-- server authority docs ask for effects. If a correction undoes a predicted shot, its
+-- report finds no shot on the server and is dropped there.
+-- Phase 0 placeholders: a tracer from the muzzle and a spark where a confirmed hit lands.
+-- The cockpit hit marker, recoil and muzzle flash arrive with the game-feel tasks.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+
+local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
+local HitZones = require(ReplicatedStorage.Shared.Data.HitZones)
+local Net = require(ReplicatedStorage.Shared.Net.Client)
+local ShotGroups = require(ReplicatedStorage.Shared.Simulation.ShotGroups)
+local Weapons = require(ReplicatedStorage.Shared.Data.Weapons)
+
+local WeaponController = {}
+
+local Attr = FrameSimulation.Attr
+local player = Players.LocalPlayer
+
+local TRACER_COLOR = Color3.fromHex("FF8A3D")
+local SPARK_COLOR = Color3.fromHex("D9A43A")
+local WEAK_SPOT_COLOR = Color3.fromHex("FF8A3D")
+local TRACER_TIME = 0.05
+local SPARK_TIME = 0.12
+local MUZZLE_OFFSET = CFrame.new(0, 0, -3.6) -- front of the placeholder Rifle
+
+local lastShot: number? = nil
+local lastRoot: BasePart? = nil
+
+local function flash(cframe: CFrame, size: Vector3, color: Color3, seconds: number)
+	local part = Instance.new("Part")
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CanTouch = false
+	part.CastShadow = false
+	part.Material = Enum.Material.Neon
+	part.Color = color
+	part.Size = size
+	part.CFrame = cframe
+	part.Parent = Workspace
+	task.delay(seconds, part.Destroy, part)
+end
+
+local function tracer(from: Vector3, to: Vector3)
+	local length = (to - from).Magnitude
+	if length < 0.5 then
+		return
+	end
+	flash(
+		CFrame.lookAt(from, to) * CFrame.new(0, 0, -length / 2),
+		Vector3.new(0.12, 0.12, length),
+		TRACER_COLOR,
+		TRACER_TIME
+	)
+end
+
+local function fireShot(character: Model, root: BasePart, shot: number)
+	local weapon = Weapons[root:GetAttribute(Attr.Weapon) :: string]
+	if weapon == nil then
+		return
+	end
+	local camera = Workspace.CurrentCamera
+	local _, direction = FrameSimulation.shotRay(root, camera.CFrame, shot, weapon.spread)
+	local origin = camera.CFrame.Position
+	local result =
+		Workspace:Raycast(origin, direction * weapon.maxRange, ShotGroups.params(ShotGroups.SHOT, { character }))
+	local endPoint = if result then result.Position else origin + direction * weapon.maxRange
+
+	local rifle = character:FindFirstChild("Rifle")
+	local muzzle = if rifle and rifle:IsA("BasePart") then (rifle.CFrame * MUZZLE_OFFSET).Position else origin
+	tracer(muzzle, endPoint)
+
+	if result == nil then
+		return
+	end
+	-- Hitboxes live in <Frame>/Hitbox/<Zone>.
+	local hitbox = result.Instance
+	local folder = hitbox.Parent
+	local targetModel = folder and folder.Name == "Hitbox" and folder.Parent
+	if not targetModel or not targetModel:IsA("Model") then
+		return
+	end
+	local target = Players:GetPlayerFromCharacter(targetModel)
+	local targetRoot = targetModel.PrimaryPart
+	if target == nil or targetRoot == nil then
+		return
+	end
+	Net.ShotReport.Fire({
+		Shot = shot,
+		Origin = origin,
+		Direction = direction,
+		Target = target,
+		Seen = targetRoot.Position,
+		Zone = hitbox.Name :: any,
+	})
+end
+
+local function update()
+	local character = player.Character
+	local root = character and character.PrimaryPart
+	if character == nil or root == nil then
+		return
+	end
+	if root ~= lastRoot then
+		lastRoot = root
+		lastShot = nil
+	end
+	local shots = root:GetAttribute(Attr.Shots)
+	if type(shots) ~= "number" then
+		return
+	end
+	if lastShot == nil or shots < lastShot then
+		-- First frame, or a correction took back predicted shots.
+		lastShot = shots
+		return
+	end
+	-- Several shots can land between two rendered frames (60 Hz simulation, low FPS).
+	while (lastShot :: number) < shots do
+		lastShot = (lastShot :: number) + 1
+		fireShot(character, root, lastShot :: number)
+	end
+end
+
+local function onHit(value: { Shooter: Player, Victim: Player, Zone: HitZones.Zone, Damage: number, At: Vector3 })
+	if value.Shooter ~= player then
+		return
+	end
+	local weakSpot = value.Zone == "Cockpit" or value.Zone == "Core"
+	flash(
+		CFrame.new(value.At),
+		Vector3.one * (if weakSpot then 1.2 else 0.8),
+		if weakSpot then WEAK_SPOT_COLOR else SPARK_COLOR,
+		SPARK_TIME
+	)
+end
+
+function WeaponController.Init() end
+
+function WeaponController.Start()
+	RunService:BindToRenderStep("WeaponFx", Enum.RenderPriority.Camera.Value + 2, update)
+	Net.Hit.On(onHit)
+end
+
+return WeaponController
