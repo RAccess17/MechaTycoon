@@ -6,8 +6,9 @@ on:
 
 jobs:
   check:
-    # Windows matches the dev machine; the scripts are PowerShell.
-    runs-on: windows-latest
+    # Ubuntu runners ship pwsh (the scripts are PowerShell) and the unzip that
+    # setup-rokit's installer needs (Windows runners lack it).
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
