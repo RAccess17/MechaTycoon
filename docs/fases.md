@@ -17,15 +17,15 @@ Objetivo: un Armazón gris que camina, corre, hace dash y dispara con Server Aut
 
 **Armazón** ([combate](combate-controles.md), [mechas](mechas-y-partes.md))
 
-- [ ] `Workspace.AuthorityMode = Server`, StreamingEnabled, Input Action System con contextos Combate / Menú / Base y bindings de PC, mando y táctil.
-- [ ] Armazón como `Character` del jugador al desplegar; módulo de movimiento en `src/shared/Simulation` con `BindToSimulation`: caminar, correr, dash, dash en carrera + estabilización (C7), salto corto, escalones de 4 studs.
-- [ ] Decidir `Humanoid` + `ControllerManager` o controlador propio, con una prueba de cada uno y nota en `docs/`.
+- [ ] `Workspace.AuthorityMode = Server`, StreamingEnabled, Input Action System con contextos Combate / Menú / Base y bindings de PC, mando y táctil. Hecho: Server Authority y contexto `Combat` con PC y mando. Falta: Menú, Base, táctil y alternar en L3.
+- [x] Armazón como `Character` del jugador al desplegar; módulo de movimiento en `src/shared/Simulation` con `BindToSimulation`: caminar, correr, dash, dash en carrera + estabilización (C7), salto corto, escalones de 4 studs. Probado en Studio sin latencia; la prueba de 150 ms va con el criterio de salida.
+- [x] Decidir `Humanoid` + `ControllerManager` o controlador propio, con una prueba de cada uno y nota en `docs/`. Decidido sin prueba comparativa: `ControllerManager` (ver arquitectura, T2).
 - [ ] Hitboxes de 6 zonas por chasis con etiqueta `AimTarget`; historial de posiciones de 1 s.
 - [ ] Rifle de Asalto hitscan: cliente reporta, servidor rebobina (máx. 250 ms) y valida; multiplicadores de zona; contador de sospecha.
 - [ ] Un proyectil simulado en el servidor (Lanzacohetes) para probar el esquema C.
-- [ ] Cámara en primera persona desde la cabina, campo de visión, zoom, `LocalTransparencyModifier` del modelo propio salvo brazos.
-- [ ] Sensación: pasos con IKControl, retroceso, búfer de 150 ms, marcador de acierto, indicador direccional de daño (lista en combate).
-- [ ] Lógica pura en `src/shared/Logic` con pruebas Lune: CR, peso/velocidad, daño por zona, validación de build.
+- [ ] Cámara en primera persona desde la cabina, campo de visión, zoom, `LocalTransparencyModifier` del modelo propio salvo brazos. Hecho: cámara en `Vista`, FOV 80, modelo oculto, giro al 50 % en estabilización. Falta: zoom y brazos visibles.
+- [ ] Sensación: pasos con IKControl, retroceso, búfer de 150 ms (hecho), marcador de acierto, indicador direccional de daño (lista en combate).
+- [ ] Lógica pura en `src/shared/Logic` con pruebas Lune: CR, peso/velocidad, daño por zona, validación de build. Hecho: CR, peso/velocidad, movimiento y validación de build. Falta: daño por zona (con el Rifle).
 
 **Arte** ([dirección de arte](direccion-arte.md))
 

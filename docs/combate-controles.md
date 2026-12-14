@@ -309,7 +309,7 @@ Esto separa un combate que se siente caro de uno genérico. Cada punto es una ta
 
 - [ ] Pasos con IKControl que pisan el terreno, con sonido grave y sacudida leve de cámara
 - [ ] Retroceso visible en el brazo que dispara y leve empuje de cámara por arma
-- [ ] Búfer de entrada de 150 ms: un dash pulsado justo antes de terminar otro se ejecuta
+- [x] Búfer de entrada de 150 ms: un dash pulsado justo antes de terminar otro se ejecuta
 - [ ] Marcador de acierto con sonido metálico al recibir la confirmación del servidor; distinto para el punto débil
 - [ ] Indicador direccional de daño recibido en el borde de la pantalla
 - [ ] Pausa de impacto de 40 ms en golpes fuertes (cohete, riel cargado), solo visual

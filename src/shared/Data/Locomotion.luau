@@ -1,0 +1,79 @@
+--!strict
+-- Movement numbers by leg type and chassis class (docs/combate-controles.md,
+-- "Movimiento del Armazón"). Starting values to tune in Phase 0 playtests.
+
+export type LegsType = "Biped" | "Digitigrade" | "Reinforced"
+export type ChassisClass = "Light" | "Medium" | "Heavy"
+
+export type LegsLocomotion = {
+	walkSpeed: number, -- studs/s
+	runSpeed: number, -- studs/s
+	dashCharges: number,
+	dashDistance: number, -- studs
+	dashRecharge: number, -- seconds per charge
+	jumpHeight: number, -- studs
+	carryCapacity: number, -- "Carga": weight the legs carry before slowing down
+}
+
+export type ChassisLocomotion = {
+	-- Multiplies the legs' speed and the dash recharge rate (higher = faster recharge).
+	speedMultiplier: number,
+	turnRate: number, -- degrees/s the legs follow the camera
+}
+
+local Locomotion = {}
+
+Locomotion.Legs = table.freeze({
+	Biped = table.freeze({
+		walkSpeed = 24,
+		runSpeed = 32,
+		dashCharges = 2,
+		dashDistance = 24,
+		dashRecharge = 4,
+		jumpHeight = 8,
+		carryCapacity = 82,
+	}),
+	Digitigrade = table.freeze({
+		walkSpeed = 29,
+		runSpeed = 38,
+		dashCharges = 3,
+		dashDistance = 18,
+		dashRecharge = 3,
+		jumpHeight = 12,
+		carryCapacity = 65,
+	}),
+	Reinforced = table.freeze({
+		walkSpeed = 20,
+		runSpeed = 26,
+		dashCharges = 1,
+		dashDistance = 24,
+		dashRecharge = 5,
+		jumpHeight = 5,
+		carryCapacity = 120,
+	}),
+}) :: { [LegsType]: LegsLocomotion }
+
+-- Turn rates: 360°/s, "menos en el chasis Pesado" (exact value not in the spec; 270 to tune).
+Locomotion.Chassis = table.freeze({
+	Light = table.freeze({ speedMultiplier = 1.15, turnRate = 360 }),
+	Medium = table.freeze({ speedMultiplier = 1, turnRate = 360 }),
+	Heavy = table.freeze({ speedMultiplier = 0.85, turnRate = 270 }),
+}) :: { [ChassisClass]: ChassisLocomotion }
+
+-- Shared rules for every Frame.
+Locomotion.ACCELERATION_TIME = 0.35 -- 0 to walk speed
+Locomotion.BRAKE_TIME = 0.25 -- walk speed to 0
+Locomotion.RUN_ACCELERATION_TIME = 0.5 -- walk to run speed
+Locomotion.DASH_DURATION = 0.3
+Locomotion.DASH_DAMAGE_REDUCTION_WINDOW = 0.1 -- 50 % less damage during this part of a dash
+Locomotion.RUN_DASH_MIN_RUN_TIME = 0.5 -- at full run speed before a run-dash is allowed
+Locomotion.RUN_DASH_DISTANCE_MULTIPLIER = 1.7
+Locomotion.RUN_DASH_DURATION = 0.45
+Locomotion.RUN_DASH_MAX_ANGLE = 45 -- degrees from forward: forward or diagonal only
+Locomotion.STABILIZE_DURATION = 0.6 -- after a run-dash: no firing, no Tactical, camera at 50 %
+Locomotion.INPUT_BUFFER = 0.15 -- a dash pressed this close to the end of another still fires
+Locomotion.MAX_STEP_HEIGHT = 4 -- studs climbed without jumping
+Locomotion.OVERWEIGHT_PENALTY_PER_POINT = 0.01
+Locomotion.OVERWEIGHT_MAX_PENALTY = 0.3
+
+return Locomotion

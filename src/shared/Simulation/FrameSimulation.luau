@@ -1,0 +1,255 @@
+--!strict
+-- Frame movement under Server Authority (docs/combate-controles.md, "Movimiento del
+-- Armazón" and "Red"). Bound with RunService:BindToSimulation() on both sides: the server
+-- steps every Frame; the client predicts only its own. The rules are the pure functions in
+-- Logic/Movement; this module reads inputs and the camera, keeps state in attributes on the
+-- Frame's Root (so rollback restores it) and drives the ControllerManager.
+-- Inside the simulation: no Destroy, time() only, attributes only on predicted instances.
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+
+local CombatInputs = require("./CombatInputs")
+local Locomotion = require("../Data/Locomotion")
+local MechaParts = require("../Data/MechaParts")
+local Movement = require("../Logic/Movement")
+
+local FrameSimulation = {}
+
+-- Attribute names on the Root part (short, well under the 64-attribute limit).
+FrameSimulation.Attr = table.freeze({
+	-- Set by the server when the Frame is built
+	Legs = "Legs", -- part id
+	Chassis = "Chassis", -- part id
+	Weight = "Weight",
+	-- Simulation state
+	VelX = "VelX", -- planned horizontal velocity, studs/s
+	VelZ = "VelZ",
+	Charges = "DashCharges",
+	Recharge = "DashRecharge", -- seconds toward the next charge
+	DashLeft = "DashLeft", -- seconds of dash remaining
+	DashAge = "DashAge", -- seconds since the dash started (damage reduction window)
+	DashX = "DashX", -- dash velocity
+	DashZ = "DashZ",
+	RunDash = "RunDash", -- the current dash is a run-dash
+	Buffer = "DashBuffer", -- seconds a dash press stays queued
+	RunTime = "RunTime", -- seconds at full run speed
+	Running = "Running",
+	Stabilize = "Stabilize", -- seconds of post-run-dash stabilization left
+	AirLock = "AirLock", -- seconds after a jump before the ground controller may take over
+	DashWas = "DashWas", -- previous frame's Dash input, for edge detection
+	JumpWas = "JumpWas",
+})
+local Attr = FrameSimulation.Attr
+
+local MIN_SPEED = 0.05
+local JUMP_AIR_LOCK = 0.2
+
+type FrameParts = {
+	root: BasePart,
+	manager: ControllerManager,
+	ground: GroundController,
+	air: AirController,
+	sensor: ControllerPartSensor,
+}
+
+local function frameParts(character: Model?): FrameParts?
+	if character == nil then
+		return nil
+	end
+	local root = character.PrimaryPart
+	local manager = character:FindFirstChildOfClass("ControllerManager")
+	if root == nil or manager == nil then
+		return nil
+	end
+	local ground = manager:FindFirstChildOfClass("GroundController")
+	local air = manager:FindFirstChildOfClass("AirController")
+	local sensor = manager.GroundSensor
+	if ground == nil or air == nil or sensor == nil or not sensor:IsA("ControllerPartSensor") then
+		return nil
+	end
+	return { root = root, manager = manager, ground = ground, air = air, sensor = sensor }
+end
+
+-- Final movement stats for a Frame, from the part ids and weight the server wrote.
+function FrameSimulation.statsFor(root: BasePart): Movement.Stats?
+	local legs = MechaParts[root:GetAttribute(Attr.Legs) :: string]
+	local chassis = MechaParts[root:GetAttribute(Attr.Chassis) :: string]
+	local weight = root:GetAttribute(Attr.Weight)
+	if legs == nil or chassis == nil or legs.legsType == nil or chassis.chassisClass == nil then
+		return nil
+	end
+	if type(weight) ~= "number" then
+		return nil
+	end
+	return Movement.stats(Locomotion.Legs[legs.legsType], Locomotion.Chassis[chassis.chassisClass], weight)
+end
+
+local function number(root: BasePart, name: string): number
+	local value = root:GetAttribute(name)
+	return if type(value) == "number" then value else 0
+end
+
+local function flat(vector: Vector3): Vector3
+	local v = Vector3.new(vector.X, 0, vector.Z)
+	return if v.Magnitude > 1e-4 then v.Unit else Vector3.zero
+end
+
+local function stepFrame(player: Player, frame: FrameParts, dt: number)
+	local root = frame.root
+	local stats = FrameSimulation.statsFor(root)
+	local context = player:FindFirstChild(CombatInputs.CONTEXT_NAME)
+	if stats == nil or context == nil then
+		return
+	end
+
+	-- Inputs. Movement is relative to where the camera looks, flattened to the ground.
+	local move = CombatInputs.direction(context, "Move")
+	if move.Magnitude > 1 then
+		move = move.Unit
+	end
+	local runHeld = CombatInputs.isDown(context, "Run")
+	local dashDown = CombatInputs.isDown(context, "Dash")
+	local jumpDown = CombatInputs.isDown(context, "Jump")
+	local look = player:GetCameraState().CFrame
+	local forward = flat(look.LookVector)
+	if forward == Vector3.zero then
+		forward = flat(root.CFrame.LookVector)
+	end
+	local right = Vector3.new(-forward.Z, 0, forward.X)
+	local wish = right * move.X + forward * move.Y
+
+	local dashPressed = dashDown and root:GetAttribute(Attr.DashWas) ~= true
+	local jumpPressed = jumpDown and root:GetAttribute(Attr.JumpWas) ~= true
+	root:SetAttribute(Attr.DashWas, dashDown)
+	root:SetAttribute(Attr.JumpWas, jumpDown)
+
+	-- Dash charges
+	local charges, recharge = Movement.rechargeDash(number(root, Attr.Charges), number(root, Attr.Recharge), stats, dt)
+
+	-- Timers
+	local dashLeft = math.max(0, number(root, Attr.DashLeft) - dt)
+	local stabilize = math.max(0, number(root, Attr.Stabilize) - dt)
+	local airLock = math.max(0, number(root, Attr.AirLock) - dt)
+	local buffer = if dashPressed then Locomotion.INPUT_BUFFER else math.max(0, number(root, Attr.Buffer) - dt)
+	local dashAge = number(root, Attr.DashAge) + dt
+
+	-- Planned horizontal velocity (X, Z in a Vector2). It depends only on inputs and time,
+	-- never on the physics result: client and server physics can differ for a frame, and
+	-- feeding that back in would turn small differences into rollbacks. Against a wall the
+	-- plan simply stays at top speed and the physics stops the Frame.
+	local planned = Vector2.new(number(root, Attr.VelX), number(root, Attr.VelZ))
+	local actual = root.AssemblyLinearVelocity
+
+	local wasDashing = number(root, Attr.DashLeft) > 0
+	if wasDashing and dashLeft <= 0 then
+		-- Dash over: drop to normal top speed at once so the distance stays as specified.
+		local cap = if runHeld then stats.runSpeed else stats.walkSpeed
+		if planned.Magnitude > cap then
+			planned = planned.Unit * cap
+		end
+		if root:GetAttribute(Attr.RunDash) == true then
+			stabilize = Locomotion.STABILIZE_DURATION
+		end
+		root:SetAttribute(Attr.RunDash, false)
+	end
+
+	-- Start a dash (also from the 150 ms buffer when the previous dash just ended).
+	if buffer > 0 and dashLeft <= 0 and charges >= 1 then
+		local runDash = Movement.isRunDash(number(root, Attr.RunTime), move.X, move.Y)
+		local direction = if wish.Magnitude > 1e-3 then wish.Unit else forward
+		local speed, duration = Movement.dashMotion(stats, runDash)
+		charges -= 1
+		buffer = 0
+		dashLeft = duration
+		dashAge = 0
+		root:SetAttribute(Attr.DashX, direction.X * speed)
+		root:SetAttribute(Attr.DashZ, direction.Z * speed)
+		root:SetAttribute(Attr.RunDash, runDash)
+	end
+
+	local dashing = dashLeft > 0
+	local running = false
+	if dashing then
+		planned = Vector2.new(number(root, Attr.DashX), number(root, Attr.DashZ))
+	else
+		running = runHeld and move.Magnitude > 0.1
+		local topSpeed = if running then stats.runSpeed else stats.walkSpeed
+		local target = wish * topSpeed
+		local nextX, nextZ = Movement.stepVelocity(planned.X, planned.Y, target.X, target.Z, stats, dt)
+		planned = Vector2.new(nextX, nextZ)
+	end
+	local speed = planned.Magnitude
+	local runTime = if running then Movement.updateRunTime(number(root, Attr.RunTime), speed, stats, dt) else 0
+
+	-- Ground or air. A jump keeps the air controller for a moment so the ground
+	-- controller does not pull the Frame back down while the sensor still sees the floor.
+	local grounded = frame.sensor.SensedPart ~= nil and airLock <= 0
+	local verticalSpeed = actual.Y
+	if jumpPressed and grounded and not dashing then
+		verticalSpeed = math.sqrt(2 * Workspace.Gravity * stats.jumpHeight)
+		airLock = JUMP_AIR_LOCK
+		grounded = false
+	end
+	-- The planned horizontal velocity is written straight onto the Root. It is identical on
+	-- client and server, so physics only has to resolve gravity and collisions; leaving the
+	-- controllers to reach it with limited force let client and server physics drift apart
+	-- (a 1.3 stud correction after a run-dash at 150 ms ping). The controllers still hold
+	-- the Frame upright, at its ground offset, and turn it.
+	root.AssemblyLinearVelocity = Vector3.new(planned.X, verticalSpeed, planned.Y)
+
+	local manager = frame.manager
+	manager.ActiveController = if grounded then frame.ground else frame.air
+	if speed > MIN_SPEED then
+		manager.MovingDirection = Vector3.new(planned.X / speed, 0, planned.Y / speed)
+		manager.BaseMoveSpeed = speed
+	else
+		manager.MovingDirection = Vector3.zero
+		manager.BaseMoveSpeed = 0
+	end
+	-- The legs follow the camera. During stabilization the camera itself turns at half rate.
+	manager.FacingDirection = forward
+	manager.BaseTurnSpeed = math.rad(stats.turnRate)
+
+	root:SetAttribute(Attr.VelX, planned.X)
+	root:SetAttribute(Attr.VelZ, planned.Y)
+	root:SetAttribute(Attr.Charges, charges)
+	root:SetAttribute(Attr.Recharge, recharge)
+	root:SetAttribute(Attr.DashLeft, dashLeft)
+	root:SetAttribute(Attr.DashAge, dashAge)
+	root:SetAttribute(Attr.Buffer, buffer)
+	root:SetAttribute(Attr.RunTime, runTime)
+	root:SetAttribute(Attr.Running, running)
+	root:SetAttribute(Attr.Stabilize, stabilize)
+	root:SetAttribute(Attr.AirLock, airLock)
+end
+
+local started = false
+
+-- Binds the simulation once. Call from the server loader and the client loader.
+function FrameSimulation.start()
+	if started then
+		return
+	end
+	started = true
+	local isServer = RunService:IsServer()
+	RunService:BindToSimulation(function(dt: number)
+		if isServer then
+			for _, player in Players:GetPlayers() do
+				local frame = frameParts(player.Character)
+				if frame then
+					stepFrame(player, frame, dt)
+				end
+			end
+		else
+			local player = Players.LocalPlayer
+			local frame = frameParts(player.Character)
+			if frame then
+				stepFrame(player, frame, dt)
+			end
+		end
+	end)
+end
+
+return FrameSimulation
