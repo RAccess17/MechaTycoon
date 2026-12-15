@@ -45,6 +45,8 @@ local PAIRING_WINDOW = 0.5
 local INTEGRITY = "Integrity" -- attribute on the Player (not predicted, so writable here)
 
 type Sample = { t: number, cframe: CFrame, dashGuard: boolean }
+-- A hitbox relative to the movement Root, read once from the assembled chassis.
+type Box = { zone: HitZones.Zone, offset: CFrame, half: Vector3 }
 type ShotRecord = { t: number, origin: Vector3, direction: Vector3, weapon: string }
 type Report = {
 	at: number,
@@ -67,6 +69,7 @@ local history: { [Player]: { Sample } } = {}
 local shots: { [Player]: { [number]: ShotRecord } } = {}
 local pending: { [Player]: { [number]: Report } } = {}
 local suspicion: { [Player]: number } = {}
+local boxes: { [Player]: { Box } } = {}
 
 local function suspect(player: Player, reason: string)
 	suspicion[player] = (suspicion[player] or 0) + 1
@@ -131,18 +134,14 @@ local function rewind(player: Player, shotTime: number, seen: Vector3): (CFrame?
 	return best, bestGuard, bestDistance
 end
 
--- The zone the ray hits first on a Frame whose Root is at `root`, and the distance to it.
-local function hitZone(chassisId: string, root: CFrame, origin: Vector3, direction: Vector3): (HitZones.Zone?, number)
-	local chassis = MechaParts[chassisId]
-	local layout = HitZones.layoutFor(chassis and chassis.chassisClass)
-	-- The layout is measured from the ground; the Root's center is ROOT_HEIGHT above it.
-	local ground = root * CFrame.new(0, -HitZones.ROOT_HEIGHT, 0)
+-- The zone the ray hits first on `target`'s Frame with its Root at `root`, and the distance.
+local function hitZone(target: Player, root: CFrame, origin: Vector3, direction: Vector3): (HitZones.Zone?, number)
 	local bestZone: HitZones.Zone?, bestDistance = nil, math.huge
-	for _, box in layout do
-		local boxFrame = ground * CFrame.new(box.at[1], box.at[2], box.at[3])
+	for _, box in boxes[target] or {} do
+		local boxFrame = root * box.offset
 		local o = boxFrame:PointToObjectSpace(origin)
 		local d = boxFrame:VectorToObjectSpace(direction)
-		local distance = Hitscan.rayBox(o.X, o.Y, o.Z, d.X, d.Y, d.Z, box.size[1] / 2, box.size[2] / 2, box.size[3] / 2)
+		local distance = Hitscan.rayBox(o.X, o.Y, o.Z, d.X, d.Y, d.Z, box.half.X, box.half.Y, box.half.Z)
 		if distance and distance < bestDistance then
 			bestZone, bestDistance = box.zone, distance
 		end
@@ -182,7 +181,7 @@ local function resolve(shooter: Player, shot: ShotRecord, report: Report)
 	if cframe == nil or offset > SEEN_TOLERANCE then
 		return suspect(shooter, `target was never at the reported spot (off by {math.floor(offset * 10) / 10})`)
 	end
-	local zone, distance = hitZone(targetRoot:GetAttribute(Attr.Chassis) :: string, cframe, origin, direction)
+	local zone, distance = hitZone(target, cframe, origin, direction)
 	if zone == nil then
 		return suspect(shooter, "the shot's ray misses the rewound hitboxes")
 	end
@@ -284,8 +283,21 @@ local function expire()
 	end
 end
 
--- Sets the Integrity a freshly deployed Frame starts with.
-function CombatService.resetIntegrity(player: Player, chassisId: string)
+-- Called for a freshly built Frame: reads its hitboxes (the chassis model's Hitbox folder)
+-- relative to the movement Root and resets its Integrity.
+function CombatService.registerFrame(player: Player, frame: Model, chassisId: string)
+	local root = frame.PrimaryPart :: BasePart
+	local list: { Box } = {}
+	local chassisModel = frame:FindFirstChild("Chassis")
+	local hitbox = chassisModel and chassisModel:FindFirstChild("Hitbox")
+	for _, zone in HitZones.ZONES do
+		local part = hitbox and hitbox:FindFirstChild(zone)
+		if part and part:IsA("BasePart") then
+			table.insert(list, { zone = zone, offset = root.CFrame:ToObjectSpace(part.CFrame), half = part.Size / 2 })
+		end
+	end
+	boxes[player] = list
+	history[player] = nil
 	local chassis = MechaParts[chassisId]
 	player:SetAttribute(INTEGRITY, chassis and chassis.integrity or 0)
 end
@@ -310,6 +322,7 @@ function CombatService.Start()
 		shots[player] = nil
 		pending[player] = nil
 		suspicion[player] = nil
+		boxes[player] = nil
 	end)
 end
 

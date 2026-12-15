@@ -132,6 +132,17 @@ Flujo fijo para construir:
 3. File → Save to File As en `snapshots/` y correr `rojo syncback syncback.project.json --input snapshots/<archivo>.rbxl`, primero con `--dry-run --list`.
 4. Revisar en Studio y hacer commit.
 
+Estructura de cada pieza (blockout de Fase 0):
+
+- **`Root`:** `PrimaryPart` invisible, la caja que cuenta para el validador. Al ensamblar no choca ni pesa: el Armazón se mueve con un `Root` de movimiento aparte (8×18×7, de 4 a 22 studs sobre el suelo) que crea `FrameBuilder`.
+- **`Visual`:** el detalle, soldado y `Massless`, con `CanCollide`, `CanTouch` y `CanQuery` apagados.
+- **Sockets:** el chasis lleva `Anclaje_Piernas`, `Anclaje_BrazoD`, `Anclaje_BrazoI`, `Anclaje_Hombro`, `Anclaje_Nucleo` y `Vista`. Las demás piezas llevan `Montaje`; el brazo derecho lleva `Agarre`, el izquierdo `Montaje_Tactico` y el arma `Boca`. Los attachments van sin rotación, así que ensamblar solo junta posiciones.
+- **Brazos:** dos modelos aparte en `MechaParts/Arms` (`arm_r_osric`, `arm_l_osric`). El chasis nombra los suyos en `MechaParts.luau` (`arms`).
+- **Huesos:** carpeta `Rig` con partes invisibles y Motor6D (`HipL/R`, `KneeL/R`, `AnkleL/R` en piernas; `Elbow` y `Wrist` en brazos). `FrameBuilder` añade `ShoulderR` y `ShoulderL`.
+- **Hitbox:** solo el chasis tiene la carpeta `Hitbox` con las 6 zonas (`Cockpit`, `Front`, `Core`, `ArmR`, `ArmL`, `Legs`), cajas invisibles con etiqueta `AimTarget`. `CombatService` lee sus posiciones respecto al `Root` de movimiento al desplegar.
+- **Táctico y Hombro:** cajas provisionales que crea el código en su socket hasta que tengan modelo.
+- **Validador:** `src/server/Frame/ModelValidator.luau`; corre al iniciar en Studio y escribe cada problema en la consola. Presupuesto de Parts visuales: chasis 90, piernas 60, brazo 25, arma 25, táctico 10, hombro 15.
+
 Fuera de syncback: Terrain (syncback no lo puede leer), Lighting y el mapa base. Esos viven en el place publicado y sus ajustes se anotan en `docs/`. Nombres de hermanos repetidos están prohibidos dentro de `Assets`, porque syncback convierte esa carpeta entera en un solo binario.
 
 ## T7. Guardado de datos

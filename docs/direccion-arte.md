@@ -58,9 +58,9 @@ Todo Armazón parte de uno de 3 chasis: Ligero, Medio o Pesado. El chasis (torso
 
 | Pieza | Variante | Forma base | Función |
 | --- | --- | --- | --- |
-| Chasis | Ligero | Cabina estrecha y alta, hombros caídos, mucho hueco visible. Altura total 16 a 18 studs | Define hitbox, Integridad y qué Tácticos, Hombros y Núcleos se pueden equipar |
-| Chasis | Medio | Caja ancha con cabina adelantada, como una cabina de grúa. Altura total 20 studs | Igual |
-| Chasis | Pesado | Bloque bajo y ancho, cabina hundida entre blindaje, placas en capas. Altura total 22 a 24 studs | Igual |
+| Chasis | Ligero | Cabina estrecha y alta, hombros caídos, mucho hueco visible. Altura total 18 a 20 studs | Define hitbox, Integridad y qué Tácticos, Hombros y Núcleos se pueden equipar |
+| Chasis | Medio | Humanoide sin cabeza con torso en V suave: pecho ancho (11 studs) que se estrecha poco hacia una cintura gruesa (8 studs), compuerta de cabina blindada en el centro del pecho con un grupo de sensores, tope del pecho elevado con biseles a los lados y una cresta central, hombros relajados a la altura del centro del pecho y pegados al torso, con hombreras en caja compactas y un marco abierto de barras encima que queda por debajo del tope del torso, brazos abiertos hacia afuera con antebrazos y puños más grandes que el brazo superior, piernas largas, esbeltas y flexionadas. Piernas cerca de 2/3 de la altura (cadera a 16 studs) y torso 1/3; altura total unos 24 studs | Igual |
+| Chasis | Pesado | Bloque bajo y ancho, cabina hundida entre blindaje, placas en capas. Altura total 24 a 26 studs | Igual |
 | Piernas | Bípedas | Rodilla hacia adelante, pies anchos tipo zapata | Sidegrade: estándar, buen dash |
 | Piernas | Digitígradas | Rodilla hacia atrás, pie con garras | Sidegrade: salto y movilidad |
 | Piernas | Reforzadas | Bípedas cortas y anchas, postura abierta, blindaje de tanque, faldones y pistones a la vista | Sidegrade: Carga y Estabilidad altas, lentas |
@@ -77,15 +77,15 @@ Cada chasis lo hace un fabricante con su propio lenguaje visual, dentro del tono
 
 Proporciones de referencia, para que todos los Armazones compartan escala:
 
-- Altura total del Armazón: **18 a 24 studs** (el personaje de Roblox mide unos 5). Esto deja ver al Operador entrar en la cabina sin que el mecha llene la pantalla en móvil.
+- Altura total del Armazón: **18 a 26 studs** (el personaje de Roblox mide unos 5). Esto deja ver al Operador entrar en la cabina sin que el mecha llene la pantalla en móvil.
 - La cabina es un casco blindado sin ventanas. Su "rostro" es un grupo de sensores (cámaras, lidar, antenas) con un acento de luz, y cada fabricante los agrupa de forma distinta.
 - El centro de masa visual va bajo: piernas y pies más anchos de lo realista.
 
-Cómo no parecerse a Titanfall ni a otros mechas conocidos:
+Relación con Titanfall y otros mechas conocidos (decidido por RAccess17 el 2026-12-14):
 
-- Sin cabinas con cara humanoide ni "ojo" central único como rasgo principal.
-- Sin torsos en forma de V invertida con cabina frontal plana, que es el arquetipo más reconocible de esa saga.
-- La inspiración viene de maquinaria real (excavadoras, grúas portuarias, montacargas, tractores agrícolas), no de otros juegos. Antes de dar por buena una parte, se compara su silueta con referencias de mechas conocidos y se cambia si recuerda a uno concreto.
+- La silueta sigue de cerca a los Titanes: humanoide sin cabeza, torso en V con la compuerta de cabina en el centro del pecho, hombros altos, brazos largos y gruesos, piernas flexionadas y postura encorvada.
+- Lo único prohibido es la copia 1:1: ningún Armazón ni pieza reproduce un diseño concreto de otro juego (mismas formas, proporciones y detalles juntos).
+- Los detalles salen de maquinaria real (excavadoras, grúas portuarias, montacargas, tractores agrícolas), y cada fabricante mantiene su propio lenguaje visual.
 
 ## Reglas de construcción con Parts
 
@@ -198,7 +198,7 @@ No hay fábrica ni droppers: la base es un servidor compartido y zona segura don
 
 ### Zona PvE (escala de Armazón)
 
-- Ruinas industriales: refinerías, puertos, canteras. Todo construido para que un Armazón de 20 studs quepa: pasos de **30 studs de ancho mínimo** y coberturas de 10 a 15 studs de alto.
+- Ruinas industriales: refinerías, puertos, canteras. Todo construido para que un Armazón de 24 studs quepa: pasos de **30 studs de ancho mínimo** y coberturas de 10 a 15 studs de alto.
 - Enemigos (drones, torretas, Armazones enemigos) con la misma paleta pero un color de acento propio (por ejemplo rojo `#B8322A`) que nunca usan los jugadores.
 - Terreno de Roblox (Terrain) para el suelo, con Parts encima para estructuras. Brushtool para esparcir rocas, chatarra y escombros.
 

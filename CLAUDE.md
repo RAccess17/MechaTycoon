@@ -1,6 +1,6 @@
 # CLAUDE.md: Hardpoint
 
-Hardpoint es un juego de Roblox de combate de mechas (Armazones) en PvE y PvP, inspirado en los principios de Titanfall sin copiar nada suyo. A pie solo existes en una base común y segura; todo el combate es dentro del Armazón, en primera persona. Todo se gana peleando. Desarrollador solo (RAccess17), para PC, móvil y consola. El repo se llama MechaTycoon por historia; el juego ya no es un Tycoon.
+Hardpoint es un juego de Roblox de combate de mechas (Armazones) en PvE y PvP, inspirado en Titanfall (principios y silueta humanoide sin cabeza) sin copias 1:1 de sus diseños. A pie solo existes en una base común y segura; todo el combate es dentro del Armazón, en primera persona. Todo se gana peleando. Desarrollador solo (RAccess17), para PC, móvil y consola. El repo se llama MechaTycoon por historia; el juego ya no es un Tycoon.
 
 Las specs aprobadas están en `docs/` (índice: `docs/README.md`). Este archivo es el resumen operativo; si algo aquí y una spec no coinciden, manda la spec y avisa a RAccess17.
 
@@ -95,7 +95,7 @@ snapshots/    copias del place para syncback (ignorado)
 
 **HUD de cabina:** sigue el mock-up final (`docs/mockups/hud-cabina.html`). Visión de máquina: cada caja, número o etiqueta corresponde a un dato real; lo que no comunica nada se quita. Poca carga visual: RAccess17 prefiere quitar lo que sobra. Nada de hologramas cian ni de IA compañera hablando.
 
-**Modelos y mundo:** tono "maquinaria de obra militar"; paleta propia (`#4A4F55`, `#D9A43A`, `#FF8A3D`), nunca colores de serie (Bright blue, Lime green, Really red); MaterialVariants propias; Neon ≤ 5 % de la superficie; transparencia solo 0 o 1; asimetría controlada; cada pieza visible "hace algo"; sin siluetas que recuerden a un mecha conocido.
+**Modelos y mundo:** tono "maquinaria de obra militar"; paleta propia (`#4A4F55`, `#D9A43A`, `#FF8A3D`), nunca colores de serie (Bright blue, Lime green, Really red); MaterialVariants propias; Neon ≤ 5 % de la superficie; transparencia solo 0 o 1; asimetría controlada; cada pieza visible "hace algo"; sin copias 1:1 de un mecha conocido.
 
 ## Fases
 

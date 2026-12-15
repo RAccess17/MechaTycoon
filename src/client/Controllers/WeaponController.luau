@@ -27,7 +27,6 @@ local SPARK_COLOR = Color3.fromHex("D9A43A")
 local WEAK_SPOT_COLOR = Color3.fromHex("FF8A3D")
 local TRACER_TIME = 0.05
 local SPARK_TIME = 0.12
-local MUZZLE_OFFSET = CFrame.new(0, 0, -3.6) -- front of the placeholder Rifle
 
 local lastShot: number? = nil
 local lastRoot: BasePart? = nil
@@ -72,22 +71,28 @@ local function fireShot(character: Model, root: BasePart, shot: number)
 		Workspace:Raycast(origin, direction * weapon.maxRange, ShotGroups.params(ShotGroups.SHOT, { character }))
 	local endPoint = if result then result.Position else origin + direction * weapon.maxRange
 
-	local rifle = character:FindFirstChild("Rifle")
-	local muzzle = if rifle and rifle:IsA("BasePart") then (rifle.CFrame * MUZZLE_OFFSET).Position else origin
+	local weaponModel = character:FindFirstChild("Weapon")
+	local boca = weaponModel and weaponModel:FindFirstChild("Boca", true)
+	local muzzle = if boca and boca:IsA("Attachment") then boca.WorldPosition else origin
 	tracer(muzzle, endPoint)
 
 	if result == nil then
 		return
 	end
-	-- Hitboxes live in <Frame>/Hitbox/<Zone>.
+	-- Hitboxes live in <Frame>/Chassis/Hitbox/<Zone>.
 	local hitbox = result.Instance
 	local folder = hitbox.Parent
-	local targetModel = folder and folder.Name == "Hitbox" and folder.Parent
-	if not targetModel or not targetModel:IsA("Model") then
+	if folder == nil or folder.Name ~= "Hitbox" then
 		return
 	end
-	local target = Players:GetPlayerFromCharacter(targetModel)
-	local targetRoot = targetModel.PrimaryPart
+	local target: Player? = nil
+	for _, other in Players:GetPlayers() do
+		if other ~= player and other.Character and hitbox:IsDescendantOf(other.Character) then
+			target = other
+		end
+	end
+	local targetCharacter = target and target.Character
+	local targetRoot = targetCharacter and targetCharacter.PrimaryPart
 	if target == nil or targetRoot == nil then
 		return
 	end

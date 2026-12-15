@@ -109,17 +109,4 @@ test("spread is deterministic and stays inside the cone", function()
 	end
 end)
 
-test("every chassis layout has the six zones once", function()
-	for class, boxes in HitZones.LAYOUT do
-		local seen = {}
-		for _, box in boxes do
-			equal(seen[box.zone], nil, `{class} {box.zone} twice`)
-			seen[box.zone] = true
-		end
-		for _, zone in HitZones.ZONES do
-			equal(seen[zone], true, `{class} missing {zone}`)
-		end
-	end
-end)
-
 TestKit.finish()
