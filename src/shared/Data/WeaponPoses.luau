@@ -43,8 +43,7 @@ WeaponPoses.HOLD = 0.6
 WeaponPoses.AIM_CHASSIS_PITCH = 10
 WeaponPoses.AIM_WEAPON_PITCH = 40
 
--- Shoulder to elbow and elbow to hand center, the same on both arms of the Medium Frame.
-WeaponPoses.UPPER_ARM = 5.6
-WeaponPoses.FOREARM = 10.2
+-- Arm lengths are not data: ArmPose.read measures them from each arm's Rig (shoulder to
+-- elbow, elbow to wrist pivot), so any arm model brings its own.
 
 return WeaponPoses
