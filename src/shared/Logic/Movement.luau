@@ -96,6 +96,14 @@ function Movement.updateRunTime(runTime: number, speed: number, stats: Stats, dt
 	return 0
 end
 
+-- Whether the Frame runs this step (docs/combate-controles.md, "Correr": "Al soltar o disparar,
+-- volver a apuntar tarda 0,3 s"). The run button held while moving, and the trigger not held:
+-- pulling the trigger cuts the run, and letting it go with the button still held runs again.
+-- `move` is the length of the move input, 0 to 1.
+function Movement.runs(runHeld: boolean, triggerHeld: boolean, move: number): boolean
+	return runHeld and not triggerHeld and move > 0.1
+end
+
 -- Whether a dash in this move input direction counts as a run-dash: the Frame has run long
 -- enough and the input points forward or diagonally forward. `inputX` is right and
 -- `inputY` is forward, as an InputAction Direction2D reports them.

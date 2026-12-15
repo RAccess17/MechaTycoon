@@ -119,7 +119,7 @@ Reglas comunes:
 
 - **Ritmo objetivo.** Es una máquina de guerra, no un mecha de anime. La habilidad está en elegir cuándo correr y cuándo usar el dash, no en encadenar movimientos sin parar. Si en los playtests se siente frenético, primero se bajan las cargas de dash y después la velocidad.
 - **Peso.** Aceleración de 0 a velocidad de caminar en 0,35 s y frenado en 0,25 s; el Armazón nunca arranca ni para en seco.
-- **Correr.** Mantienes el botón (en móvil, el joystick al borde) y el Armazón alcanza la velocidad de carrera en 0,5 s. Mientras corres, el Arma va baja y no dispara. Al soltar o disparar, volver a apuntar tarda 0,3 s. El Táctico y el Hombro sí se pueden usar.
+- **Correr.** Mantienes el botón (en móvil, el joystick al borde) y el Armazón alcanza la velocidad de carrera en 0,5 s. Mientras corres, el Arma va baja y no dispara. Al soltar o disparar, volver a apuntar tarda 0,3 s. El Táctico y el Hombro sí se pueden usar. Implementado en la simulación (`Weapon.lowered` y `Weapon.aimIn`): correr, el dash en carrera y su estabilización bajan el Arma y el gatillo no hace nada; al terminar, el Arma tarda 0,3 s en poder disparar. Recargar sí se puede. En un dash normal el Arma sigue arriba y dispara. Apretar el gatillo corta la carrera (`Movement.runs`; decidido por RAccess17 el 14 de diciembre de 2026): el Armazón baja a velocidad de paso y dispara tras los 0,3 s de volver a apuntar; al soltar el gatillo con el botón de correr apretado, vuelve a correr.
 - **Dash.** Dura 0,3 s, en cualquier dirección relativa a la cámara, en el suelo o en el aire. Da 0,1 s de reducción de daño del 50 % para premiar esquivar a tiempo.
 - **Dash en carrera.** Si llevas al menos 0,5 s corriendo a toda velocidad, el dash recorre 1,7 veces más (unos 40 studs en bípedas) en 0,45 s y solo hacia delante o en diagonal. Al terminar llega la estabilización de C7: 0,6 s sin disparar ni usar el Táctico, con la cámara al 50 %.
 - **Salto sin planeo.** Un salto corto que sirve para superar obstáculos, no para ganar altura en combate. Los mapas no necesitan diseño vertical. Al aterrizar desde alto hay sacudida de cámara y polvo, sin daño por caída.
@@ -136,7 +136,7 @@ La cámara va dentro de la cabina, a la altura de la cabeza del chasis. Cada cha
 - **Boca tapada.** Si hay un obstáculo cercano entre la boca del Arma y el punto de mira, la mira muestra un aviso de "bloqueado".
 - **Zoom.** Reduce el campo de visión de 80° a 50° y la sensibilidad al 60 %.
 - **Campo de visión.** 80° por defecto; ajustable entre 70° y 100° en PC y mando; fijo en 80° en móvil.
-- **Mareo.** La primera persona marea más, así que el balanceo de los pasos es solo vertical y de 0,3 studs como máximo. La sacudida de impactos y aterrizajes tiene un ajuste de intensidad con opción de apagarla.
+- **Mareo.** La primera persona marea más, así que el balanceo de los pasos es solo vertical y de 0,3 studs como máximo. La sacudida de impactos y aterrizajes tiene un ajuste de intensidad con opción de apagarla (hoy `SHAKE_SCALE` en `Data/GameFeel`; el ajuste llega con Ajustes en la Fase 2). La sensación solo desplaza la cámara o la gira sobre su propia vista, nunca cambia hacia dónde apunta: la puntería, la dispersión y la validación del servidor no cambian.
 - **Momentos en tercera persona.** La llegada, la destrucción, la killcam, el modo espectador, el hangar y el campo de tiro usan una cámara exterior. Ahí luce la build.
 - **Fuera de combate.** En la base y el hangar se usa otra cámara (órbita libre alrededor del Armazón); este esquema solo se activa al desplegar.
 
@@ -308,11 +308,13 @@ Alcance 300 studs, campo de visión de 20°, apagada a menos de 15 studs para no
 
 Esto separa un combate que se siente caro de uno genérico. Cada punto es una tarea concreta de la Fase 0:
 
-- [ ] Pasos con IKControl que pisan el terreno, con sonido grave y sacudida leve de cámara
-- [ ] Retroceso visible en el brazo que dispara y leve empuje de cámara por arma
+- [x] Pasos en la cámara: balanceo vertical de hasta 0,3 studs con un tope en cada pisada, una sacudida por paso que crece con el chasis (Ligero, Medio, Pesado) y un largo de paso por tipo de pierna. Al aterrizar, la cámara se hunde hasta 0,8 studs según la caída, rebota un poco y se asienta en 0,4 s, con una sacudida. El dash y el salto no son pasos: los pasos se pausan y su balanceo se desvanece hasta volver a caminar. Al correr, desde la cabina los brazos y el Arma se balancean hacia el lado de cada paso (se desplazan, giran y se inclinan alrededor de los ojos; la boca recorre un 4 % del ancho de la pantalla), y el vaivén se desvanece al dejar de correr o al hacer un dash
+- [ ] Pies con IKControl que pisan el terreno y sonido grave en cada pisada. Los pies esperan a que las piernas tengan huesos; el sonido, a los audios propios de RAccess17
+- [x] Retroceso visible en el brazo que dispara (el arma se desliza hacia atrás y sube la boca, y vuelve en 0,15 s con un pequeño rebote) y leve empuje de cámara por arma (hacia atrás y un giro sobre la vista que alterna de lado). Lo ven todos los clientes; las hitboxes del servidor no
 - [x] Búfer de entrada de 150 ms: un dash pulsado justo antes de terminar otro se ejecuta
-- [ ] Marcador de acierto con sonido metálico al recibir la confirmación del servidor; distinto para el punto débil
-- [ ] Indicador direccional de daño recibido en el borde de la pantalla
+- [x] Marcador de acierto al recibir la confirmación del servidor: cuatro marcas diagonales en la retícula durante 0,12 s, más largas y en `alarma` en el punto débil (Cabina o Núcleo), y la zona golpeada del rival se tiñe 0,15 s (máscara de segmentación de [ui-ux.md](ui-ux.md))
+- [ ] Sonido metálico del marcador de acierto: espera los audios propios de RAccess17
+- [x] Indicador direccional de daño recibido: brillo en el borde de la pantalla y un arco con flecha junto a la retícula, con la dirección congelada al recibir el golpe; gira con la cámara y se apaga en 3 s. Como máximo 4 a la vez; un golpe del mismo rival renueva el suyo
 - [ ] Pausa de impacto de 40 ms en golpes fuertes (cohete, riel cargado), solo visual
 - [ ] Fogonazos y casquillos hechos con Parts y partículas propias, nada de efectos de serie
 - [ ] Sonido del reactor que sube de tono con el calor de las armas

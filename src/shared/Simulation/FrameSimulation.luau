@@ -15,6 +15,7 @@ local Locomotion = require("../Data/Locomotion")
 local MechaParts = require("../Data/MechaParts")
 local Movement = require("../Logic/Movement")
 local Weapon = require("../Logic/Weapon")
+local WeaponPoses = require("../Data/WeaponPoses")
 local Weapons = require("../Data/Weapons")
 
 local FrameSimulation = {}
@@ -50,6 +51,7 @@ FrameSimulation.Attr = table.freeze({
 	Shots = "Shots", -- shots fired since deploy; also the shot's id and spread seed
 	AimPitch = "AimPitch", -- radians, up positive: the pilot's vertical aim, for the body's pose
 	ReloadWas = "ReloadWas",
+	AimIn = "AimIn", -- seconds until the lowered weapon is aimed again (Weapon.aimIn)
 })
 local Attr = FrameSimulation.Attr
 
@@ -87,6 +89,18 @@ local function frameParts(character: Model?): FrameParts?
 	return { root = root, manager = manager, ground = ground, air = air, sensor = sensor }
 end
 
+-- Whether a Frame's weapon is down, from its attributes (Weapon.lowered): for the pose drawn
+-- on every client and the server's hitboxes. The simulation decides it from the same values.
+function FrameSimulation.weaponLowered(root: BasePart): boolean
+	local dashLeft = root:GetAttribute(Attr.DashLeft)
+	local stabilize = root:GetAttribute(Attr.Stabilize)
+	return Weapon.lowered(
+		root:GetAttribute(Attr.Running) == true,
+		type(dashLeft) == "number" and dashLeft > 0 and root:GetAttribute(Attr.RunDash) == true,
+		if type(stabilize) == "number" then stabilize else 0
+	)
+end
+
 -- Final movement stats for a Frame, from the part ids and weight the server wrote.
 function FrameSimulation.statsFor(root: BasePart): Movement.Stats?
 	local legs = MechaParts[root:GetAttribute(Attr.Legs) :: string]
@@ -122,7 +136,14 @@ function FrameSimulation.shotRay(root: BasePart, look: CFrame, shot: number, spr
 	return origin, direction
 end
 
-local function stepWeapon(player: Player, frame: FrameParts, context: Instance, look: CFrame, dt: number)
+local function stepWeapon(
+	player: Player,
+	frame: FrameParts,
+	context: Instance,
+	look: CFrame,
+	lowered: boolean,
+	dt: number
+)
 	local root = frame.root
 	local weapon = Weapons[root:GetAttribute(Attr.Weapon) :: string]
 	if weapon == nil then
@@ -132,11 +153,15 @@ local function stepWeapon(player: Player, frame: FrameParts, context: Instance, 
 	local reloadPressed = reloadDown and root:GetAttribute(Attr.ReloadWas) ~= true
 	root:SetAttribute(Attr.ReloadWas, reloadDown)
 
+	-- Running, a run-dash and its stabilization lower the weapon: the trigger does nothing until
+	-- it is aimed again. Reloading still works.
+	local aimIn = Weapon.aimIn(number(root, Attr.AimIn), lowered, WeaponPoses.READY_TIME, dt)
+	root:SetAttribute(Attr.AimIn, aimIn)
 	local state, fired = Weapon.step({
 		ammo = number(root, Attr.Ammo),
 		cooldown = number(root, Attr.FireCd),
 		reload = number(root, Attr.Reload),
-	}, weapon, CombatInputs.isDown(context, "Fire"), reloadPressed, dt)
+	}, weapon, aimIn <= 0 and CombatInputs.isDown(context, "Fire"), reloadPressed, dt)
 	root:SetAttribute(Attr.Ammo, state.ammo)
 	root:SetAttribute(Attr.FireCd, state.cooldown)
 	root:SetAttribute(Attr.Reload, state.reload)
@@ -164,6 +189,7 @@ local function stepFrame(player: Player, frame: FrameParts, dt: number)
 		move = move.Unit
 	end
 	local runHeld = CombatInputs.isDown(context, "Run")
+	local triggerHeld = CombatInputs.isDown(context, "Fire")
 	local dashDown = CombatInputs.isDown(context, "Dash")
 	local jumpDown = CombatInputs.isDown(context, "Jump")
 	local look = player:GetCameraState().CFrame
@@ -199,7 +225,7 @@ local function stepFrame(player: Player, frame: FrameParts, dt: number)
 	local wasDashing = number(root, Attr.DashLeft) > 0
 	if wasDashing and dashLeft <= 0 then
 		-- Dash over: drop to normal top speed at once so the distance stays as specified.
-		local cap = if runHeld then stats.runSpeed else stats.walkSpeed
+		local cap = if Movement.runs(runHeld, triggerHeld, 1) then stats.runSpeed else stats.walkSpeed
 		if planned.Magnitude > cap then
 			planned = planned.Unit * cap
 		end
@@ -228,7 +254,8 @@ local function stepFrame(player: Player, frame: FrameParts, dt: number)
 	if dashing then
 		planned = Vector2.new(number(root, Attr.DashX), number(root, Attr.DashZ))
 	else
-		running = runHeld and move.Magnitude > 0.1
+		-- Pulling the trigger cuts the run.
+		running = Movement.runs(runHeld, triggerHeld, move.Magnitude)
 		local topSpeed = if running then stats.runSpeed else stats.walkSpeed
 		local target = wish * topSpeed
 		local nextX, nextZ = Movement.stepVelocity(planned.X, planned.Y, target.X, target.Z, stats, dt)
@@ -266,7 +293,8 @@ local function stepFrame(player: Player, frame: FrameParts, dt: number)
 	manager.FacingDirection = forward
 	manager.BaseTurnSpeed = math.rad(stats.turnRate)
 
-	stepWeapon(player, frame, context, look, dt)
+	local runDashing = dashing and root:GetAttribute(Attr.RunDash) == true
+	stepWeapon(player, frame, context, look, Weapon.lowered(running, runDashing, stabilize), dt)
 	-- Every client tilts this Frame's chassis and weapon toward it (Logic/WeaponPose), and the
 	-- server places the hitboxes the same way. Rounded so a still aim does not replicate.
 	local aimPitch = math.asin(math.clamp(look.LookVector.Y, -1, 1))

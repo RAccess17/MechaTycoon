@@ -111,4 +111,11 @@ test("dash covers 24 studs in 0.3 s; run-dash 40.8 studs in 0.45 s", function()
 	near(duration, 0.45, "run-dash duration")
 end)
 
+test("running: the run button while moving, cut by the trigger", function()
+	equal(Movement.runs(true, false, 1), true, "running")
+	equal(Movement.runs(true, true, 1), false, "the trigger cuts the run")
+	equal(Movement.runs(true, false, 0), false, "standing still")
+	equal(Movement.runs(false, false, 1), false, "walking")
+end)
+
 TestKit.finish()

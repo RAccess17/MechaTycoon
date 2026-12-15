@@ -118,4 +118,22 @@ test("spread is deterministic and stays inside the cone", function()
 	end
 end)
 
+test("lowered: running, a run-dash and stabilization lower the weapon; a normal dash does not", function()
+	equal(Weapon.lowered(true, false, 0), true, "running")
+	equal(Weapon.lowered(false, true, 0), true, "run-dash")
+	equal(Weapon.lowered(false, false, 0.3), true, "stabilizing")
+	equal(Weapon.lowered(false, false, 0), false, "walking or a normal dash")
+end)
+
+test("aim in: held while lowered, then counts down to 0 before the weapon can fire", function()
+	local aim = Weapon.aimIn(0, true, 0.3, 1 / 60)
+	equal(aim, 0.3, "held while lowered")
+	for _ = 1, 17 do
+		aim = Weapon.aimIn(aim, false, 0.3, 1 / 60)
+	end
+	assert(aim > 0, "not yet aimed after 17 frames")
+	aim = Weapon.aimIn(aim, false, 0.3, 1 / 60)
+	equal(aim, 0, "aimed after 0.3 s (18 frames at 60 Hz)")
+end)
+
 TestKit.finish()

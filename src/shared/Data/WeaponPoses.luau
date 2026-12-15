@@ -33,8 +33,8 @@ WeaponPoses.GRIP = table.freeze({
 	-- the reference they gave): Fire crosses the left arm in front of the camera, so the own
 	-- client draws its own Frame with this one instead. The weapon comes in from the bottom-right
 	-- corner with the muzzle just below and right of the crosshair; the left hand shows under it.
-	-- From the cockpit the weapon stays in this pose and only drops to Rest while running
-	-- (WeaponPose.stepCockpit). Every other client and the server's hitboxes keep Fire.
+	-- From the cockpit the weapon stays in this pose and drops to Rest only while it cannot fire:
+	-- running, a run-dash and its stabilization (WeaponPose.stepCockpit). Every other client and the server's hitboxes keep Fire.
 	-- Measured in Studio: 13 % of the screen covered (Fire: 55 %), the same at any pitch.
 	CockpitFire = table.freeze({
 		position = table.freeze({ x = 3.6, y = -3.2, z = -1.5 }),
@@ -49,6 +49,11 @@ WeaponPoses.GRIP = table.freeze({
 WeaponPoses.RAISE_TIME = 0.12
 WeaponPoses.LOWER_TIME = 0.24
 WeaponPoses.HOLD = 0.6
+-- Weapon down (docs/combate-controles.md, "Correr" and C7): while running, during a run-dash
+-- and its stabilization the weapon is lowered and cannot fire; once allowed up it takes
+-- READY_TIME seconds to aim again ("volver a apuntar tarda 0,3 s"). From the cockpit the weapon
+-- rises over that same time, so it fires the moment it looks ready.
+WeaponPoses.READY_TIME = 0.3
 
 -- Vertical aim (decided by RAccess17 on 2026-12-14): the chassis tilts at the hip up to
 -- AIM_CHASSIS_PITCH degrees toward where the pilot looks; in Fire the weapon turns the rest

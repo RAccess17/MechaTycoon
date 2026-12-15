@@ -16,6 +16,22 @@ export type State = {
 	reload: number, -- seconds of reload left; 0 when not reloading
 }
 
+-- Whether the weapon is down and cannot fire (docs/combate-controles.md, "Correr" and C7):
+-- while running, during a run-dash and during its stabilization. A normal dash keeps it up.
+function Weapon.lowered(running: boolean, runDashing: boolean, stabilize: number): boolean
+	return running or runDashing or stabilize > 0
+end
+
+-- Seconds left before the weapon is aimed again: held at `readyTime` while it is lowered,
+-- then counting down. It can fire when this reaches 0.
+function Weapon.aimIn(aimIn: number, lowered: boolean, readyTime: number, dt: number): number
+	if lowered then
+		return readyTime
+	end
+	local left = math.max(0, aimIn - dt)
+	return if left <= EPSILON then 0 else left
+end
+
 -- Advances the weapon one simulation step. Returns the new state and whether it fired.
 -- An empty magazine starts the reload on its own.
 function Weapon.step(

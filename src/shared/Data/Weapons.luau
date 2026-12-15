@@ -13,6 +13,18 @@ export type Weapon = {
 	falloffMin: number, -- damage multiplier at falloffEnd
 	maxRange: number, -- studs: the server rejects hits farther than this
 	spread: number, -- degrees, radius of the cone around the crosshair
+	recoil: Recoil, -- visual only: never changes where the shot goes
+}
+
+-- Recoil (docs/direccion-arte.md, "Reglas de peso"), drawn by the clients with Logic/Recoil.
+-- The camera only moves along its view and rolls, so aim, spread and the server's checks are
+-- untouched.
+export type Recoil = {
+	read kickBack: number, -- studs the weapon slides back along its barrel
+	read kickPitch: number, -- degrees the muzzle rises
+	read cameraPush: number, -- studs the cockpit camera is pushed back
+	read cameraRoll: number, -- degrees the cockpit camera rolls, alternating side each shot
+	read recover: number, -- seconds until the weapon is back at rest
 }
 
 local Weapons: { [string]: Weapon } = {
@@ -26,6 +38,13 @@ local Weapons: { [string]: Weapon } = {
 		falloffMin = 0.6,
 		maxRange = 300,
 		spread = 0.6,
+		recoil = table.freeze({
+			kickBack = 0.45,
+			kickPitch = 3,
+			cameraPush = 0.08,
+			cameraRoll = 0.35,
+			recover = 0.15,
+		}),
 	},
 }
 
