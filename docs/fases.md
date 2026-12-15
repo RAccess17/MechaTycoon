@@ -34,7 +34,7 @@ Objetivo: un Armazón gris que camina, corre, hace dash y dispara con Server Aut
 
 **Criterio de salida**
 
-- Dos clientes con 150 ms de ping simulado haciendo dash a la vez sin tirones visibles, y simulación del servidor a 59 Hz o más. Si falla: pasar a C3 = A (cliente mueve, servidor valida) antes de construir nada encima, y avisar a RAccess17.
+- Dos clientes con 150 ms de ping simulado haciendo dash a la vez sin tirones visibles, y simulación del servidor a 59 Hz o más. Si falla: pasar a C3 = A (cliente mueve, servidor valida) antes de construir nada encima, y avisar a RAccess17. **Pasado:** en Studio el 14 de diciembre de 2026 con el Armazón completo (60 Hz, sin tirones, ver arquitectura), y el servidor publicado a 58-60 Hz con 8 Armazones (ver arquitectura, T8).
 - 8 Armazones de 250 Parts en pantalla en el móvil de referencia a 45 FPS o más. Referencia: Galaxy Tab S9 FE (gama media), el móvil más débil que tiene RAccess17, aceptada por él el 14 de diciembre de 2026 en lugar de un móvil de gama baja. **Pasado:** 56-59 FPS con gráficos manuales al máximo y el servidor publicado a 58-60 Hz (ver arquitectura, T8). Si aparece un móvil más débil, repetir con `/prueba 7`.
 - RAccess17 juega el Armazón gris y dice que se siente pesado pero ágil.
 
