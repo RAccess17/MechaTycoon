@@ -56,6 +56,7 @@ end
 
 local GRIP_REST = ArmPose.placement("Rest")
 local GRIP_FIRE = ArmPose.placement("Fire")
+ArmPose.GRIP_FIRE = GRIP_FIRE
 ArmPose.GRIP_COCKPIT = ArmPose.placement("CockpitFire")
 
 -- A rotation whose X axis is the bone and whose Y axis is the normal of the arm's plane.
@@ -160,9 +161,10 @@ end
 -- chassis, arms and weapon included, turns `pitch` radians around the pilot's eye (`eye`, in
 -- the movement Root's space), the way the camera turns. Arms and weapon then keep their place
 -- on screen at any pitch. The chassis is hidden from its own pilot, so only they move visibly.
-function ArmPose.tiltAroundEye(rig: Rig, eye: Vector3, pitch: number)
+-- `sway`, in the eye's space, moves them on top of that (the run sway of the cockpit camera).
+function ArmPose.tiltAroundEye(rig: Rig, eye: Vector3, pitch: number, sway: CFrame?)
 	local level = ArmPose.chassis(rig, 0)
-	local aimed = CFrame.new(eye) * CFrame.Angles(pitch, 0, 0) * CFrame.new(-eye) * level
+	local aimed = CFrame.new(eye) * CFrame.Angles(pitch, 0, 0) * (sway or CFrame.identity) * CFrame.new(-eye) * level
 	-- chassis = C0 * Transform * C1:Inverse()
 	rig.waist.Transform = rig.waist.C0:Inverse() * aimed * rig.waist.C1
 end

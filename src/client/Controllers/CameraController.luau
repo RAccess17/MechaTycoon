@@ -5,6 +5,14 @@
 -- LocalTransparencyModifier except its arms, weapon and Tactical (Data/CockpitCamera), and the
 -- Zoom action narrows the view (Logic/CockpitZoom).
 --
+-- Feel (Logic/CameraFeel, Data/GameFeel): steps sway the eye down and back up (vertical only, at
+-- most 0.3 studs) and shake it a little; landings sink it and shake it; each own shot pushes it
+-- back along the view and rolls it (Logic/Recoil). A dash or a jump is not walking: the steps
+-- pause and their sway fades out until the Frame is back on its feet. While running, the arms and
+-- weapon swing to the side of each step (weaponSway, drawn by MechaFx). Every one of these moves the eye or rolls it around the
+-- view, never turns it, so where the camera points (the aim, which the simulation reads) is
+-- untouched.
+--
 -- Mouse look reads UserInputService:GetMouseDelta(): the exact movement since the last
 -- frame, consumed on read. This is camera input, not simulation input (the rule in
 -- CLAUDE.md); the simulation sees the result through GetCameraState(). An InputAction
@@ -17,9 +25,14 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
+local CameraFeel = require(ReplicatedStorage.Shared.Logic.CameraFeel)
 local CockpitZoom = require(ReplicatedStorage.Shared.Logic.CockpitZoom)
 local CombatInputs = require(ReplicatedStorage.Shared.Simulation.CombatInputs)
 local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
+local GameFeel = require(ReplicatedStorage.Shared.Data.GameFeel)
+local MechaParts = require(ReplicatedStorage.Shared.Data.MechaParts)
+local Recoil = require(ReplicatedStorage.Shared.Logic.Recoil)
+local Weapons = require(ReplicatedStorage.Shared.Data.Weapons)
 
 local CameraController = {}
 
@@ -36,6 +49,16 @@ local player = Players.LocalPlayer
 local yaw, pitch = 0, 0
 local lastStepAt = os.clock()
 local zoom = CockpitZoom.new()
+local steps = CameraFeel.newSteps()
+local shake = CameraFeel.newShake()
+local recoil = Recoil.new()
+local lastShots: number? = nil
+local peakFall = 0 -- fastest downward speed since the Frame last stood still, studs/s
+local landing = Recoil.new()
+local landDepth = 0
+local stepBlend = 1 -- 0 during a dash or a jump, 1 walking
+local runBlend = 0 -- 0 not running, 1 running
+local weaponSway = CFrame.identity
 
 -- Own Frame parts to hide, every frame: the default camera's TransparencyController rewrites
 -- LocalTransparencyModifier on the character each frame, and this step runs after it. Parts
@@ -50,6 +73,12 @@ local function trackOwnFrame(character: Model)
 		yaw, pitch = y, 0
 	end
 	zoom = CockpitZoom.new()
+	steps = CameraFeel.newSteps()
+	shake = CameraFeel.newShake()
+	recoil = Recoil.new()
+	lastShots = nil
+	peakFall = 0
+	landing = Recoil.new()
 	table.clear(ownParts)
 	-- Parts can replicate after CharacterAdded fires, so late ones are added as they arrive.
 	local function track(descendant: Instance)
@@ -71,6 +100,95 @@ local function trackOwnFrame(character: Model)
 		partsConnection:Disconnect()
 	end
 	partsConnection = character.DescendantAdded:Connect(track)
+end
+
+-- Whether the Frame stands on something: the simulation's own ground sensor senses a part and
+-- the Frame is not moving up or down. The sensor alone is not enough: it reaches below the feet,
+-- so it still senses the floor through most of a jump.
+local function grounded(character: Model, verticalSpeed: number): boolean
+	local manager = character:FindFirstChildOfClass("ControllerManager")
+	local sensor = manager and manager.GroundSensor
+	return sensor ~= nil
+		and sensor:IsA("ControllerPartSensor")
+		and sensor.SensedPart ~= nil
+		and math.abs(verticalSpeed) < GameFeel.GROUND_SPEED
+end
+
+-- Step sway, landing and step shake, and the recoil kick: the eye's offset in camera space, a
+-- roll around the view and the vertical step sway in world space.
+local function feel(character: Model, root: BasePart, dt: number): (Vector3, number, number)
+	local now = os.clock()
+	local legs = MechaParts[root:GetAttribute(FrameSimulation.Attr.Legs) :: string]
+	local chassis = MechaParts[root:GetAttribute(FrameSimulation.Attr.Chassis) :: string]
+	local stats = FrameSimulation.statsFor(root)
+
+	local velocity = root.AssemblyLinearVelocity
+	local onGround = grounded(character, velocity.Y)
+	-- A landing is a fall stopping. The controller brakes over a few frames, so the shake comes
+	-- from the fastest fall since the Frame last stood still, not from the last frame's speed.
+	local fall = math.max(0, -velocity.Y)
+	if fall >= GameFeel.GROUND_SPEED then
+		peakFall = math.max(peakFall, fall)
+	else
+		if peakFall >= GameFeel.LAND_MIN then
+			local trauma = CameraFeel.landing(peakFall, GameFeel.LAND_MIN, GameFeel.LAND_FULL, GameFeel.LAND_TRAUMA)
+			CameraFeel.addTrauma(shake, trauma)
+			landing = Recoil.new()
+			Recoil.kick(landing, now)
+			landDepth = GameFeel.LAND_DIP * trauma / GameFeel.LAND_TRAUMA
+		end
+		peakFall = 0
+	end
+
+	local dashLeft = root:GetAttribute(FrameSimulation.Attr.DashLeft)
+	local dashing = type(dashLeft) == "number" and dashLeft > 0
+	local walking = onGround and not dashing
+	stepBlend = CameraFeel.ease(stepBlend, if walking then 1 else 0, GameFeel.STEP_FADE, dt)
+	local running = walking and root:GetAttribute(FrameSimulation.Attr.Running) == true
+	runBlend = CameraFeel.ease(runBlend, if running then 1 else 0, GameFeel.RUN_SWAY_FADE, dt)
+
+	local sway = 0
+	weaponSway = CFrame.identity
+	if legs and legs.legsType and stats then
+		local stride = GameFeel.STRIDE[legs.legsType]
+		local speed = Vector3.new(velocity.X, 0, velocity.Z).Magnitude
+		local pace = speed / stats.runSpeed
+		-- During a dash or a jump the steps hold their place: no strikes, the sway fades out.
+		local struck
+		sway, struck = CameraFeel.step(steps, if walking then speed * dt else 0, stride, GameFeel.STEP_BOB, pace)
+		sway *= stepBlend
+		if struck and chassis and chassis.chassisClass then
+			CameraFeel.addTrauma(shake, GameFeel.STEP_SHAKE[chassis.chassisClass] * math.clamp(pace, 0, 1))
+		end
+		local side, dip = CameraFeel.runSway(steps, stride)
+		local k = runBlend * math.clamp(pace, 0, 1)
+		weaponSway = CFrame.new(side * GameFeel.RUN_SWAY_SIDE * k, -dip * GameFeel.RUN_SWAY_DIP * k, 0)
+			* CFrame.Angles(0, -side * GameFeel.RUN_SWAY_YAW * k, -side * GameFeel.RUN_SWAY_ROLL * k)
+	end
+
+	local shots = root:GetAttribute(FrameSimulation.Attr.Shots)
+	local count = if type(shots) == "number" then shots else 0
+	if lastShots and count > lastShots then
+		for _ = 1, math.min(count - lastShots, 3) do
+			Recoil.kick(recoil, now)
+		end
+	end
+	lastShots = count
+	local weapon = Weapons[root:GetAttribute(FrameSimulation.Attr.Weapon) :: string]
+	local push, roll = 0, 0
+	if weapon then
+		local kick = Recoil.amount(recoil, now, GameFeel.RECOIL_RISE, weapon.recoil.recover, GameFeel.RECOIL_MAX)
+		push = weapon.recoil.cameraPush * kick
+		-- Alternate the roll each shot so sustained fire shudders instead of leaning one way.
+		roll = math.rad(weapon.recoil.cameraRoll) * kick * (if count % 2 == 0 then 1 else -1)
+	end
+
+	sway -= landDepth * Recoil.amount(landing, now, GameFeel.LAND_DIP_RISE, GameFeel.LAND_DIP_TIME, 1)
+
+	local x, y, r = CameraFeel.shake(shake, dt, GameFeel.SHAKE_DECAY)
+	local scale = GameFeel.SHAKE_SCALE
+	local offset = Vector3.new(x * GameFeel.SHAKE_OFFSET * scale, y * GameFeel.SHAKE_OFFSET * scale, push)
+	return offset, r * GameFeel.SHAKE_ROLL * scale + roll, sway
 end
 
 local function update(dt: number)
@@ -106,7 +224,14 @@ local function update(dt: number)
 	local eye = if vista and vista:IsA("Attachment") then vista.WorldPosition else root.Position
 	local ahead = math.clamp(os.clock() - lastStepAt, 0, MAX_EXTRAPOLATION)
 	eye += root.AssemblyLinearVelocity * ahead
-	camera.CFrame = CFrame.new(eye) * CFrame.fromOrientation(pitch, yaw, 0)
+	local offset, roll, sway = feel(character :: Model, root, dt)
+	local look = CFrame.new(eye + Vector3.new(0, sway, 0)) * CFrame.fromOrientation(pitch, yaw, 0)
+	camera.CFrame = look * CFrame.new(offset) * CFrame.Angles(0, 0, roll)
+end
+
+-- The run sway of the own Frame's arms and weapon this frame, in the eye's space (MechaFx).
+function CameraController.weaponSway(): CFrame
+	return weaponSway
 end
 
 function CameraController.Init()

@@ -5,15 +5,19 @@
 -- report finds no shot on the server and is dropped there.
 -- Other Frames' shots arrive from the server (ShotFx, the server's own ray) and get the
 -- same tracer from their muzzle.
--- Phase 0 placeholders: a tracer from the muzzle and a spark where a confirmed hit lands.
--- The cockpit hit marker, recoil and muzzle flash arrive with the game-feel tasks.
+-- A confirmed hit (the server's Hit event) draws, for the shooter, a spark where it landed, the
+-- hit marker on the reticle and a brief tint on the zone it struck (docs/ui-ux.md, "Máscara de
+-- segmentación"); for the victim, the direction it came from (UI/State/CombatFeedback).
+-- Phase 0 placeholders: the tracer and the spark. Recoil is drawn by MechaFx and the camera.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
+local CombatFeedback = require(script.Parent.Parent.UI.State.CombatFeedback)
 local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
+local GameFeel = require(ReplicatedStorage.Shared.Data.GameFeel)
 local HitZones = require(ReplicatedStorage.Shared.Data.HitZones)
 local Net = require(ReplicatedStorage.Shared.Net.Client)
 local ShotGroups = require(ReplicatedStorage.Shared.Simulation.ShotGroups)
@@ -29,6 +33,19 @@ local SPARK_COLOR = Color3.fromHex("D9A43A")
 local WEAK_SPOT_COLOR = Color3.fromHex("FF8A3D")
 local TRACER_TIME = 0.05
 local SPARK_TIME = 0.12
+
+-- The Frame model each zone tints: the chassis holds the cockpit, front and core.
+local ZONE_MODEL: { [HitZones.Zone]: string } = {
+	Cockpit = "Chassis",
+	Front = "Chassis",
+	Core = "Chassis",
+	ArmR = "ArmR",
+	ArmL = "ArmL",
+	Legs = "Legs",
+}
+local TINT_COLOR = Color3.fromHex("FF8A3D")
+
+local tint: (victim: Player, zone: HitZones.Zone, weakSpot: boolean) -> ()
 
 local lastShot: number? = nil
 local lastRoot: BasePart? = nil
@@ -139,6 +156,39 @@ local function update()
 	end
 end
 
+-- Tints the struck zone of the victim's Frame for an instant: one Highlight per victim, reused,
+-- because Roblox limits how many Highlights draw at once.
+local tints: { [Player]: { highlight: Highlight, token: number } } = {}
+tint = function(victim: Player, zone: HitZones.Zone, weakSpot: boolean)
+	local character = victim.Character
+	local model = character and character:FindFirstChild(ZONE_MODEL[zone])
+	if model == nil then
+		return
+	end
+	local entry = tints[victim]
+	if entry == nil or entry.highlight.Parent == nil then
+		local highlight = Instance.new("Highlight")
+		highlight.FillColor = TINT_COLOR
+		highlight.OutlineColor = TINT_COLOR
+		highlight.DepthMode = Enum.HighlightDepthMode.Occluded
+		highlight.Parent = character
+		entry = { highlight = highlight, token = 0 }
+		tints[victim] = entry
+	end
+	local current = entry :: { highlight: Highlight, token: number }
+	current.token += 1
+	local token = current.token
+	current.highlight.Adornee = model
+	current.highlight.FillTransparency = if weakSpot then 0.35 else 0.55
+	current.highlight.OutlineTransparency = 0
+	current.highlight.Enabled = true
+	task.delay(GameFeel.HIT_TINT_TIME, function()
+		if current.token == token then
+			current.highlight.Enabled = false
+		end
+	end)
+end
+
 -- Another Frame fired: draw its tracer to whatever its ray meets on this screen.
 local function onShotFx(value: { Shooter: Player, Origin: Vector3, Direction: Vector3 })
 	local shooter = value.Shooter.Character
@@ -158,6 +208,19 @@ local function onShotFx(value: { Shooter: Player, Origin: Vector3, Direction: Ve
 end
 
 local function onHit(value: { Shooter: Player, Victim: Player, Zone: HitZones.Zone, Damage: number, At: Vector3 })
+	if value.Victim == player then
+		-- Where it came from, frozen now: the shooter's Root at the moment of the hit.
+		local shooter = value.Shooter.Character
+		local from = shooter and shooter.PrimaryPart
+		local me = player.Character
+		local root = me and me.PrimaryPart
+		if from and root then
+			local flat = Vector3.new(from.Position.X - root.Position.X, 0, from.Position.Z - root.Position.Z)
+			if flat.Magnitude > 1e-3 then
+				CombatFeedback.addDamage(value.Shooter.UserId, flat.Unit.X, flat.Unit.Z)
+			end
+		end
+	end
 	if value.Shooter ~= player then
 		return
 	end
@@ -168,6 +231,8 @@ local function onHit(value: { Shooter: Player, Victim: Player, Zone: HitZones.Zo
 		if weakSpot then WEAK_SPOT_COLOR else SPARK_COLOR,
 		SPARK_TIME
 	)
+	CombatFeedback.confirmHit(weakSpot)
+	tint(value.Victim, value.Zone, weakSpot)
 end
 
 function WeaponController.Init() end

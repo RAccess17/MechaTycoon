@@ -8,7 +8,9 @@
 -- The blend and the split come from Logic/WeaponPose and the bones from Simulation/ArmPose,
 -- the same code the server uses for the hitboxes. The own Frame is drawn in CockpitFire instead
 -- of Fire, turned with the pilot's eye (ArmPose.tiltAroundEye), so the arms never cover the view;
--- every other client and the server see Fire. Here it only turns joints
+-- every other client and the server see Fire. Each shot kicks the weapon back and up along its
+-- barrel (Logic/Recoil, the weapon's recoil in Data/Weapons) on every client; the server's
+-- hitboxes never see the kick. Here it only turns joints
 -- (Motor6D.Transform: not simulated, never replicated). The hitboxes are welded to the chassis
 -- and the bones (FrameBuilder), so on this client they follow what it draws, and the shots it
 -- reports hit what it sees.
@@ -19,8 +21,12 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local ArmPose = require(ReplicatedStorage.Shared.Simulation.ArmPose)
+local CameraController = require(script.Parent.CameraController)
 local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
+local GameFeel = require(ReplicatedStorage.Shared.Data.GameFeel)
+local Recoil = require(ReplicatedStorage.Shared.Logic.Recoil)
 local WeaponPose = require(ReplicatedStorage.Shared.Logic.WeaponPose)
+local Weapons = require(ReplicatedStorage.Shared.Data.Weapons)
 
 local MechaFxController = {}
 
@@ -31,8 +37,12 @@ type Tracked = {
 	eye: Vector3?, -- own Frame only: its Vista on the movement Root, to draw CockpitFire
 	rig: ArmPose.Rig,
 	pose: WeaponPose.State,
+	recoil: Recoil.State,
+	shots: number?, -- last Shots seen, to kick once per new shot
 	applied: number?,
 	appliedPitch: number?,
+	appliedKick: number?,
+	appliedSway: CFrame?,
 }
 
 local tracked: { [Model]: Tracked } = {}
@@ -43,25 +53,51 @@ local DUMMY_TAG = "FrameDummy"
 local function step(entry: Tracked, now: number)
 	local shots = entry.root:GetAttribute(Attr.Shots)
 	local count = if type(shots) == "number" then shots else 0
+	if entry.shots and count > entry.shots then
+		for _ = 1, math.min(count - entry.shots, 3) do
+			Recoil.kick(entry.recoil, now)
+		end
+	end
+	entry.shots = count
+	local weapon = Weapons[entry.root:GetAttribute(Attr.Weapon) :: string]
+	local kick = if weapon
+		then Recoil.amount(entry.recoil, now, GameFeel.RECOIL_RISE, weapon.recoil.recover, GameFeel.RECOIL_MAX)
+		else 0
+	local lowered = FrameSimulation.weaponLowered(entry.root)
 	local alpha = if entry.eye
-		then WeaponPose.stepCockpit(entry.pose, count, entry.root:GetAttribute(Attr.Running) == true, now)
-		else WeaponPose.step(entry.pose, count, now)
+		then WeaponPose.stepCockpit(entry.pose, lowered, now)
+		else WeaponPose.step(entry.pose, count, now, lowered)
 	local aim = entry.root:GetAttribute(Attr.AimPitch)
 	local pitch = if type(aim) == "number" then aim else 0
-	if entry.applied == alpha and entry.appliedPitch == pitch then
+	local sway = if entry.eye then CameraController.weaponSway() else nil
+	if
+		entry.applied == alpha
+		and entry.appliedPitch == pitch
+		and entry.appliedKick == kick
+		and entry.appliedSway == sway
+	then
 		return -- the joints keep their Transform until it changes
 	end
 	entry.applied = alpha
 	entry.appliedPitch = pitch
+	entry.appliedKick = kick
+	entry.appliedSway = sway
 	local chassisPitch, weaponPitch = WeaponPose.splitPitch(pitch)
 	local fire: CFrame? = nil
 	if entry.eye then
 		-- The own Frame, seen from its cockpit: everything turns with the eye, in CockpitFire.
-		ArmPose.tiltAroundEye(entry.rig, entry.eye, pitch)
+		ArmPose.tiltAroundEye(entry.rig, entry.eye, pitch, sway)
 		fire = ArmPose.GRIP_COCKPIT
 		weaponPitch = 0
 	else
 		ArmPose.tilt(entry.rig, chassisPitch)
+	end
+	if weapon and kick ~= 0 then
+		-- Back along the barrel (+Z in the grip, the muzzle is at -Z) and muzzle up.
+		local recoil = weapon.recoil
+		fire = (fire or ArmPose.GRIP_FIRE)
+			* CFrame.new(0, 0, recoil.kickBack * kick)
+			* CFrame.Angles(math.rad(recoil.kickPitch) * kick, 0, 0)
 	end
 	for _, name in ArmPose.ARMS do
 		ArmPose.apply(entry.rig, name, ArmPose.bones(entry.rig, name, alpha, weaponPitch, fire))
@@ -104,8 +140,12 @@ local function update()
 				eye = if character == Players.LocalPlayer.Character then eyeOf(root) else nil,
 				rig = rig,
 				pose = WeaponPose.new(),
+				recoil = Recoil.new(),
+				shots = nil,
 				applied = nil,
 				appliedPitch = nil,
+				appliedKick = nil,
+				appliedSway = nil,
 			} :: Tracked
 			tracked[character] = entry
 		end

@@ -48,10 +48,10 @@ local function countShots(state: State, shots: number, now: number)
 	state.shots = shots
 end
 
-local function toward(state: State, target: number, now: number): number
+local function toward(state: State, target: number, now: number, raiseTime: number): number
 	if target ~= state.to then
 		-- An interrupted move takes only the time its remaining distance needs.
-		local full = if target == WeaponPose.FIRE then WeaponPoses.RAISE_TIME else WeaponPoses.LOWER_TIME
+		local full = if target == WeaponPose.FIRE then raiseTime else WeaponPoses.LOWER_TIME
 		state.from = state.alpha
 		state.to = target
 		state.startedAt = now
@@ -63,19 +63,20 @@ local function toward(state: State, target: number, now: number): number
 	return state.alpha
 end
 
-function WeaponPose.step(state: State, shots: number, now: number): number
+-- `lowered` (Weapon.lowered: running, a run-dash or its stabilization) drops the weapon to Rest
+-- at once, even within HOLD of a shot: it cannot fire then anyway.
+function WeaponPose.step(state: State, shots: number, now: number, lowered: boolean?): number
 	countShots(state, shots, now)
-	local firing = now - state.lastShotAt < WeaponPoses.HOLD
-	return toward(state, if firing then WeaponPose.FIRE else WeaponPose.REST, now)
+	local firing = now - state.lastShotAt < WeaponPoses.HOLD and not lowered
+	return toward(state, if firing then WeaponPose.FIRE else WeaponPose.REST, now, WeaponPoses.RAISE_TIME)
 end
 
 -- The own Frame seen from its cockpit (decided by RAccess17 on 2026-12-14): the weapon stays
--- up, toward the crosshair, and only drops to Rest while the Frame runs without shooting. A
--- shot raises it at once, running or not. Same blend and timing as step().
-function WeaponPose.stepCockpit(state: State, shots: number, running: boolean, now: number): number
-	countShots(state, shots, now)
-	local firing = now - state.lastShotAt < WeaponPoses.HOLD
-	return toward(state, if running and not firing then WeaponPose.REST else WeaponPose.FIRE, now)
+-- up, toward the crosshair, and drops to Rest only while it is lowered (running, a run-dash or
+-- its stabilization), where it cannot fire. It rises again over READY_TIME, the time the
+-- simulation takes to let it fire, so it is ready exactly when it looks ready.
+function WeaponPose.stepCockpit(state: State, lowered: boolean, now: number): number
+	return toward(state, if lowered then WeaponPose.REST else WeaponPose.FIRE, now, WeaponPoses.READY_TIME)
 end
 
 -- Splits the pilot's vertical aim (radians, up is positive) between the chassis, which tilts

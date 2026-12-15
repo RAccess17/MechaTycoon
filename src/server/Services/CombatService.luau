@@ -119,7 +119,12 @@ local function recordHistory()
 				poses[player] = pose
 			end
 			local shotCount = root:GetAttribute(Attr.Shots)
-			local alpha = WeaponPose.step(pose, if type(shotCount) == "number" then shotCount else 0, now)
+			local alpha = WeaponPose.step(
+				pose,
+				if type(shotCount) == "number" then shotCount else 0,
+				now,
+				FrameSimulation.weaponLowered(root)
+			)
 			local aim = root:GetAttribute(Attr.AimPitch)
 			local dashAge = root:GetAttribute(Attr.DashAge)
 			local dashLeft = root:GetAttribute(Attr.DashLeft)
