@@ -8,7 +8,7 @@
 -- shoots and lowers it back to Rest after a pause (MechaFxController, visual only: shots
 -- always leave from the chassis Vista).
 
-export type Pose = "Rest" | "Fire"
+export type Pose = "Rest" | "Fire" | "CockpitFire"
 
 export type GripPlacement = {
 	position: { x: number, y: number, z: number },
@@ -29,6 +29,19 @@ WeaponPoses.GRIP = table.freeze({
 	}),
 	-- Shouldered: right side at shoulder height, barrel straight ahead beside the cockpit
 	Fire = table.freeze({ position = table.freeze({ x = 3.4, y = -0.44, z = -7.18 }), pitch = 8, yaw = 0, roll = 0 }),
+	-- Fire as the pilot sees it from the cockpit (decided by RAccess17 on 2026-12-14, framed on
+	-- the reference they gave): Fire crosses the left arm in front of the camera, so the own
+	-- client draws its own Frame with this one instead. The weapon comes in from the bottom-right
+	-- corner with the muzzle just below and right of the crosshair; the left hand shows under it.
+	-- From the cockpit the weapon stays in this pose and only drops to Rest while running
+	-- (WeaponPose.stepCockpit). Every other client and the server's hitboxes keep Fire.
+	-- Measured in Studio: 13 % of the screen covered (Fire: 55 %), the same at any pitch.
+	CockpitFire = table.freeze({
+		position = table.freeze({ x = 3.6, y = -3.2, z = -1.5 }),
+		pitch = 12,
+		yaw = 10,
+		roll = -15,
+	}),
 } :: { [Pose]: GripPlacement })
 
 -- Rest -> Fire on the first shot, Fire -> Rest HOLD seconds after the last one, with a Quad

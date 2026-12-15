@@ -105,10 +105,16 @@ Los nombres siguen el [doc de mechas y partes](mechas-y-partes.md), que es la fu
   - Se sostiene como un arma de infantería, nunca centrada bajo la cámara, con dos poses:
     - **Descanso:** el arma cruza la panza en diagonal, con la boca hacia el frente izquierdo y un poco abajo, sin tapar la compuerta. Los modelos de partes se guardan en esta pose.
     - **Disparo:** el arma sube al lado derecho, a la altura del hombro y junto a la cabina, con el cañón recto al frente y los dos codos abiertos.
+    - **Disparo en cabina** (decidido por RAccess17 el 14 de diciembre de 2026, encuadrada según su referencia): desde la cabina, la pose de Disparo cruza el brazo izquierdo delante de la cámara y tapa el 55 % de la pantalla. Por eso el cliente dibuja su propio Armazón con otra pose, solo para él: el arma entra en diagonal desde la esquina inferior derecha, con la boca un poco a la derecha y por debajo de la mira, y la mano izquierda asoma bajo el arma. El chasis propio (oculto) gira alrededor de los ojos con la cámara, así que brazos y arma no se mueven en pantalla al mirar arriba o abajo. Desde la cabina el arma está siempre lista en esta pose y solo baja a Descanso mientras corres sin disparar; un disparo la sube aunque corras. Tapa el 13 % de la pantalla en cualquier ángulo. Los demás jugadores y las hitboxes del servidor siguen viendo Descanso y Disparo.
   - Dónde va el arma en cada pose está en `src/shared/Data/WeaponPoses.luau`, relativo al Root del chasis. Los brazos llegan a la empuñadura y a `Agarre_Apoyo` con IK de dos huesos (hombro, codo, muñeca). Cada cliente anima el cambio entre poses: el Armazón sube el arma al primer disparo y la baja 0,6 s después del último, con un tween Quad (`WeaponPoses.RAISE_TIME`, `LOWER_TIME`, `HOLD`). Las cajas de impacto de los brazos siguen la pose, en el servidor y en los clientes (decidido por RAccess17 el 2026-12-14).
   - Los brazos comparten largo de hombro a codo y de codo a mano, y el izquierdo debe alcanzar el agarre delantero cruzando el cuerpo en las dos poses.
   - Cada brazo lleva tres huesos con Motor6D en su carpeta `Rig`: `UpperArm` (articulación `Shoulder`), `Forearm` (`Elbow`) y `Hand` (`Wrist`). La hombrera queda en el `Root` del brazo y no se mueve al apuntar.
   - El validador exige `Agarre_Apoyo` en cada Arma.
+- Armas pensadas para la primera persona (decidido por RAccess17 el 14 de diciembre de 2026): el jugador ve su Arma casi siempre desde la cabina, así que cada Arma se diseña primero por cómo se ve en la pose de Disparo en cabina, y después por su silueta desde fuera.
+  - Con el encuadre actual solo se ve la mitad delantera del arma, del agarre delantero a la boca: guardamanos, rieles, cañón y freno de boca. Lo que más se ve es su cara izquierda y, menos, la superior. El receptor, el cargador, la culata y la empuñadura quedan detrás o debajo de la cámara (medido en Studio con el rifle Kestrel: el guardamanos ocupa el 7,8 % de la pantalla y el cargador no aparece).
+  - Lo que distingue a cada Arma (su forma, el acento de color, el contador o la cinta de munición, el cargador, el tambor o la celda de energía, las luces de carga) va en esa mitad delantera, en la cara izquierda y arriba. Un cargador bajo la empuñadura no se ve nunca desde la cabina; si importa verlo, va a un lado, arriba o por delante del agarre.
+  - El agarre delantero queda cerca del receptor y no muy por encima de la línea de la empuñadura: si el arma se sube para mostrar más, la mano izquierda tiene que cruzar delante de la cámara para alcanzarlo (con el Kestrel subido hasta ver su cargador, el brazo izquierdo tapa el 42 % del centro).
+  - Cada Arma nueva se revisa también con una captura desde la cabina, en Disparo en cabina y en Descanso, además de las 4 vistas y la de 100 studs. Si un Arma necesita otro encuadre, se le da su propia pose de cabina en `WeaponPoses` en lugar de mover la de todas.
   - Pendiente: la mano izquierda no tiene un Attachment de agarre propio, como el `Agarre` de la derecha. Hoy, dónde va la mano respecto a `Agarre_Apoyo` se mide del modelo del brazo izquierdo en la pose de descanso (`ArmPose.read`), así que solo vale para el Rifle con el que se armó. Antes de la segunda Arma, el brazo izquierdo necesita su Attachment de agarre en el hueso `Hand` y el validador debe exigirlo.
   - Apuntado vertical (decidido por RAccess17 el 2026-12-14): el chasis se inclina en la cadera, con la articulación `Waist` (Motor6D del Root de movimiento al chasis), hasta 10° hacia donde mira el piloto. En la pose de disparo, el arma gira el resto alrededor de la línea de los hombros, hasta 40° más. Las piernas no se inclinan. Los límites están en `WeaponPoses` (`AIM_CHASSIS_PITCH`, `AIM_WEAPON_PITCH`). Las hitboxes del chasis se inclinan con él y la de piernas se queda con las piernas.
 - Calcomanías en Attachments `Calco_1` y `Calco_2`.
@@ -233,7 +239,20 @@ El combate se juega desde dentro de la cabina, así que hay 3 interiores, uno po
 - Presupuesto: 150 Parts por interior como máximo, sin luces con sombra. No cuenta para los demás jugadores porque no se replica en su vista.
 - El HUD se dibuja como si estuviera en esas pantallas; su diseño va en el thread de UI/UX. Se inspira en la idea de cabina con pantallas, no en el HUD de ningún juego concreto.
 
-## Efectos de los Tácticos
+### Referencia: animación en primera persona de Bungie (GDC 2015)
+
+RAccess17 pidió usar como referencia la charla de David Helsby (Bungie) "The Art of First Person Animation for Destiny", de la GDC 2015 ([GDC Vault](https://gdcvault.com/play/1022297/The-Art-of-First-Person), [video](https://www.youtube.com/watch?v=CXFLu8cityA)). Claude no pudo ver el video, y Polygon, la fuente original de los resúmenes, no se pudo leer. Lo de abajo viene de los resúmenes de [Game Rant](https://gamerant.com/destiny-smooth-fps-boxing/) y [mein-mmo](https://mein-mmo.de/en/warum-spielt-sich-destiny-so-gut-die-tricks-entwickler-153,33071), así que es de segunda mano: si RAccess17 ve la charla y algo no coincide, manda la charla.
+
+| Lo que dijo Bungie | Cómo se aplica en Hardpoint |
+| --- | --- |
+| Los brazos, el arma y el movimiento de la cámara son lo que más se ve en todo el juego. | Son lo primero que se pule. Cada Arma se diseña por cómo se ve desde la cabina (regla "Armas pensadas para la primera persona"). |
+| Una cámara que no se mueve nada se siente flotando; una que sigue cada movimiento del cuerpo marea a cerca del 10 % de los jugadores. Probaron una cámara atada a un corredor real y la descartaron. | Se mantiene lo de "Mareo" en [combate-controles.md](combate-controles.md): balanceo de pasos solo vertical y de 0,3 studs como máximo, y sacudidas con ajuste de intensidad. La cámara sigue los ojos del Armazón (`Vista`), no los huesos animados. |
+| Analogía del boxeo: el boxeador adelanta la cabeza para dar impulso y después la corrige de más hacia el otro lado para equilibrarse. Así se ven naturales los golpes y los impulsos. | Para los impulsos del Armazón (dash, aterrizaje, retroceso, golpe cuerpo a cuerpo), el arma y la cámara se adelantan al movimiento y luego lo corrigen un poco de más antes de asentarse. La regla de la UI contra Back, Elastic y rebotes es solo para la interfaz; aquí ese pequeño exceso es intencional y corto. |
+| Bajaron el punto de mira respecto a otros shooters para abrir la vista de arriba y de los lados. | No se aplica todavía. Es una decisión de RAccess17 que se prueba en la fase de sensación: cambia dónde se dibuja la mira y dónde converge el disparo. |
+| Antes de lanzar una granada, el personaje baja el arma fuera de la vista. Así una sola animación de lanzamiento sirve para todas las armas, en vez de unas 25. | El Táctico, el Núcleo y el cuerpo a cuerpo bajan primero el Arma a Descanso desde la cabina. Así su animación es una sola para cualquier Arma. La pose de Descanso ya existe; correr también la usa. El Hombro nunca baja el Arma: es un ataque aparte que se usa mientras disparas con el Arma principal (aclarado por RAccess17 el 14 de diciembre de 2026). |
+| Los animadores tuvieron tiempo para experimentar y pulir. | La sensación de la Fase 0 se ajusta con capturas y mediciones en Studio, como el encuadre de la pose de Disparo en cabina. |
+
+
 
 Cada Táctico del MVP tiene un efecto que el rival entiende sin leer nada. Los efectos que ve el enemigo usan el color de equipo del dueño, y ninguno depende de transparencia parcial sostenida.
 
@@ -331,7 +350,7 @@ Claude puede crear Parts en Studio ejecutando Luau con `execute_luau`, ver el re
 
 1. Claude crea el blockout por MCP siguiendo la estructura de modelo.
 2. Tú lo detallas con los plugins, respetando la paleta y las `PaintZone`.
-3. Claude ejecuta el validador y saca capturas desde 4 ángulos y a 100 studs para revisar la silueta.
+3. Claude ejecuta el validador y saca capturas desde 4 ángulos y a 100 studs para revisar la silueta. Si es un Arma, también desde la cabina, en Disparo en cabina y en Descanso.
 4. El modelo se guarda en el repo con el flujo de syncback de [arquitectura-tecnica.md](arquitectura-tecnica.md#t6-modelos-y-assets).
 
 ## Presupuesto de rendimiento

@@ -131,7 +131,7 @@ Reglas comunes:
 La cámara va dentro de la cabina, a la altura de la cabeza del chasis. Cada chasis tiene su propia cabina; son tres interiores que hacer en el thread de Arte. Al Armazón propio solo se le dibujan los brazos y el marco de la cabina; el resto del modelo se oculta en local con LocalTransparencyModifier.
 
 - **Marco de cabina mínimo.** Montantes finos que ocupan menos del 10 % de la pantalla, y menos aún en móvil. La cabina no tiene ventanas: el HUD vive en el monitor de sensores (ver [ui-ux.md](ui-ux.md)), no en paneles que tapen la vista. El diseño del HUD debe ser propio, no el de Titanfall (thread de UI/UX).
-- **Brazos a la vista.** El Arma asoma abajo a la derecha y el Táctico abajo a la izquierda, con retroceso y animación propios. Es la forma de ver la build desde dentro.
+- **Brazos a la vista.** El Arma asoma abajo a la derecha y el Táctico abajo a la izquierda, con retroceso y animación propios (pose de Disparo en cabina, ver "Armas a dos manos" en [direccion-arte.md](direccion-arte.md)). Es la forma de ver la build desde dentro.
 - **Convergencia de disparo.** La boca del Arma está desplazada respecto a los ojos, así que sigue haciendo falta: un rayo desde la cámara por el centro de la mira, y el Arma dispara hacia ese punto.
 - **Boca tapada.** Si hay un obstáculo cercano entre la boca del Arma y el punto de mira, la mira muestra un aviso de "bloqueado".
 - **Zoom.** Reduce el campo de visión de 80° a 50° y la sensibilidad al 60 %.
@@ -270,17 +270,17 @@ Todo control se define una vez como InputAction dentro de un InputContext de com
 | Cámara | Direction2D | Ratón | Stick derecho | Arrastrar en la mitad derecha |
 | Correr | Bool | Shift (mantener) | L3 (alternar; se corta al soltar el stick) | Joystick por encima del 90 %, con anillo visible |
 | Disparo (Arma) | Bool | Clic izquierdo | RT / R2 | Botón de disparo (también gira la cámara) |
-| Táctico | Bool | Clic derecho (pulsar o mantener, según el Táctico) | LT / L2 | Botón de Táctico |
-| Hombro | Bool | Q | LB / L1 | Botón de Hombro |
+| Táctico | Bool | Q (pulsar o mantener, según el Táctico) | LT / L2 | Botón de Táctico |
+| Hombro | Bool | F | LB / L1 | Botón de Hombro |
 | Dash | Bool | E | RB / R1 | Botón de dash |
 | Salto | Bool | Espacio | A / Cruz | Botón de salto |
-| Núcleo (Fase 3) | Bool | F | Y / Triángulo | Pulsación larga en el botón de Hombro, que brilla cuando está listo |
-| Zoom | Bool | Rueda del ratón (clic, mantener) | R3 (alternar) | Botón pequeño (alternar) |
+| Núcleo (Fase 3) | Bool | V | Y / Triángulo | Pulsación larga en el botón de Hombro, que brilla cuando está listo |
+| Zoom | Bool | Clic derecho (mantener) | R3 (alternar) | Botón pequeño (alternar) |
 | Recargar / ventilar | Bool | R | X / Cuadrado | Automático |
 | Marcar enemigo | Bool | G | Cruceta arriba | Sin control en el MVP |
 | Marcador | Bool | Tab | Botón Vista / Share | Icono en el HUD |
 
-El dash va en E y no en Ctrl porque el dash en carrera exige mantener Shift: Shift y Ctrl usan el mismo meñique. Todas las teclas se podrán reasignar en la Fase 2.
+El dash va en E y no en Ctrl porque el dash en carrera exige mantener Shift: Shift y Ctrl usan el mismo meñique. El zoom va en el clic derecho, como en los shooters, porque disparar con la rueda presionada era incómodo; por eso el Táctico pasó a Q, el Hombro a F y el Núcleo a V (decidido por RAccess17 el 14 de diciembre de 2026). Todas las teclas se podrán reasignar en la Fase 2.
 
 Notas por plataforma:
 

@@ -42,11 +42,13 @@ local ACTIONS: { ActionSpec } = {
 	{ name = "LookStick", type = DIRECTION_2D, bindings = { { keyCode = Key.Thumbstick2 } } },
 	{ name = "Run", type = BOOL, bindings = { { keyCode = Key.LeftShift }, { keyCode = Key.ButtonL3 } } },
 	{ name = "Fire", type = BOOL, bindings = { { keyCode = Key.MouseLeftButton }, { keyCode = Key.ButtonR2 } } },
-	{ name = "Tactical", type = BOOL, bindings = { { keyCode = Key.MouseRightButton }, { keyCode = Key.ButtonL2 } } },
-	{ name = "Shoulder", type = BOOL, bindings = { { keyCode = Key.Q }, { keyCode = Key.ButtonL1 } } },
+	-- PC keys decided by RAccess17 on 2026-12-14: right click zooms, the Tactical moves to Q and
+	-- the Shoulder to F (docs/combate-controles.md, "Esquema de controles").
+	{ name = "Tactical", type = BOOL, bindings = { { keyCode = Key.Q }, { keyCode = Key.ButtonL2 } } },
+	{ name = "Shoulder", type = BOOL, bindings = { { keyCode = Key.F }, { keyCode = Key.ButtonL1 } } },
 	{ name = "Dash", type = BOOL, bindings = { { keyCode = Key.E }, { keyCode = Key.ButtonR1 } } },
 	{ name = "Jump", type = BOOL, bindings = { { keyCode = Key.Space }, { keyCode = Key.ButtonA } } },
-	{ name = "Zoom", type = BOOL, bindings = { { keyCode = Key.MouseMiddleButton }, { keyCode = Key.ButtonR3 } } },
+	{ name = "Zoom", type = BOOL, bindings = { { keyCode = Key.MouseRightButton }, { keyCode = Key.ButtonR3 } } },
 	{ name = "Reload", type = BOOL, bindings = { { keyCode = Key.R }, { keyCode = Key.ButtonX } } },
 }
 

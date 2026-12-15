@@ -41,13 +41,14 @@ end
 -- Advances `state` to `now` with the Frame's current shot count and returns the blend.
 -- A rising count is a new shot; a falling one is a correction taking back predicted shots,
 -- which is followed without counting as a shot. The first count seen is not a shot either.
-function WeaponPose.step(state: State, shots: number, now: number): number
+local function countShots(state: State, shots: number, now: number)
 	if state.shots ~= nil and shots > (state.shots :: number) then
 		state.lastShotAt = now
 	end
 	state.shots = shots
+end
 
-	local target = if now - state.lastShotAt < WeaponPoses.HOLD then WeaponPose.FIRE else WeaponPose.REST
+local function toward(state: State, target: number, now: number): number
 	if target ~= state.to then
 		-- An interrupted move takes only the time its remaining distance needs.
 		local full = if target == WeaponPose.FIRE then WeaponPoses.RAISE_TIME else WeaponPoses.LOWER_TIME
@@ -60,6 +61,21 @@ function WeaponPose.step(state: State, shots: number, now: number): number
 	local progress = if state.duration > 0 then (now - state.startedAt) / state.duration else 1
 	state.alpha = state.from + (state.to - state.from) * WeaponPose.ease(progress)
 	return state.alpha
+end
+
+function WeaponPose.step(state: State, shots: number, now: number): number
+	countShots(state, shots, now)
+	local firing = now - state.lastShotAt < WeaponPoses.HOLD
+	return toward(state, if firing then WeaponPose.FIRE else WeaponPose.REST, now)
+end
+
+-- The own Frame seen from its cockpit (decided by RAccess17 on 2026-12-14): the weapon stays
+-- up, toward the crosshair, and only drops to Rest while the Frame runs without shooting. A
+-- shot raises it at once, running or not. Same blend and timing as step().
+function WeaponPose.stepCockpit(state: State, shots: number, running: boolean, now: number): number
+	countShots(state, shots, now)
+	local firing = now - state.lastShotAt < WeaponPoses.HOLD
+	return toward(state, if running and not firing then WeaponPose.REST else WeaponPose.FIRE, now)
 end
 
 -- Splits the pilot's vertical aim (radians, up is positive) between the chassis, which tilts
