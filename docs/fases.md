@@ -34,7 +34,7 @@ Objetivo: un Armazón gris que camina, corre, hace dash y dispara con Server Aut
 
 **Criterio de salida**
 
-- Dos clientes con 150 ms de ping simulado haciendo dash a la vez sin tirones visibles, y simulación del servidor a 59 Hz o más. Si falla: pasar a C3 = A (cliente mueve, servidor valida) antes de construir nada encima, y avisar a RAccess17.
+- Dos clientes con 150 ms de ping simulado haciendo dash a la vez sin tirones visibles, y simulación del servidor a 59 Hz o más. Si falla: pasar a C3 = A (cliente mueve, servidor valida) antes de construir nada encima, y avisar a RAccess17. Pasado en Studio el 14 de diciembre de 2026 con el Armazón completo (60 Hz, sin tirones, ver arquitectura); falta confirmar los Hz en un servidor publicado.
 - 8 Armazones de 250 Parts en pantalla en un móvil de gama baja a 45 FPS o más.
 - RAccess17 juega el Armazón gris y dice que se siente pesado pero ágil.
 
