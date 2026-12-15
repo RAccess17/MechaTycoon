@@ -46,15 +46,17 @@ ArmPose.ARMS = table.freeze({ "ArmR", "ArmL" } :: { ArmName })
 
 local POLE_REACH = 10 -- how far along the bend direction the pole point sits
 
-local function placement(pose: WeaponPoses.Pose): CFrame
+-- The grip of `pose`, relative to the chassis Root.
+function ArmPose.placement(pose: WeaponPoses.Pose): CFrame
 	local grip = WeaponPoses.GRIP[pose]
 	local p = grip.position
 	return CFrame.new(p.x, p.y, p.z)
 		* CFrame.fromEulerAnglesYXZ(math.rad(grip.pitch), math.rad(grip.yaw), math.rad(grip.roll))
 end
 
-local GRIP_REST = placement("Rest")
-local GRIP_FIRE = placement("Fire")
+local GRIP_REST = ArmPose.placement("Rest")
+local GRIP_FIRE = ArmPose.placement("Fire")
+ArmPose.GRIP_COCKPIT = ArmPose.placement("CockpitFire")
 
 -- A rotation whose X axis is the bone and whose Y axis is the normal of the arm's plane.
 local function basis(along: Vector3, normal: Vector3): CFrame
@@ -154,6 +156,17 @@ function ArmPose.chassis(rig: Rig, pitch: number): CFrame
 	return rig.waist.C0 * CFrame.Angles(pitch, 0, 0) * rig.waist.C1:Inverse()
 end
 
+-- The own Frame seen from its cockpit (client only): drives the Waist joint so the whole
+-- chassis, arms and weapon included, turns `pitch` radians around the pilot's eye (`eye`, in
+-- the movement Root's space), the way the camera turns. Arms and weapon then keep their place
+-- on screen at any pitch. The chassis is hidden from its own pilot, so only they move visibly.
+function ArmPose.tiltAroundEye(rig: Rig, eye: Vector3, pitch: number)
+	local level = ArmPose.chassis(rig, 0)
+	local aimed = CFrame.new(eye) * CFrame.Angles(pitch, 0, 0) * CFrame.new(-eye) * level
+	-- chassis = C0 * Transform * C1:Inverse()
+	rig.waist.Transform = rig.waist.C0:Inverse() * aimed * rig.waist.C1
+end
+
 -- Drives the Waist joint to tilt the chassis `pitch` radians.
 function ArmPose.tilt(rig: Rig, pitch: number)
 	rig.waist.Transform = CFrame.Angles(pitch, 0, 0)
@@ -162,11 +175,12 @@ end
 -- The bones of one arm, in chassis Root space, for the blend `alpha` (0 Rest, 1 Fire) and the
 -- weapon's share of the vertical aim, `weaponPitch` radians (it only applies as far as the
 -- weapon is raised). Turning around the shoulder line keeps both hands' distance to their
--- shoulders, so whatever the arms reach in Fire they still reach.
-function ArmPose.bones(rig: Rig, name: ArmName, alpha: number, weaponPitch: number): Bones
+-- shoulders, so whatever the arms reach in Fire they still reach. `fire` replaces the Fire
+-- grip (the own client passes GRIP_COCKPIT; the server never does).
+function ArmPose.bones(rig: Rig, name: ArmName, alpha: number, weaponPitch: number, fire: CFrame?): Bones
 	local arm = rig.arms[name]
 	local lift = CFrame.new(rig.shoulders) * CFrame.Angles(weaponPitch * alpha, 0, 0) * CFrame.new(-rig.shoulders)
-	local grip = lift * GRIP_REST:Lerp(GRIP_FIRE, alpha)
+	local grip = lift * GRIP_REST:Lerp(fire or GRIP_FIRE, alpha)
 	local hand = grip * arm.socket * arm.hold
 	local shoulder = arm.rest.UpperArm.Position
 	local elbowV, wristV = ArmIK.solve(

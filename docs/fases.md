@@ -23,7 +23,7 @@ Objetivo: un Armazón gris que camina, corre, hace dash y dispara con Server Aut
 - [x] Hitboxes de 6 zonas por chasis con etiqueta `AimTarget`; historial de posiciones de 1 s. Las cajas viven en la carpeta `Hitbox` del modelo del chasis.
 - [x] Rifle de Asalto hitscan: cliente reporta, servidor rebobina (máx. 250 ms) y valida; multiplicadores de zona; contador de sospecha. Probado con 2 clientes a 150 ms. Falta para el combate completo: escudo/blindaje, destrucción a 0 y marcador de acierto en cabina.
 - [ ] Un proyectil simulado en el servidor (Lanzacohetes) para probar el esquema C.
-- [ ] Cámara en primera persona desde la cabina, campo de visión, zoom, `LocalTransparencyModifier` del modelo propio salvo brazos. Hecho: cámara en `Vista`, FOV 80, modelo oculto, giro al 50 % en estabilización. Falta: zoom y brazos visibles.
+- [x] Cámara en primera persona desde la cabina, campo de visión, zoom, `LocalTransparencyModifier` del modelo propio salvo brazos. Cámara en `Vista`, FOV 80, giro al 50 % en estabilización, zoom a 50° con sensibilidad al 60 % (mantener con ratón, alternar con mando y táctil), brazos, Arma y Táctico visibles con la pose de Disparo en cabina (siempre lista; baja solo al correr). Falta el ajuste de FOV de 70° a 100°, que llega con Ajustes (Fase 2).
 - [ ] Sensación: pasos con IKControl, retroceso, búfer de 150 ms (hecho), marcador de acierto, indicador direccional de daño (lista en combate).
 - [ ] Lógica pura en `src/shared/Logic` con pruebas Lune: CR, peso/velocidad, daño por zona, validación de build. Hecho: CR, peso/velocidad, movimiento, validación de build, armas (cadencia, cargador, recarga, caída de daño, zonas, dispersión) y geometría de impactos.
 

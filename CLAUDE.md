@@ -64,7 +64,7 @@ snapshots/    copias del place para syncback (ignorado)
 
 - El repo es la fuente de verdad del código. **Nunca crees ni edites Scripts por el MCP.**
 - Modelos: construir en `Workspace/_Taller` (no administrado por Rojo), pasar el validador de modelos, moverlos a `ReplicatedStorage/Assets/...`, guardar en `snapshots/` y correr `rojo syncback` (primero `--dry-run --list`).
-- Arte: Claude hace el blockout técnico por MCP (Root, Hitbox, sockets, formas grandes, atributos); RAccess17 pone el detalle con sus plugins. Revisa siempre con capturas desde 4 ángulos y a 100 studs.
+- Arte: Claude hace el blockout técnico por MCP (Root, Hitbox, sockets, formas grandes, atributos); RAccess17 pone el detalle con sus plugins. Revisa siempre con capturas desde 4 ángulos y a 100 studs; las Armas, también desde la cabina, porque el jugador las ve casi siempre en primera persona.
 - Terrain, Lighting y el mapa base viven en el place publicado; anota sus ajustes en `docs/`. Publica desde Studio con Rojo conectado, nunca con `rojo build` sobre el place.
 
 ## Antes de dar algo por terminado

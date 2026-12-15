@@ -6,7 +6,9 @@
 -- simulation), and in Fire the weapon turns the rest of the way.
 --
 -- The blend and the split come from Logic/WeaponPose and the bones from Simulation/ArmPose,
--- the same code the server uses for the hitboxes. Here it only turns joints
+-- the same code the server uses for the hitboxes. The own Frame is drawn in CockpitFire instead
+-- of Fire, turned with the pilot's eye (ArmPose.tiltAroundEye), so the arms never cover the view;
+-- every other client and the server see Fire. Here it only turns joints
 -- (Motor6D.Transform: not simulated, never replicated). The hitboxes are welded to the chassis
 -- and the bones (FrameBuilder), so on this client they follow what it draws, and the shots it
 -- reports hit what it sees.
@@ -26,6 +28,7 @@ local Attr = FrameSimulation.Attr
 
 type Tracked = {
 	root: BasePart,
+	eye: Vector3?, -- own Frame only: its Vista on the movement Root, to draw CockpitFire
 	rig: ArmPose.Rig,
 	pose: WeaponPose.State,
 	applied: number?,
@@ -39,7 +42,10 @@ local DUMMY_TAG = "FrameDummy"
 
 local function step(entry: Tracked, now: number)
 	local shots = entry.root:GetAttribute(Attr.Shots)
-	local alpha = WeaponPose.step(entry.pose, if type(shots) == "number" then shots else 0, now)
+	local count = if type(shots) == "number" then shots else 0
+	local alpha = if entry.eye
+		then WeaponPose.stepCockpit(entry.pose, count, entry.root:GetAttribute(Attr.Running) == true, now)
+		else WeaponPose.step(entry.pose, count, now)
 	local aim = entry.root:GetAttribute(Attr.AimPitch)
 	local pitch = if type(aim) == "number" then aim else 0
 	if entry.applied == alpha and entry.appliedPitch == pitch then
@@ -48,10 +54,23 @@ local function step(entry: Tracked, now: number)
 	entry.applied = alpha
 	entry.appliedPitch = pitch
 	local chassisPitch, weaponPitch = WeaponPose.splitPitch(pitch)
-	ArmPose.tilt(entry.rig, chassisPitch)
-	for _, name in ArmPose.ARMS do
-		ArmPose.apply(entry.rig, name, ArmPose.bones(entry.rig, name, alpha, weaponPitch))
+	local fire: CFrame? = nil
+	if entry.eye then
+		-- The own Frame, seen from its cockpit: everything turns with the eye, in CockpitFire.
+		ArmPose.tiltAroundEye(entry.rig, entry.eye, pitch)
+		fire = ArmPose.GRIP_COCKPIT
+		weaponPitch = 0
+	else
+		ArmPose.tilt(entry.rig, chassisPitch)
 	end
+	for _, name in ArmPose.ARMS do
+		ArmPose.apply(entry.rig, name, ArmPose.bones(entry.rig, name, alpha, weaponPitch, fire))
+	end
+end
+
+local function eyeOf(root: BasePart): Vector3?
+	local vista = root:FindFirstChild("Vista")
+	return if vista and vista:IsA("Attachment") then vista.Position else nil
 end
 
 local function update()
@@ -80,7 +99,14 @@ local function update()
 			if rig == nil then
 				continue
 			end
-			entry = { root = root, rig = rig, pose = WeaponPose.new(), applied = nil, appliedPitch = nil } :: Tracked
+			entry = {
+				root = root,
+				eye = if character == Players.LocalPlayer.Character then eyeOf(root) else nil,
+				rig = rig,
+				pose = WeaponPose.new(),
+				applied = nil,
+				appliedPitch = nil,
+			} :: Tracked
 			tracked[character] = entry
 		end
 		step(entry :: Tracked, now)
