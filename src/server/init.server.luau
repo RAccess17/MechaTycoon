@@ -10,6 +10,7 @@ local services: { Bootstrap.Entry } = {
 	{ name = "DataService", module = require(script.Services.DataService) },
 	{ name = "CombatService", module = require(script.Services.CombatService) },
 	{ name = "FrameService", module = require(script.Services.FrameService) },
+	{ name = "StressService", module = require(script.Services.StressService) },
 }
 
 Bootstrap.run(services)

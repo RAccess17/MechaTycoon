@@ -34,6 +34,7 @@ local ACCENT = Color3.fromHex("D9A43A")
 -- the Root and the ground controller lifts the Frame.
 local ROOT_SIZE = Vector3.new(8, 18, 7)
 local ROOT_HEIGHT = 13 -- center of the movement Root above the ground
+FrameBuilder.ROOT_HEIGHT = ROOT_HEIGHT
 local GROUND_OFFSET = 4 -- tuned in the Phase 0 playtest
 local SENSOR_REACH = 15 -- from the Root's center to 2 studs below the ground
 

@@ -247,6 +247,14 @@ function SerdesFunctions.WriteEVENT_ShotFx(Value: { Shooter: Player, Origin: Vec
 	buffer.writef32(SendBuffer, BLOCK_START + 21, Vector.Z)
 end
 
+function SerdesFunctions.WriteEVENT_DevStats(Value: { ServerHz: number, ServerWorstMs: number }): ()
+	-- Allocate BLOCK: 9 bytes
+	local BLOCK_START = Allocate(9)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 2)
+	buffer.writef32(SendBuffer, BLOCK_START + 1, Value.ServerHz)
+	buffer.writef32(SendBuffer, BLOCK_START + 5, Value.ServerWorstMs)
+end
+
 if not RunService:IsRunning() then
 	local NOOP = function() end
 	local Returns = table.freeze({
@@ -260,6 +268,12 @@ if not RunService:IsRunning() then
 		FireExcept = NOOP
 	},
 	ShotFx = {
+		Fire = NOOP,
+		FireAll = NOOP,
+		FireList = NOOP,
+		FireExcept = NOOP
+	},
+	DevStats = {
 		Fire = NOOP,
 		FireAll = NOOP,
 		FireList = NOOP,
@@ -457,6 +471,52 @@ local Returns = table.freeze({
 					continue
 				end
 				Unreliable:FireClient(Player, Buffer, SendInstances)
+			end
+		end,
+	},
+	DevStats = {
+		Fire = function(Player: Player, Value: { ServerHz: number, ServerWorstMs: number }): ()
+			Load(PlayersMap[Player])
+			SerdesFunctions.WriteEVENT_DevStats(Value)
+			PlayersMap[Player] = Save()
+		end,
+		FireAll = function(Value: { ServerHz: number, ServerWorstMs: number }): ()
+			Load()
+			SerdesFunctions.WriteEVENT_DevStats(Value)
+			local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
+			for _, Player in Players:GetPlayers() do
+				Load(PlayersMap[Player])
+				local Position = Allocate(Size)
+				buffer.copy(SendBuffer, Position, Buffer, 0, Size)
+				table.move(Instances, 1, #Instances, #SendInstances + 1, SendInstances)
+				PlayersMap[Player] = Save()
+			end
+		end,
+		FireList = function(List: {Player}, Value: { ServerHz: number, ServerWorstMs: number }): ()
+			Load()
+			SerdesFunctions.WriteEVENT_DevStats(Value)
+			local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
+			for _, Player in List do
+				Load(PlayersMap[Player])
+				local Position = Allocate(Size)
+				buffer.copy(SendBuffer, Position, Buffer, 0, Size)
+				table.move(Instances, 1, #Instances, #SendInstances + 1, SendInstances)
+				PlayersMap[Player] = Save()
+			end
+		end,
+		FireExcept = function(Except: Player, Value: { ServerHz: number, ServerWorstMs: number }): ()
+			Load()
+			SerdesFunctions.WriteEVENT_DevStats(Value)
+			local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
+			for _, Player in Players:GetPlayers() do
+				if Player == Except then
+					continue
+				end
+				Load(PlayersMap[Player])
+				local Position = Allocate(Size)
+				buffer.copy(SendBuffer, Position, Buffer, 0, Size)
+				table.move(Instances, 1, #Instances, #SendInstances + 1, SendInstances)
+				PlayersMap[Player] = Save()
 			end
 		end,
 	},

@@ -11,6 +11,7 @@
 -- and the bones (FrameBuilder), so on this client they follow what it draws, and the shots it
 -- reports hit what it sees.
 
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -33,6 +34,9 @@ type Tracked = {
 
 local tracked: { [Model]: Tracked } = {}
 
+-- Dummy Frames of the development stress test (StressService.DUMMY_TAG): no player, same pose.
+local DUMMY_TAG = "FrameDummy"
+
 local function step(entry: Tracked, now: number)
 	local shots = entry.root:GetAttribute(Attr.Shots)
 	local alpha = WeaponPose.step(entry.pose, if type(shots) == "number" then shots else 0, now)
@@ -53,10 +57,20 @@ end
 local function update()
 	local now = os.clock()
 	local seen: { [Model]: boolean } = {}
+	local frames: { Model } = {}
 	for _, player in Players:GetPlayers() do
-		local character = player.Character
-		local root = character and character.PrimaryPart
-		if character == nil or root == nil or root:GetAttribute(Attr.Weapon) == nil then
+		if player.Character then
+			table.insert(frames, player.Character)
+		end
+	end
+	for _, dummy in CollectionService:GetTagged(DUMMY_TAG) do
+		if dummy:IsA("Model") then
+			table.insert(frames, dummy)
+		end
+	end
+	for _, character in frames do
+		local root = character.PrimaryPart
+		if root == nil or root:GetAttribute(Attr.Weapon) == nil then
 			continue
 		end
 		seen[character] = true

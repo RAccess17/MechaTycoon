@@ -197,6 +197,14 @@ Claude Code necesita una forma de comprobar su propio trabajo sin que tú pruebe
 
 Compuerta antes de cada commit: `scripts/check.ps1` (formato, lint y tipos) y `scripts/test.ps1` (pruebas de Lune) deben pasar. GitHub Actions corre lo mismo en cada push. Para cambios de gameplay, Claude además hace un playtest por MCP, lee la consola y toma una captura como evidencia.
 
+**Prueba de carga para el criterio de salida de la Fase 0** (decidido por RAccess17 el 14 de diciembre de 2026). Mide los 8 Armazones en un móvil de gama baja y los Hz de un servidor real, cosas que Studio no puede medir.
+
+- **Comando:** `/prueba N` en el chat pone N maniquíes (0 a 7) en un círculo de 34 studs, 60 studs delante de tu Armazón; `/prueba 0` los quita. Cada maniquí camina, hace dash 0,3 s de cada 3 s y dispara ráfagas de 1,5 s cada 6 s, con su pose de arma e inclinación (opción A, maniquíes cinemáticos: el servidor mueve su `Root` anclado; no pasan por la simulación ni se les puede dar).
+- **Quién y dónde:** el comando solo se crea en Studio o en un place de pruebas listado en `src/shared/Data/DevAccess.luau` (`testPlaces`); en el juego real no existe. En un place de pruebas solo lo usan las cuentas de `users`.
+- **Medidas:** cada 5 s el servidor manda su ritmo de simulación (`DevStats`, solo a las cuentas autorizadas) y el cliente escribe en el chat una línea como `SYS PRUEBA 8 ARM · SRV 60 Hz 18 ms · CLI 47 FPS 31 ms`: Armazones en pantalla, Hz del servidor y su peor paso, FPS del cliente y su peor fotograma.
+- **Código:** `Logic/StressTest` (reglas y ruta, con pruebas Lune), `Services/StressService` y `Controllers/StressController`; `MechaFxController` anima también los modelos con la etiqueta `FrameDummy`.
+- **Primera medida (14 de diciembre de 2026):** RAccess17 en una Galaxy Tab S9 FE (gama media) con gráficos manuales al máximo, en el place de pruebas "TEST HP" (servidor real de Roblox), con 8 Armazones en pantalla durante varios minutos. Servidor a 58-60 Hz, peor paso de 18 a 34 ms; cliente a 56-59 FPS, peor fotograma de 30 a 49 ms, con un tirón aislado de 141 ms. Pasa con margen. RAccess17 aceptó la Tab S9 FE como móvil de referencia del criterio, porque es el más débil que tiene; un teléfono de gama baja puede rendir la mitad.
+
 ## Estructura del repo
 
 Asume las recomendaciones de arriba. Respeta lo que ya creó la toolchain (`src/server`, `src/client`, `src/shared`, `Packages`) y solo añade carpetas dentro.
