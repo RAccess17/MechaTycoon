@@ -183,7 +183,7 @@ Cada pieza es un Model hecho con Parts, con un Attachment `Montaje`. El Armazón
 - **Chasis:** incluye torso y cabina, y trae sockets para brazos, Hombro y Núcleo, más los brazos y la cabina de serie. La cámara es en primera persona, así que cada chasis necesita también una cabina interior.
 - **Piernas escaladas:** cada tipo de pierna se modela una vez y se escala con `Model:ScaleTo` según el chasis (por ejemplo 0.85, 1.0 y 1.2). La Carga y la velocidad no cambian con la escala.
 - **Brazos cosméticos:** Model aparte con un hombro estándar desde el MVP, para abrir la ranura cosmética en Fase 2 sin rehacer chasis.
-- **Arma:** se suelda al Attachment `Agarre` de la mano derecha. A una mano no hace falta IK; el brazo gira con un Motor6D para apuntar.
+- **Arma:** se usa a dos manos (decidido por RAccess17 el 2026-12-14). Se suelda al Attachment `Agarre` de la mano derecha, y la mano izquierda toma el agarre delantero, marcado con el Attachment `Agarre_Apoyo` del arma. El arma tiene una pose de descanso (cruzada en la panza, la que guardan los modelos) y una de disparo (al hombro derecho); las dos están en `src/shared/Data/WeaponPoses.luau`. Los dos brazos llegan a la empuñadura y a `Agarre_Apoyo` con IK de dos huesos, para que cualquier brazo sostenga cualquier arma.
 - **Táctico:** `Montaje_Tactico` en el antebrazo izquierdo, como un brazalete.
 - **Partes visuales:** `CanCollide`, `CanQuery` y `CanTouch` en falso, `Massless` en verdadero, `CastShadow` en falso en piezas pequeñas.
 - **Hitbox:** Parts invisibles por chasis. Mismo chasis, misma hitbox, sin importar piernas ni cosméticos.

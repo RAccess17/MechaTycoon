@@ -161,6 +161,7 @@ local Queue: any = {
 local SerdesEvent = "?"
 local SerdesThread: thread?
 Queue.Reliable[1] = table.create(256)
+Queue.Unreliable[0] = table.create(256)
 export type Zone = ("Cockpit" | "Front" | "Core" | "ArmR" | "ArmL" | "Legs")
 function SerdesFunctions.WriteEVENT_ShotReport(Value: { Shot: number, Origin: Vector3, Direction: Vector3, Target: Player, Seen: Vector3, Zone: ("Cockpit" | "Front" | "Core" | "ArmR" | "ArmL" | "Legs") }): ()
 	-- Allocate BLOCK: 40 bytes
@@ -234,6 +235,25 @@ function SerdesFunctions.ReadEVENT_Hit(): ({ Shooter: Player, Victim: Player, Zo
 	return Value
 end
 
+function SerdesFunctions.ReadEVENT_ShotFx(): ({ Shooter: Player, Origin: Vector3, Direction: Vector3 })
+	-- Read BLOCK: 24 bytes
+	local BLOCK_START = Read(24)
+	local Value = {} :: any
+	RecieveInstanceCursor += 1
+	Value.Shooter = RecieveInstances[RecieveInstanceCursor]
+	if typeof(Value.Shooter) ~= "Instance" then error(`Expected an Instance, got {typeof(Value.Shooter)} instead.`) end
+	if not Value.Shooter:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value.Shooter.ClassName}" instead.`) end
+	local X = buffer.readf32(RecieveBuffer, BLOCK_START + 0)
+	local Y = buffer.readf32(RecieveBuffer, BLOCK_START + 4)
+	local Z = buffer.readf32(RecieveBuffer, BLOCK_START + 8)
+	Value.Origin = Vector3.new(X, Y, Z)
+	X = buffer.readf32(RecieveBuffer, BLOCK_START + 12)
+	Y = buffer.readf32(RecieveBuffer, BLOCK_START + 16)
+	Z = buffer.readf32(RecieveBuffer, BLOCK_START + 20)
+	Value.Direction = Vector3.new(X, Y, Z)
+	return Value
+end
+
 if not RunService:IsRunning() then
 	local NOOP = function() end
 	local Returns = table.freeze({
@@ -241,6 +261,9 @@ if not RunService:IsRunning() then
 		Fire = NOOP
 	},
 	Hit = {
+		On = NOOP
+	},
+	ShotFx = {
 		On = NOOP
 	},
 	})
@@ -314,6 +337,13 @@ Unreliable.OnClientEvent:Connect(function(Buffer: buffer, Instances: {Instance})
 		-- Read BLOCK: 1 bytes
 		local BLOCK_START = Read(1)
 		local Index = buffer.readu8(RecieveBuffer, BLOCK_START + 0)
+		if Index == 0 then
+			local Value: { Shooter: Player, Origin: Vector3, Direction: Vector3 } = SerdesFunctions.ReadEVENT_ShotFx()
+			if Events.Unreliable[0] ~= nil then
+				SerdesEvent = "ShotFx"
+				Events.Unreliable[0](Value)
+			end
+		end
 	end
 end)
 
@@ -336,6 +366,16 @@ local Returns = table.freeze({
 			return function (): ()
 				if Events.Reliable[1] == Listener then
 					Events.Reliable[1] = nil
+				end
+			end
+		end
+	},
+	ShotFx = {
+		On = function(Listener: (Value: { Shooter: Player, Origin: Vector3, Direction: Vector3 }) -> ()): () -> ()
+			Events.Unreliable[0] = Listener
+			return function (): ()
+				if Events.Unreliable[0] == Listener then
+					Events.Unreliable[0] = nil
 				end
 			end
 		end

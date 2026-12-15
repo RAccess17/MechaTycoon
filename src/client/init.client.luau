@@ -10,6 +10,7 @@ local controllers: { Bootstrap.Entry } = {
 	{ name = "FrameController", module = require(script.Controllers.FrameController) },
 	{ name = "CameraController", module = require(script.Controllers.CameraController) },
 	{ name = "WeaponController", module = require(script.Controllers.WeaponController) },
+	{ name = "MechaFxController", module = require(script.Controllers.MechaFxController) },
 }
 
 Bootstrap.run(controllers)

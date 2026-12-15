@@ -98,7 +98,19 @@ Los nombres siguen el [doc de mechas y partes](mechas-y-partes.md), que es la fu
 - `Root`: Part invisible (Transparency 1) que es el PrimaryPart y el pivote. Tamaño = caja de colisión de la pieza.
 - `Visual`: carpeta con todas las Parts decorativas, soldadas a `Root` con WeldConstraint, `Massless = true`, `CanCollide`, `CanTouch` y `CanQuery` en false.
 - `Hitbox`: solo en el chasis, Parts invisibles de formas simples. Mismo chasis, misma hitbox, sin importar piernas ni cosméticos.
-- Attachments: el chasis trae sockets para brazos, piernas, Hombro y Núcleo; cada pieza que se encaja lleva `Montaje`. El arma se suelda a `Agarre` en la mano derecha y el Táctico va en `Montaje_Tactico` en el antebrazo izquierdo. Las articulaciones animadas (cadera, rodilla, hombro) usan Motor6D.
+- Attachments: el chasis trae sockets para brazos, piernas, Hombro y Núcleo; cada pieza que se encaja lleva `Montaje`. El arma se suelda a `Agarre` en la mano derecha, la mano izquierda toma su `Agarre_Apoyo` y el Táctico va en `Montaje_Tactico` en el antebrazo izquierdo. Las articulaciones animadas (cadera, rodilla, hombro) usan Motor6D.
+- Armas a dos manos (decidido por RAccess17 el 2026-12-14): toda Arma principal se sostiene con las dos manos, como un arma de infantería a escala de máquina.
+  - Lleva una empuñadura (`Montaje`, que va a `Agarre`) y un agarre delantero (`Agarre_Apoyo`) entre 4 y 6 studs por delante de la empuñadura.
+  - Mide al menos 18 studs de la culata a la boca, para que se lea como un arma de dos manos y no como una pistola.
+  - Se sostiene como un arma de infantería, nunca centrada bajo la cámara, con dos poses:
+    - **Descanso:** el arma cruza la panza en diagonal, con la boca hacia el frente izquierdo y un poco abajo, sin tapar la compuerta. Los modelos de partes se guardan en esta pose.
+    - **Disparo:** el arma sube al lado derecho, a la altura del hombro y junto a la cabina, con el cañón recto al frente y los dos codos abiertos.
+  - Dónde va el arma en cada pose está en `src/shared/Data/WeaponPoses.luau`, relativo al Root del chasis. Los brazos llegan a la empuñadura y a `Agarre_Apoyo` con IK de dos huesos (hombro, codo, muñeca). Cada cliente anima el cambio entre poses: el Armazón sube el arma al primer disparo y la baja 0,6 s después del último, con un tween Quad (`WeaponPoses.RAISE_TIME`, `LOWER_TIME`, `HOLD`). Las cajas de impacto de los brazos siguen la pose, en el servidor y en los clientes (decidido por RAccess17 el 2026-12-14).
+  - Los brazos comparten largo de hombro a codo y de codo a mano, y el izquierdo debe alcanzar el agarre delantero cruzando el cuerpo en las dos poses.
+  - Cada brazo lleva tres huesos con Motor6D en su carpeta `Rig`: `UpperArm` (articulación `Shoulder`), `Forearm` (`Elbow`) y `Hand` (`Wrist`). La hombrera queda en el `Root` del brazo y no se mueve al apuntar.
+  - El validador exige `Agarre_Apoyo` en cada Arma.
+  - Pendiente: la mano izquierda no tiene un Attachment de agarre propio, como el `Agarre` de la derecha. Hoy, dónde va la mano respecto a `Agarre_Apoyo` se mide del modelo del brazo izquierdo en la pose de descanso (`ArmPose.read`), así que solo vale para el Rifle con el que se armó. Antes de la segunda Arma, el brazo izquierdo necesita su Attachment de agarre en el hueso `Hand` y el validador debe exigirlo.
+  - Apuntado vertical (decidido por RAccess17 el 2026-12-14): el chasis se inclina en la cadera, con la articulación `Waist` (Motor6D del Root de movimiento al chasis), hasta 10° hacia donde mira el piloto. En la pose de disparo, el arma gira el resto alrededor de la línea de los hombros, hasta 40° más. Las piernas no se inclinan. Los límites están en `WeaponPoses` (`AIM_CHASSIS_PITCH`, `AIM_WEAPON_PITCH`). Las hitboxes del chasis se inclinan con él y la de piernas se queda con las piernas.
 - Calcomanías en Attachments `Calco_1` y `Calco_2`.
 - Los stats viven en el código, nunca en el modelo.
 

@@ -251,7 +251,8 @@ El servidor es la única fuente de verdad del daño; el cliente solo pide y dibu
 
 ### Hitboxes
 
-- Cada Armazón tiene 6 cajas invisibles y simples, una por zona de impacto (cabina, torso frontal, núcleo trasero, brazo derecho, brazo izquierdo, piernas), separadas del modelo decorativo de Parts. El kitbash nunca se usa para detectar impactos: sería injusto y caro.
+- Cada Armazón tiene 6 zonas de impacto (cabina, torso frontal, núcleo trasero, brazo derecho, brazo izquierdo, piernas) hechas con cajas invisibles y simples, separadas del modelo decorativo de Parts. Cada brazo usa dos cajas: `ArmR_Superior` para hombro y brazo superior, alineada con el torso, y `ArmR_Inferior` para antebrazo y mano, orientada a lo largo del antebrazo, porque al sostener el arma a dos manos forma una L y una sola caja taparía la cabina (decidido por RAccess17 el 2026-12-14). Las demás zonas usan una caja cada una. El kitbash nunca se usa para detectar impactos: sería injusto y caro.
+- Las cajas de los brazos siguen la pose del arma (decidido por RAccess17 el 2026-12-14): `_Superior` va con el hueso `UpperArm` y `_Inferior` con el `Forearm` (`HitZones.ARM_BONE`). Así, un brazo levantado en la pose de disparo recibe daño de brazo y no de cabina. La pose solo depende del contador de disparos del Armazón (`src/shared/Logic/WeaponPose.luau`). El servidor la guarda en el historial del rebobinado y coloca las cajas con el mismo IK que dibuja el cliente (`src/shared/Simulation/ArmPose.luau`). En cada cliente, las cajas van soldadas a los huesos que se dibujan.
 - La hitbox la define el chasis: mismo chasis, misma hitbox, sin importar brazos, piernas ni cosméticos. El Pesado es más grande y fácil de acertar a cambio de más Integridad.
 
 ### Remotes

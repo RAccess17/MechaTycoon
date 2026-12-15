@@ -41,3 +41,17 @@ event Hit {
 		At: vector,
 	},
 }
+
+-- Another Frame's shot, so every other client draws its tracer (docs/combate-controles.md,
+-- "Remotes": visual effects of other players go unreliable). The server's own ray for the
+-- shot, spread included; never sent to the shooter, who draws its shot at once.
+event ShotFx {
+	From: Server,
+	Type: Unreliable,
+	Call: SingleSync,
+	Data: struct {
+		Shooter: Instance(Player),
+		Origin: vector,
+		Direction: vector,
+	},
+}

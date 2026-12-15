@@ -92,6 +92,15 @@ test("zone multipliers apply", function()
 	equal(Weapon.damageAt(rifle, 10, HitZones.MULTIPLIER.Legs), 48)
 end)
 
+test("hitbox Part names map to their zone", function()
+	equal(HitZones.zoneOf("Core"), "Core")
+	equal(HitZones.zoneOf("ArmR_Superior"), "ArmR")
+	equal(HitZones.zoneOf("ArmL_Inferior"), "ArmL")
+	equal(HitZones.zoneOf("Arm"), nil)
+	equal(HitZones.zoneOf("Visual"), nil)
+	equal(HitZones.zoneOf("ArmR_A_B"), nil)
+end)
+
 test("PvP TTK against a Medium's front torso is between 7 and 9 s", function()
 	local integrity = MechaParts.chassis_medium_osric.integrity :: number
 	local ttk = Weapon.timeToDestroy(rifle, integrity, HitZones.MULTIPLIER.Front)

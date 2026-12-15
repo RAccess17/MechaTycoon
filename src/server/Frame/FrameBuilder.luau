@@ -17,6 +17,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
+local HitZones = require(ReplicatedStorage.Shared.Data.HitZones)
 local MechaParts = require(ReplicatedStorage.Shared.Data.MechaParts)
 local ShotGroups = require(ReplicatedStorage.Shared.Simulation.ShotGroups)
 local Weapons = require(ReplicatedStorage.Shared.Data.Weapons)
@@ -99,6 +100,42 @@ local function settle(model: Model)
 	end
 end
 
+-- Arm hitboxes ride on the arm bones they cover (HitZones.ARM_BONE) and the Legs box on the
+-- legs (HitZones.ON_LEGS), so on each client they follow the weapon pose and the chassis tilt
+-- it draws. Their welds move off the chassis Root, keeping the Rest offset they have now. The
+-- server never moves these parts: CombatService places the same boxes with ArmPose.
+local function rideArmBoxes(frame: Model, chassis: Model, legsRoot: BasePart)
+	local hitbox = chassis:FindFirstChild("Hitbox")
+	for _, box in if hitbox then hitbox:GetChildren() else {} do
+		local zone = HitZones.zoneOf(box.Name)
+		if not box:IsA("BasePart") or zone == nil then
+			continue
+		end
+		local suffix = string.match(box.Name, "_([^_]+)$")
+		local boneName = suffix and HitZones.ARM_BONE[suffix]
+		local carrier: BasePart? = nil
+		if (zone == "ArmR" or zone == "ArmL") and boneName then
+			local arm = frame:FindFirstChild(zone :: string)
+			local rig = arm and arm:FindFirstChild("Rig")
+			local bone = rig and rig:FindFirstChild(boneName :: string)
+			assert(bone and bone:IsA("BasePart"), `{zone} has no Rig/{boneName} for Hitbox/{box.Name}`)
+			carrier = bone
+		elseif HitZones.ON_LEGS[zone] then
+			-- Stays with the legs when the chassis tilts to aim.
+			carrier = legsRoot
+		end
+		if carrier == nil then
+			continue
+		end
+		for _, joint in chassis:GetDescendants() do
+			if joint:IsA("WeldConstraint") and (joint.Part0 == box or joint.Part1 == box) then
+				joint:Destroy()
+			end
+		end
+		weld(carrier, box)
+	end
+end
+
 local function placeholder(name: string, socket: Attachment): Part
 	local part = Instance.new("Part")
 	part.Name = name
@@ -173,7 +210,16 @@ function FrameBuilder.build(spec: Spec): (Model?, string?)
 
 	local chassisRoot = chassis.PrimaryPart :: BasePart
 	weld(root, legsRoot)
-	weld(root, chassisRoot)
+	-- Waist: the chassis rides on the movement Root through a hip joint at the legs' Montaje,
+	-- upright like the Root, so each client can tilt it toward the pilot's aim (MechaFx).
+	local hip = CFrame.new(findAttachment(legs, "Montaje").WorldPosition) * root.CFrame.Rotation
+	local waist = Instance.new("Motor6D")
+	waist.Name = "Waist"
+	waist.Part0 = root
+	waist.Part1 = chassisRoot
+	waist.C0 = root.CFrame:ToObjectSpace(hip)
+	waist.C1 = chassisRoot.CFrame:ToObjectSpace(hip)
+	waist.Parent = root
 	for _, pair in { { armR, "Anclaje_BrazoD", "ShoulderR" }, { armL, "Anclaje_BrazoI", "ShoulderL" } } do
 		local arm, socketName, jointName = pair[1] :: Model, pair[2] :: string, pair[3] :: string
 		local armRoot = arm.PrimaryPart :: BasePart
@@ -196,6 +242,7 @@ function FrameBuilder.build(spec: Spec): (Model?, string?)
 	for _, model in { legs, chassis, armR, armL, weapon } do
 		settle(model)
 	end
+	rideArmBoxes(frame, chassis, legsRoot)
 
 	-- Cockpit camera point, copied onto the movement Root so the camera and the shot ray
 	-- read it from there.

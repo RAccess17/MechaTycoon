@@ -8,6 +8,9 @@
 --   local report = ModelValidator.validateAll(ReplicatedStorage.Assets.MechaParts)
 
 local CollectionService = game:GetService("CollectionService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local HitZones = require(ReplicatedStorage.Shared.Data.HitZones)
 
 local ModelValidator = {}
 
@@ -28,12 +31,13 @@ local REQUIRED: { [Kind]: { string } } = {
 	Chassis = { "Anclaje_Piernas", "Anclaje_BrazoD", "Anclaje_BrazoI", "Anclaje_Hombro", "Anclaje_Nucleo", "Vista" },
 	Legs = { "Montaje" },
 	Arms = { "Montaje" },
-	Weapon = { "Montaje", "Boca" },
+	-- Weapons are two-handed: Montaje on the right hand's Agarre, Agarre_Apoyo for the left hand.
+	Weapon = { "Montaje", "Agarre_Apoyo", "Boca" },
 	Tactical = { "Montaje" },
 	Shoulder = { "Montaje" },
 }
 
-local ZONES = { "Cockpit", "Front", "Core", "ArmR", "ArmL", "Legs" }
+local ZONES = HitZones.ZONES
 local PAINT_ZONES = { Primario = true, Secundario = true, Acento = true, Luz = true }
 local FORBIDDEN_COLORS = { ["Bright blue"] = true, ["Lime green"] = true, ["Really red"] = true }
 local MAX_NEON_SHARE = 0.05
@@ -107,27 +111,31 @@ function ModelValidator.validate(model: Model, kind: Kind): { string }
 		end
 	end
 
-	-- Hitbox: chassis only, the six zones once each
+	-- Hitbox: chassis only, every zone covered by one or more boxes (Zone or Zone_Suffix)
 	local hitbox = model:FindFirstChild("Hitbox")
 	if kind == "Chassis" then
 		if hitbox == nil then
 			fail("missing the Hitbox folder")
 		else
-			for _, zone in ZONES do
-				local box = hitbox:FindFirstChild(zone)
-				if box == nil or not box:IsA("BasePart") then
-					fail(`Hitbox is missing zone {zone}`)
-				else
-					if box.Transparency ~= 1 or box.CanCollide or box.CanTouch or not box.CanQuery then
-						fail(`Hitbox/{zone} must be invisible, query-only (CanQuery on, CanCollide and CanTouch off)`)
-					end
-					if not CollectionService:HasTag(box, "AimTarget") then
-						fail(`Hitbox/{zone} needs the AimTarget tag`)
-					end
+			local covered: { [string]: boolean } = {}
+			for _, box in hitbox:GetChildren() do
+				local zone = HitZones.zoneOf(box.Name)
+				if zone == nil or not box:IsA("BasePart") then
+					fail(`Hitbox/{box.Name} is not a Part named after a zone`)
+					continue
+				end
+				covered[zone] = true
+				if box.Transparency ~= 1 or box.CanCollide or box.CanTouch or not box.CanQuery then
+					fail(`Hitbox/{box.Name} must be invisible, query-only (CanQuery on, CanCollide and CanTouch off)`)
+				end
+				if not CollectionService:HasTag(box, "AimTarget") then
+					fail(`Hitbox/{box.Name} needs the AimTarget tag`)
 				end
 			end
-			if #hitbox:GetChildren() ~= #ZONES then
-				fail(`Hitbox has {#hitbox:GetChildren()} children, expected {#ZONES}`)
+			for _, zone in ZONES do
+				if not covered[zone] then
+					fail(`Hitbox is missing zone {zone}`)
+				end
 			end
 		end
 	elseif hitbox then
