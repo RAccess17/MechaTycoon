@@ -232,6 +232,21 @@ function SerdesFunctions.WriteEVENT_Hit(Value: { Shooter: Player, Victim: Player
 	buffer.writef32(SendBuffer, BLOCK_START + 12, Vector.Z)
 end
 
+function SerdesFunctions.WriteEVENT_ShotFx(Value: { Shooter: Player, Origin: Vector3, Direction: Vector3 }): ()
+	-- Allocate BLOCK: 25 bytes
+	local BLOCK_START = Allocate(25)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 0)
+	table.insert(SendInstances, Value.Shooter or Null)
+	local Vector = Value.Origin
+	buffer.writef32(SendBuffer, BLOCK_START + 1, Vector.X)
+	buffer.writef32(SendBuffer, BLOCK_START + 5, Vector.Y)
+	buffer.writef32(SendBuffer, BLOCK_START + 9, Vector.Z)
+	local Vector = Value.Direction
+	buffer.writef32(SendBuffer, BLOCK_START + 13, Vector.X)
+	buffer.writef32(SendBuffer, BLOCK_START + 17, Vector.Y)
+	buffer.writef32(SendBuffer, BLOCK_START + 21, Vector.Z)
+end
+
 if not RunService:IsRunning() then
 	local NOOP = function() end
 	local Returns = table.freeze({
@@ -239,6 +254,12 @@ if not RunService:IsRunning() then
 		On = NOOP
 	},
 	Hit = {
+		Fire = NOOP,
+		FireAll = NOOP,
+		FireList = NOOP,
+		FireExcept = NOOP
+	},
+	ShotFx = {
 		Fire = NOOP,
 		FireAll = NOOP,
 		FireList = NOOP,
@@ -399,6 +420,43 @@ local Returns = table.freeze({
 				buffer.copy(SendBuffer, Position, Buffer, 0, Size)
 				table.move(Instances, 1, #Instances, #SendInstances + 1, SendInstances)
 				PlayersMap[Player] = Save()
+			end
+		end,
+	},
+	ShotFx = {
+		Fire = function(Player: Player, Value: { Shooter: Player, Origin: Vector3, Direction: Vector3 }): ()
+			Load()
+			SerdesFunctions.WriteEVENT_ShotFx(Value)
+			local Buffer = buffer.create(SendCursor)
+			buffer.copy(Buffer, 0, SendBuffer, 0, SendCursor)
+			Unreliable:FireClient(Player, Buffer, SendInstances)
+		end,
+		FireAll = function(Value: { Shooter: Player, Origin: Vector3, Direction: Vector3 }): ()
+			Load()
+			SerdesFunctions.WriteEVENT_ShotFx(Value)
+			local Buffer = buffer.create(SendCursor)
+			buffer.copy(Buffer, 0, SendBuffer, 0, SendCursor)
+			Unreliable:FireAllClients(Buffer, SendInstances)
+		end,
+		FireList = function(List: {Player}, Value: { Shooter: Player, Origin: Vector3, Direction: Vector3 }): ()
+			Load()
+			SerdesFunctions.WriteEVENT_ShotFx(Value)
+			local Buffer = buffer.create(SendCursor)
+			buffer.copy(Buffer, 0, SendBuffer, 0, SendCursor)
+			for _, Player in List do
+				Unreliable:FireClient(Player, Buffer, SendInstances)
+			end
+		end,
+		FireExcept = function(Except: Player, Value: { Shooter: Player, Origin: Vector3, Direction: Vector3 }): ()
+			Load()
+			SerdesFunctions.WriteEVENT_ShotFx(Value)
+			local Buffer = buffer.create(SendCursor)
+			buffer.copy(Buffer, 0, SendBuffer, 0, SendCursor)
+			for _, Player in Players:GetPlayers() do
+				if Player == Except then
+					continue
+				end
+				Unreliable:FireClient(Player, Buffer, SendInstances)
 			end
 		end,
 	},

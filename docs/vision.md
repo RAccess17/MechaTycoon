@@ -110,4 +110,4 @@ El look "vibecodeado" viene de usar lo que Roblox da por defecto. Estas reglas l
 
 ### Inspiración sin copiar
 
-De Titanfall se toman principios: movimiento fluido, dash con cargas, habilidades de núcleo que se llenan peleando y la llegada del mecha como momento épico. No se usan sus nombres (Titan, Pilot, Titanfall), diseños de chasis, logos ni su HUD. La terminología propia está en [direccion-arte.md](direccion-arte.md#terminología): "Armazón" para el mecha y "Operador" para el jugador.
+De Titanfall se toman principios: movimiento fluido, dash con cargas, habilidades de núcleo que se llenan peleando y la llegada del mecha como momento épico. También se inspira en la silueta de sus Titanes (humanoides sin cabeza, con la cabina en el pecho), sin copiar 1:1 ningún diseño concreto. No se usan sus nombres (Titan, Pilot, Titanfall), logos ni su HUD. La terminología propia está en [direccion-arte.md](direccion-arte.md#terminología): "Armazón" para el mecha y "Operador" para el jugador.

@@ -20,7 +20,7 @@ Objetivo: un Armazón gris que camina, corre, hace dash y dispara con Server Aut
 - [ ] `Workspace.AuthorityMode = Server`, StreamingEnabled, Input Action System con contextos Combate / Menú / Base y bindings de PC, mando y táctil. Hecho: Server Authority y contexto `Combat` con PC y mando. Falta: Menú, Base, táctil y alternar en L3.
 - [x] Armazón como `Character` del jugador al desplegar; módulo de movimiento en `src/shared/Simulation` con `BindToSimulation`: caminar, correr, dash, dash en carrera + estabilización (C7), salto corto, escalones de 4 studs. Probado en Studio sin latencia; la prueba de 150 ms va con el criterio de salida.
 - [x] Decidir `Humanoid` + `ControllerManager` o controlador propio, con una prueba de cada uno y nota en `docs/`. Decidido sin prueba comparativa: `ControllerManager` (ver arquitectura, T2).
-- [x] Hitboxes de 6 zonas por chasis con etiqueta `AimTarget`; historial de posiciones de 1 s. Hecho con la caja del Medio ajustada al marcador de posición gris; se reajusta con el blockout.
+- [x] Hitboxes de 6 zonas por chasis con etiqueta `AimTarget`; historial de posiciones de 1 s. Las cajas viven en la carpeta `Hitbox` del modelo del chasis.
 - [x] Rifle de Asalto hitscan: cliente reporta, servidor rebobina (máx. 250 ms) y valida; multiplicadores de zona; contador de sospecha. Probado con 2 clientes a 150 ms. Falta para el combate completo: escudo/blindaje, destrucción a 0 y marcador de acierto en cabina.
 - [ ] Un proyectil simulado en el servidor (Lanzacohetes) para probar el esquema C.
 - [ ] Cámara en primera persona desde la cabina, campo de visión, zoom, `LocalTransparencyModifier` del modelo propio salvo brazos. Hecho: cámara en `Vista`, FOV 80, modelo oculto, giro al 50 % en estabilización. Falta: zoom y brazos visibles.
@@ -29,8 +29,8 @@ Objetivo: un Armazón gris que camina, corre, hace dash y dispara con Server Aut
 
 **Arte** ([dirección de arte](direccion-arte.md))
 
-- [ ] Validador de modelos (nombres, `Root`, `Montaje`, `PaintZone`, colisiones, conteo de Parts por pieza).
-- [ ] Blockout del chasis Medio + piernas Bípedas + Rifle por MCP en `Workspace/_Taller`, primer ciclo completo de syncback.
+- [x] Validador de modelos (nombres, `Root`, `Montaje`, `PaintZone`, colisiones, conteo de Parts por pieza).
+- [x] Blockout del chasis Medio + piernas Bípedas + Rifle por MCP en `Workspace/_Taller`, primer ciclo completo de syncback.
 
 **Criterio de salida**
 

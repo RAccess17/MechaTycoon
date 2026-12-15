@@ -58,9 +58,9 @@ Todo Armazón parte de uno de 3 chasis: Ligero, Medio o Pesado. El chasis (torso
 
 | Pieza | Variante | Forma base | Función |
 | --- | --- | --- | --- |
-| Chasis | Ligero | Cabina estrecha y alta, hombros caídos, mucho hueco visible. Altura total 16 a 18 studs | Define hitbox, Integridad y qué Tácticos, Hombros y Núcleos se pueden equipar |
-| Chasis | Medio | Caja ancha con cabina adelantada, como una cabina de grúa. Altura total 20 studs | Igual |
-| Chasis | Pesado | Bloque bajo y ancho, cabina hundida entre blindaje, placas en capas. Altura total 22 a 24 studs | Igual |
+| Chasis | Ligero | Cabina estrecha y alta, hombros caídos, mucho hueco visible. Altura total 18 a 20 studs | Define hitbox, Integridad y qué Tácticos, Hombros y Núcleos se pueden equipar |
+| Chasis | Medio | Humanoide sin cabeza con torso en V suave: pecho ancho (11 studs) que se estrecha poco hacia una cintura gruesa (8 studs), compuerta de cabina blindada en el centro del pecho con un grupo de sensores, tope del pecho elevado con biseles a los lados y una cresta central, hombros relajados a la altura del centro del pecho y pegados al torso, con hombreras en caja compactas y un marco abierto de barras encima que queda por debajo del tope del torso, brazos abiertos hacia afuera con antebrazos y puños más grandes que el brazo superior, piernas largas, esbeltas y flexionadas. Piernas cerca de 2/3 de la altura (cadera a 16 studs) y torso 1/3; altura total unos 24 studs | Igual |
+| Chasis | Pesado | Bloque bajo y ancho, cabina hundida entre blindaje, placas en capas. Altura total 24 a 26 studs | Igual |
 | Piernas | Bípedas | Rodilla hacia adelante, pies anchos tipo zapata | Sidegrade: estándar, buen dash |
 | Piernas | Digitígradas | Rodilla hacia atrás, pie con garras | Sidegrade: salto y movilidad |
 | Piernas | Reforzadas | Bípedas cortas y anchas, postura abierta, blindaje de tanque, faldones y pistones a la vista | Sidegrade: Carga y Estabilidad altas, lentas |
@@ -77,15 +77,15 @@ Cada chasis lo hace un fabricante con su propio lenguaje visual, dentro del tono
 
 Proporciones de referencia, para que todos los Armazones compartan escala:
 
-- Altura total del Armazón: **18 a 24 studs** (el personaje de Roblox mide unos 5). Esto deja ver al Operador entrar en la cabina sin que el mecha llene la pantalla en móvil.
+- Altura total del Armazón: **18 a 26 studs** (el personaje de Roblox mide unos 5). Esto deja ver al Operador entrar en la cabina sin que el mecha llene la pantalla en móvil.
 - La cabina es un casco blindado sin ventanas. Su "rostro" es un grupo de sensores (cámaras, lidar, antenas) con un acento de luz, y cada fabricante los agrupa de forma distinta.
 - El centro de masa visual va bajo: piernas y pies más anchos de lo realista.
 
-Cómo no parecerse a Titanfall ni a otros mechas conocidos:
+Relación con Titanfall y otros mechas conocidos (decidido por RAccess17 el 2026-12-14):
 
-- Sin cabinas con cara humanoide ni "ojo" central único como rasgo principal.
-- Sin torsos en forma de V invertida con cabina frontal plana, que es el arquetipo más reconocible de esa saga.
-- La inspiración viene de maquinaria real (excavadoras, grúas portuarias, montacargas, tractores agrícolas), no de otros juegos. Antes de dar por buena una parte, se compara su silueta con referencias de mechas conocidos y se cambia si recuerda a uno concreto.
+- La silueta sigue de cerca a los Titanes: humanoide sin cabeza, torso en V con la compuerta de cabina en el centro del pecho, hombros altos, brazos largos y gruesos, piernas flexionadas y postura encorvada.
+- Lo único prohibido es la copia 1:1: ningún Armazón ni pieza reproduce un diseño concreto de otro juego (mismas formas, proporciones y detalles juntos).
+- Los detalles salen de maquinaria real (excavadoras, grúas portuarias, montacargas, tractores agrícolas), y cada fabricante mantiene su propio lenguaje visual.
 
 ## Reglas de construcción con Parts
 
@@ -98,7 +98,19 @@ Los nombres siguen el [doc de mechas y partes](mechas-y-partes.md), que es la fu
 - `Root`: Part invisible (Transparency 1) que es el PrimaryPart y el pivote. Tamaño = caja de colisión de la pieza.
 - `Visual`: carpeta con todas las Parts decorativas, soldadas a `Root` con WeldConstraint, `Massless = true`, `CanCollide`, `CanTouch` y `CanQuery` en false.
 - `Hitbox`: solo en el chasis, Parts invisibles de formas simples. Mismo chasis, misma hitbox, sin importar piernas ni cosméticos.
-- Attachments: el chasis trae sockets para brazos, piernas, Hombro y Núcleo; cada pieza que se encaja lleva `Montaje`. El arma se suelda a `Agarre` en la mano derecha y el Táctico va en `Montaje_Tactico` en el antebrazo izquierdo. Las articulaciones animadas (cadera, rodilla, hombro) usan Motor6D.
+- Attachments: el chasis trae sockets para brazos, piernas, Hombro y Núcleo; cada pieza que se encaja lleva `Montaje`. El arma se suelda a `Agarre` en la mano derecha, la mano izquierda toma su `Agarre_Apoyo` y el Táctico va en `Montaje_Tactico` en el antebrazo izquierdo. Las articulaciones animadas (cadera, rodilla, hombro) usan Motor6D.
+- Armas a dos manos (decidido por RAccess17 el 2026-12-14): toda Arma principal se sostiene con las dos manos, como un arma de infantería a escala de máquina.
+  - Lleva una empuñadura (`Montaje`, que va a `Agarre`) y un agarre delantero (`Agarre_Apoyo`) entre 4 y 6 studs por delante de la empuñadura.
+  - Mide al menos 18 studs de la culata a la boca, para que se lea como un arma de dos manos y no como una pistola.
+  - Se sostiene como un arma de infantería, nunca centrada bajo la cámara, con dos poses:
+    - **Descanso:** el arma cruza la panza en diagonal, con la boca hacia el frente izquierdo y un poco abajo, sin tapar la compuerta. Los modelos de partes se guardan en esta pose.
+    - **Disparo:** el arma sube al lado derecho, a la altura del hombro y junto a la cabina, con el cañón recto al frente y los dos codos abiertos.
+  - Dónde va el arma en cada pose está en `src/shared/Data/WeaponPoses.luau`, relativo al Root del chasis. Los brazos llegan a la empuñadura y a `Agarre_Apoyo` con IK de dos huesos (hombro, codo, muñeca). Cada cliente anima el cambio entre poses: el Armazón sube el arma al primer disparo y la baja 0,6 s después del último, con un tween Quad (`WeaponPoses.RAISE_TIME`, `LOWER_TIME`, `HOLD`). Las cajas de impacto de los brazos siguen la pose, en el servidor y en los clientes (decidido por RAccess17 el 2026-12-14).
+  - Los brazos comparten largo de hombro a codo y de codo a mano, y el izquierdo debe alcanzar el agarre delantero cruzando el cuerpo en las dos poses.
+  - Cada brazo lleva tres huesos con Motor6D en su carpeta `Rig`: `UpperArm` (articulación `Shoulder`), `Forearm` (`Elbow`) y `Hand` (`Wrist`). La hombrera queda en el `Root` del brazo y no se mueve al apuntar.
+  - El validador exige `Agarre_Apoyo` en cada Arma.
+  - Pendiente: la mano izquierda no tiene un Attachment de agarre propio, como el `Agarre` de la derecha. Hoy, dónde va la mano respecto a `Agarre_Apoyo` se mide del modelo del brazo izquierdo en la pose de descanso (`ArmPose.read`), así que solo vale para el Rifle con el que se armó. Antes de la segunda Arma, el brazo izquierdo necesita su Attachment de agarre en el hueso `Hand` y el validador debe exigirlo.
+  - Apuntado vertical (decidido por RAccess17 el 2026-12-14): el chasis se inclina en la cadera, con la articulación `Waist` (Motor6D del Root de movimiento al chasis), hasta 10° hacia donde mira el piloto. En la pose de disparo, el arma gira el resto alrededor de la línea de los hombros, hasta 40° más. Las piernas no se inclinan. Los límites están en `WeaponPoses` (`AIM_CHASSIS_PITCH`, `AIM_WEAPON_PITCH`). Las hitboxes del chasis se inclinan con él y la de piernas se queda con las piernas.
 - Calcomanías en Attachments `Calco_1` y `Calco_2`.
 - Los stats viven en el código, nunca en el modelo.
 
@@ -198,7 +210,7 @@ No hay fábrica ni droppers: la base es un servidor compartido y zona segura don
 
 ### Zona PvE (escala de Armazón)
 
-- Ruinas industriales: refinerías, puertos, canteras. Todo construido para que un Armazón de 20 studs quepa: pasos de **30 studs de ancho mínimo** y coberturas de 10 a 15 studs de alto.
+- Ruinas industriales: refinerías, puertos, canteras. Todo construido para que un Armazón de 24 studs quepa: pasos de **30 studs de ancho mínimo** y coberturas de 10 a 15 studs de alto.
 - Enemigos (drones, torretas, Armazones enemigos) con la misma paleta pero un color de acento propio (por ejemplo rojo `#B8322A`) que nunca usan los jugadores.
 - Terreno de Roblox (Terrain) para el suelo, con Parts encima para estructuras. Brushtool para esparcir rocas, chatarra y escombros.
 

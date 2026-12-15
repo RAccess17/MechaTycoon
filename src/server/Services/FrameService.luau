@@ -5,6 +5,7 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Build = require(ReplicatedStorage.Shared.Logic.Build)
@@ -14,6 +15,7 @@ local DataService = require(script.Parent.DataService)
 local FrameBuilder = require(script.Parent.Parent.Frame.FrameBuilder)
 local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
 local MechaParts = require(ReplicatedStorage.Shared.Data.MechaParts)
+local ModelValidator = require(script.Parent.Parent.Frame.ModelValidator)
 
 local FrameService = {}
 
@@ -47,13 +49,16 @@ function FrameService.deploy(player: Player): string?
 	end
 
 	local old = player.Character
-	local model = FrameBuilder.build({
+	local model, buildProblem = FrameBuilder.build({
 		slots = loadout.slots,
 		weight = Build.totals(loadout.slots, MechaParts).weight,
 		at = spawnPoint(),
 	})
+	if model == nil then
+		return buildProblem or "the Frame could not be built"
+	end
 	model.Name = player.Name
-	CombatService.resetIntegrity(player, loadout.slots.Chassis)
+	CombatService.registerFrame(player, model, loadout.slots.Chassis)
 	model.Parent = Workspace
 	player.Character = model
 	if old and old ~= model then
@@ -74,7 +79,24 @@ function FrameService.Init()
 	Players.CharacterAutoLoads = false
 end
 
+-- In Studio, every part model is checked against the art rules when the session starts.
+local function validateAssets()
+	local assets = ReplicatedStorage:FindFirstChild("Assets")
+	local mechaParts = assets and assets:FindFirstChild("MechaParts")
+	if mechaParts == nil then
+		warn("[FrameService] no Assets/MechaParts: Frames cannot be built")
+		return
+	end
+	local problems = ModelValidator.validateAll(mechaParts)
+	for _, problem in problems do
+		warn(`[ModelValidator] {problem}`)
+	end
+end
+
 function FrameService.Start()
+	if RunService:IsStudio() then
+		validateAssets()
+	end
 	FrameSimulation.start()
 	Players.PlayerAdded:Connect(giveInputs)
 	DataService.ProfileLoaded:Connect(onProfileLoaded)

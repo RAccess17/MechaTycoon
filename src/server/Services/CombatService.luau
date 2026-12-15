@@ -5,7 +5,9 @@
 -- what it saw the shot hit, with the ray its screen fired. The server checks that ray is its
 -- own shot give or take a frame of aim motion, rewinds the target (at most 250 ms) to where
 -- the shooter saw it, casts the ray against the rewound hitboxes, checks range and line of
--- sight, and decides zone and damage. Anything that does not add up is dropped silently
+-- sight, and decides zone and damage. The chassis boxes follow the tilt of the target's aim and
+-- the arm boxes its weapon pose at that moment (Logic/WeaponPose, Simulation/ArmPose), as they do on the shooter's screen.
+-- Anything that does not add up is dropped silently
 -- and counted as suspicion.
 
 local Players = game:GetService("Players")
@@ -13,6 +15,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
+local ArmPose = require(ReplicatedStorage.Shared.Simulation.ArmPose)
 local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
 local HitZones = require(ReplicatedStorage.Shared.Data.HitZones)
 local Hitscan = require(ReplicatedStorage.Shared.Logic.Hitscan)
@@ -21,6 +24,7 @@ local MechaParts = require(ReplicatedStorage.Shared.Data.MechaParts)
 local Net = require(ReplicatedStorage.Shared.Net.Server)
 local ShotGroups = require(ReplicatedStorage.Shared.Simulation.ShotGroups)
 local Weapon = require(ReplicatedStorage.Shared.Logic.Weapon)
+local WeaponPose = require(ReplicatedStorage.Shared.Logic.WeaponPose)
 local Weapons = require(ReplicatedStorage.Shared.Data.Weapons)
 
 local CombatService = {}
@@ -44,7 +48,22 @@ local SIGHT_MARGIN = 0.5
 local PAIRING_WINDOW = 0.5
 local INTEGRITY = "Integrity" -- attribute on the Player (not predicted, so writable here)
 
-type Sample = { t: number, cframe: CFrame, dashGuard: boolean }
+-- `pose` is the weapon pose blend (0 Rest, 1 Fire), `pitch` the pilot's vertical aim.
+type Sample = { t: number, cframe: CFrame, dashGuard: boolean, pose: number, pitch: number }
+-- A hitbox read once from the assembled Frame, at `offset` from what carries it: the movement
+-- Root (legs), the chassis Root (tilts with the aim) or an arm bone (follows the pose).
+type Box = {
+	zone: HitZones.Zone,
+	offset: CFrame,
+	half: Vector3,
+	carrier: "Root" | "Chassis" | "Bone",
+	arm: ArmPose.ArmName?,
+	bone: ArmPose.BoneName?,
+}
+type Body = {
+	boxes: { Box },
+	rig: ArmPose.Rig?,
+}
 type ShotRecord = { t: number, origin: Vector3, direction: Vector3, weapon: string }
 type Report = {
 	at: number,
@@ -67,6 +86,9 @@ local history: { [Player]: { Sample } } = {}
 local shots: { [Player]: { [number]: ShotRecord } } = {}
 local pending: { [Player]: { [number]: Report } } = {}
 local suspicion: { [Player]: number } = {}
+local bodies: { [Player]: Body } = {}
+local shotFx: { { player: Player, origin: Vector3, direction: Vector3 } } = {}
+local poses: { [Player]: WeaponPose.State } = {}
 
 local function suspect(player: Player, reason: string)
 	suspicion[player] = (suspicion[player] or 0) + 1
@@ -91,6 +113,14 @@ local function recordHistory()
 				samples = {}
 				history[player] = samples
 			end
+			local pose = poses[player]
+			if pose == nil then
+				pose = WeaponPose.new()
+				poses[player] = pose
+			end
+			local shotCount = root:GetAttribute(Attr.Shots)
+			local alpha = WeaponPose.step(pose, if type(shotCount) == "number" then shotCount else 0, now)
+			local aim = root:GetAttribute(Attr.AimPitch)
 			local dashAge = root:GetAttribute(Attr.DashAge)
 			local dashLeft = root:GetAttribute(Attr.DashLeft)
 			table.insert(samples, {
@@ -100,6 +130,8 @@ local function recordHistory()
 					and dashLeft > 0
 					and type(dashAge) == "number"
 					and dashAge <= Locomotion.DASH_DAMAGE_REDUCTION_WINDOW,
+				pose = alpha,
+				pitch = if type(aim) == "number" then aim else 0,
 			})
 			while samples[1] and samples[1].t < now - HISTORY_SECONDS do
 				table.remove(samples, 1)
@@ -109,13 +141,14 @@ local function recordHistory()
 end
 
 -- Where `player`'s Root was when the shooter saw it at `seen`, searching back from
--- `shotTime` up to MAX_REWIND. Interpolates between samples.
-local function rewind(player: Player, shotTime: number, seen: Vector3): (CFrame?, boolean, number)
+-- `shotTime` up to MAX_REWIND, with its dash guard, weapon pose and aim pitch. Interpolates
+-- between samples.
+local function rewind(player: Player, shotTime: number, seen: Vector3): (CFrame?, boolean, number, number, number)
 	local samples = history[player]
 	if samples == nil then
-		return nil, false, math.huge
+		return nil, false, math.huge, WeaponPose.REST, 0
 	end
-	local best: CFrame?, bestGuard, bestDistance = nil, false, math.huge
+	local best: CFrame?, bestGuard, bestDistance, bestPose, bestPitch = nil, false, math.huge, WeaponPose.REST, 0
 	for i = 2, #samples do
 		local a, b = samples[i - 1], samples[i]
 		if b.t >= shotTime - MAX_REWIND and a.t <= shotTime + FRAME then
@@ -125,24 +158,46 @@ local function rewind(player: Player, shotTime: number, seen: Vector3): (CFrame?
 				best = a.cframe:Lerp(b.cframe, t)
 				bestGuard = if t < 0.5 then a.dashGuard else b.dashGuard
 				bestDistance = distance
+				bestPose = a.pose + (b.pose - a.pose) * t
+				bestPitch = a.pitch + (b.pitch - a.pitch) * t
 			end
 		end
 	end
-	return best, bestGuard, bestDistance
+	return best, bestGuard, bestDistance, bestPose, bestPitch
 end
 
--- The zone the ray hits first on a Frame whose Root is at `root`, and the distance to it.
-local function hitZone(chassisId: string, root: CFrame, origin: Vector3, direction: Vector3): (HitZones.Zone?, number)
-	local chassis = MechaParts[chassisId]
-	local layout = HitZones.layoutFor(chassis and chassis.chassisClass)
-	-- The layout is measured from the ground; the Root's center is ROOT_HEIGHT above it.
-	local ground = root * CFrame.new(0, -HitZones.ROOT_HEIGHT, 0)
+-- The zone the ray hits first on `target`'s Frame with its Root at `root`, its weapon in
+-- `pose` and its aim at `pitch`, and the distance.
+local function hitZone(
+	target: Player,
+	root: CFrame,
+	pose: number,
+	pitch: number,
+	origin: Vector3,
+	direction: Vector3
+): (HitZones.Zone?, number)
+	local body = bodies[target]
+	if body == nil then
+		return nil, math.huge
+	end
+	local rig = body.rig
+	local chassisPitch, weaponPitch = WeaponPose.splitPitch(pitch)
+	local chassis = if rig then root * ArmPose.chassis(rig, chassisPitch) else root
+	local bones: { [ArmPose.ArmName]: ArmPose.Bones } = {}
 	local bestZone: HitZones.Zone?, bestDistance = nil, math.huge
-	for _, box in layout do
-		local boxFrame = ground * CFrame.new(box.at[1], box.at[2], box.at[3])
+	for _, box in body.boxes do
+		local boxFrame = root * box.offset
+		local arm, bone = box.arm, box.bone
+		if box.carrier == "Chassis" then
+			boxFrame = chassis * box.offset
+		elseif box.carrier == "Bone" and arm and bone and rig then
+			local armBones = bones[arm] or ArmPose.bones(rig, arm, pose, weaponPitch)
+			bones[arm] = armBones
+			boxFrame = chassis * armBones[bone] * box.offset
+		end
 		local o = boxFrame:PointToObjectSpace(origin)
 		local d = boxFrame:VectorToObjectSpace(direction)
-		local distance = Hitscan.rayBox(o.X, o.Y, o.Z, d.X, d.Y, d.Z, box.size[1] / 2, box.size[2] / 2, box.size[3] / 2)
+		local distance = Hitscan.rayBox(o.X, o.Y, o.Z, d.X, d.Y, d.Z, box.half.X, box.half.Y, box.half.Z)
 		if distance and distance < bestDistance then
 			bestZone, bestDistance = box.zone, distance
 		end
@@ -178,11 +233,11 @@ local function resolve(shooter: Player, shot: ShotRecord, report: Report)
 	end
 	local origin = report.origin
 
-	local cframe, dashGuard, offset = rewind(target, shot.t, report.seen)
+	local cframe, dashGuard, offset, pose, pitch = rewind(target, shot.t, report.seen)
 	if cframe == nil or offset > SEEN_TOLERANCE then
 		return suspect(shooter, `target was never at the reported spot (off by {math.floor(offset * 10) / 10})`)
 	end
-	local zone, distance = hitZone(targetRoot:GetAttribute(Attr.Chassis) :: string, cframe, origin, direction)
+	local zone, distance = hitZone(target, cframe, pose, pitch, origin, direction)
 	if zone == nil then
 		return suspect(shooter, "the shot's ray misses the rewound hitboxes")
 	end
@@ -220,6 +275,9 @@ local function onShot(player: Player, shotId: number, origin: Vector3, direction
 	if root == nil then
 		return
 	end
+	-- Every other client draws this shot's tracer; the shooter already drew it. Remotes cannot
+	-- fire inside a simulation callback, so it goes out after the step (sendShotFx).
+	table.insert(shotFx, { player = player, origin = origin, direction = direction })
 	local record =
 		{ t = time(), origin = origin, direction = direction, weapon = root:GetAttribute(Attr.Weapon) :: string }
 	local reports = pending[player]
@@ -264,6 +322,15 @@ local function onReport(player: Player, value: ShotReport)
 	reports[value.Shot] = report
 end
 
+local function sendShotFx()
+	for _, fx in shotFx do
+		if fx.player.Parent then
+			Net.ShotFx.FireExcept(fx.player, { Shooter = fx.player, Origin = fx.origin, Direction = fx.direction })
+		end
+	end
+	table.clear(shotFx)
+end
+
 -- Drops shots nobody reported (misses) and reports whose shot never fired on the server.
 -- The second is normal now and then: a client can predict a shot that a correction undoes.
 local function expire()
@@ -284,8 +351,47 @@ local function expire()
 	end
 end
 
--- Sets the Integrity a freshly deployed Frame starts with.
-function CombatService.resetIntegrity(player: Player, chassisId: string)
+-- Called for a freshly built Frame, still in Rest and untilted: reads its hitboxes (the
+-- chassis model's Hitbox folder), each relative to what carries it (the movement Root for the
+-- legs, the chassis Root, or an arm bone), and resets its Integrity.
+function CombatService.registerFrame(player: Player, frame: Model, chassisId: string)
+	local root = frame.PrimaryPart :: BasePart
+	local rig = ArmPose.read(frame)
+	local chassisRoot = rig and rig.chassisRoot
+	local list: { Box } = {}
+	local chassisModel = frame:FindFirstChild("Chassis")
+	local hitbox = chassisModel and chassisModel:FindFirstChild("Hitbox")
+	for _, part in if hitbox then hitbox:GetChildren() else {} do
+		local zone = HitZones.zoneOf(part.Name)
+		if zone == nil or not part:IsA("BasePart") then
+			continue
+		end
+		local suffix = string.match(part.Name, "_([^_]+)$")
+		local bone = suffix and HitZones.ARM_BONE[suffix]
+		local half = part.Size / 2
+		if rig and chassisRoot and bone and (zone == "ArmR" or zone == "ArmL") then
+			local restBone = ArmPose.bones(rig, zone, WeaponPose.REST, 0)[bone]
+			local inChassis = chassisRoot.CFrame:ToObjectSpace(part.CFrame)
+			local offset = restBone:ToObjectSpace(inChassis)
+			table.insert(
+				list,
+				{ zone = zone, offset = offset, half = half, carrier = "Bone" :: "Bone", arm = zone, bone = bone }
+			)
+		elseif chassisRoot and not HitZones.ON_LEGS[zone] then
+			local offset = chassisRoot.CFrame:ToObjectSpace(part.CFrame)
+			table.insert(list, { zone = zone, offset = offset, half = half, carrier = "Chassis" :: "Chassis" })
+		else
+			table.insert(list, {
+				zone = zone,
+				offset = root.CFrame:ToObjectSpace(part.CFrame),
+				half = half,
+				carrier = "Root" :: "Root",
+			})
+		end
+	end
+	bodies[player] = { boxes = list, rig = rig }
+	history[player] = nil
+	poses[player] = nil
 	local chassis = MechaParts[chassisId]
 	player:SetAttribute(INTEGRITY, chassis and chassis.integrity or 0)
 end
@@ -303,6 +409,7 @@ function CombatService.Start()
 	Net.ShotReport.On(onReport)
 	RunService.PostSimulation:Connect(function()
 		recordHistory()
+		sendShotFx()
 		expire()
 	end)
 	Players.PlayerRemoving:Connect(function(player)
@@ -310,6 +417,8 @@ function CombatService.Start()
 		shots[player] = nil
 		pending[player] = nil
 		suspicion[player] = nil
+		bodies[player] = nil
+		poses[player] = nil
 	end)
 end
 

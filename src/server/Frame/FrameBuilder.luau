@@ -1,11 +1,19 @@
 --!strict
--- Builds a deployable Frame: the Character model with Humanoid + ControllerManager.
--- Phase 0 uses a gray placeholder made of Parts in code (Medium chassis, 20 studs tall,
--- docs/direccion-arte.md). It is replaced by the syncback blockout from
--- ReplicatedStorage/Assets/MechaParts once the chassis, legs and Rifle models exist; the
--- Root, sensor and controller setup below stays.
+-- Builds a deployable Frame: the Character model with Humanoid + ControllerManager, dressed
+-- with the part models from ReplicatedStorage/Assets/MechaParts (docs/mechas-y-partes.md,
+-- "Ensamblaje con Parts").
+--
+-- Bodies: the Frame moves and collides with one code-built movement Root (7 x 10 x 6, its
+-- center 9 studs up), the body every movement test was tuned on. Each part model's own Root
+-- is its pivot and its box for the validator; once assembled it does not collide or weigh
+-- (decided by RAccess17 on 2026-12-14).
+--
+-- Sockets: legs stand on the ground under the movement Root; the chassis fits its
+-- Anclaje_Piernas onto the legs' Montaje; each arm's Montaje goes on Anclaje_BrazoD /
+-- Anclaje_BrazoI through a Motor6D (the arm will turn to aim); the weapon's Montaje goes on
+-- the right hand's Agarre. Tactical and Shoulder stay code-built boxes on Montaje_Tactico
+-- and Anclaje_Hombro until their models exist.
 
-local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
@@ -19,58 +27,20 @@ local FrameBuilder = {}
 local Attr = FrameSimulation.Attr
 
 local STEEL = Color3.fromHex("4A4F55")
-local CHARCOAL = Color3.fromHex("1E2124")
 local ACCENT = Color3.fromHex("D9A43A")
-local COCKPIT_LIGHT = Color3.fromHex("FF8A3D")
 
--- Root spans 4 to 14 studs above the ground: the legs below it do not collide, so any
--- step up to 4 studs passes under the Root and the ground controller lifts the Frame.
-local ROOT_SIZE = Vector3.new(7, 10, 6)
-local ROOT_HEIGHT = HitZones.ROOT_HEIGHT -- center of the Root above the ground
+-- The movement Root spans 4 to 22 studs above the ground (a Medium Frame stands about 24 tall,
+-- with 16-stud legs): the legs below it do not collide, so any step up to 4 studs passes under
+-- the Root and the ground controller lifts the Frame.
+local ROOT_SIZE = Vector3.new(8, 18, 7)
+local ROOT_HEIGHT = 13 -- center of the movement Root above the ground
 local GROUND_OFFSET = 4 -- tuned in the Phase 0 playtest
-local SENSOR_REACH = 11
+local SENSOR_REACH = 15 -- from the Root's center to 2 studs below the ground
 
-type Piece = { name: string, size: Vector3, at: Vector3, color: Color3, material: Enum.Material? }
-
--- Positions are from the ground under the Frame's center; -Z is forward.
-local PIECES: { Piece } = {
-	{ name = "FootL", size = Vector3.new(3, 1, 4.5), at = Vector3.new(-2.8, 0.5, -0.4), color = CHARCOAL },
-	{ name = "FootR", size = Vector3.new(3, 1, 4.5), at = Vector3.new(2.8, 0.5, -0.4), color = CHARCOAL },
-	{ name = "ShinL", size = Vector3.new(2.2, 5, 2.2), at = Vector3.new(-2.8, 3.5, -0.6), color = STEEL },
-	{ name = "ShinR", size = Vector3.new(2.2, 5, 2.2), at = Vector3.new(2.8, 3.5, -0.6), color = STEEL },
-	{ name = "ThighL", size = Vector3.new(2.4, 5, 2.4), at = Vector3.new(-2.8, 8.5, 0.2), color = STEEL },
-	{ name = "ThighR", size = Vector3.new(2.4, 5, 2.4), at = Vector3.new(2.8, 8.5, 0.2), color = STEEL },
-	{ name = "Hips", size = Vector3.new(7.5, 2, 5), at = Vector3.new(0, 12, 0), color = CHARCOAL },
-	{ name = "Torso", size = Vector3.new(9, 5, 7), at = Vector3.new(0, 15.5, 0.5), color = STEEL },
-	{ name = "Cockpit", size = Vector3.new(6, 3, 4), at = Vector3.new(0, 17.5, -4.5), color = STEEL },
-	{
-		name = "Sensors",
-		size = Vector3.new(1.6, 0.6, 0.4),
-		at = Vector3.new(1.2, 18.2, -6.6),
-		color = COCKPIT_LIGHT,
-		material = Enum.Material.Neon,
-	},
-	{ name = "ShoulderPod", size = Vector3.new(2.6, 2, 4), at = Vector3.new(-4, 19, 1), color = ACCENT },
-	{ name = "ArmR", size = Vector3.new(1.8, 5, 1.8), at = Vector3.new(5.6, 14.5, -0.5), color = STEEL },
-	{ name = "ArmL", size = Vector3.new(1.8, 5, 1.8), at = Vector3.new(-5.6, 14.5, -0.5), color = STEEL },
-	{ name = "Rifle", size = Vector3.new(1.2, 1.4, 7), at = Vector3.new(5.6, 12, -3), color = CHARCOAL },
-	{ name = "TacticalPod", size = Vector3.new(2, 2, 2.5), at = Vector3.new(-6.4, 12.5, -1), color = ACCENT },
+local PLACEHOLDERS = {
+	Tactical = Vector3.new(2, 2, 2.5),
+	Shoulder = Vector3.new(2.6, 2, 4),
 }
-
--- Cockpit camera point. Not named in the specs yet; documented in docs/arquitectura-tecnica.md.
-local VISTA_HEIGHT = 18
-local VISTA_FORWARD = -5.5
-
-local function newPart(name: string, size: Vector3, color: Color3, material: Enum.Material?): Part
-	local part = Instance.new("Part")
-	part.Name = name
-	part.Size = size
-	part.Color = color
-	part.Material = material or Enum.Material.Metal
-	part.TopSurface = Enum.SurfaceType.Smooth
-	part.BottomSurface = Enum.SurfaceType.Smooth
-	return part
-end
 
 export type Spec = {
 	slots: { [string]: string },
@@ -78,59 +48,207 @@ export type Spec = {
 	at: CFrame, -- where the Frame's feet stand
 }
 
--- Returns the unparented Frame model.
-function FrameBuilder.build(spec: Spec): Model
-	local model = Instance.new("Model")
-	model.Name = "Frame"
-	model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
+local function asset(path: string): Model?
+	local node: Instance? = ReplicatedStorage:FindFirstChild("Assets")
+	for name in string.gmatch(path, "[^/]+") do
+		node = node and node:FindFirstChild(name)
+	end
+	return if node and node:IsA("Model") and node.PrimaryPart then node else nil
+end
+
+-- Moves the whole model so its Root ends up at `rootCFrame`.
+local function placeRoot(model: Model, rootCFrame: CFrame)
+	local root = model.PrimaryPart :: BasePart
+	model:PivotTo(rootCFrame * root.CFrame:ToObjectSpace(model:GetPivot()))
+end
+
+local function findAttachment(model: Model, name: string): Attachment
+	local found = model:FindFirstChild(name, true)
+	assert(found and found:IsA("Attachment"), `{model.Name} has no Attachment {name}`)
+	return found
+end
+
+-- Places `child` so its Attachment `own` sits on the world CFrame `socket`.
+local function fit(child: Model, own: string, socket: CFrame)
+	local root = child.PrimaryPart :: BasePart
+	local mount = findAttachment(child, own)
+	placeRoot(child, socket * root.CFrame:ToObjectSpace(mount.WorldCFrame):Inverse())
+end
+
+local function weld(a: BasePart, b: BasePart)
+	local joint = Instance.new("WeldConstraint")
+	joint.Part0 = a
+	joint.Part1 = b
+	joint.Parent = b
+end
+
+-- Every part of an assembled model rides on the movement Root: no mass, no collisions.
+-- Only hitboxes answer raycasts.
+local function settle(model: Model)
+	for _, item in model:GetDescendants() do
+		if item:IsA("BasePart") then
+			item.Anchored = false
+			item.Massless = true
+			item.CanCollide = false
+			item.CanTouch = false
+			local isHitbox = item.Parent ~= nil and item.Parent.Name == "Hitbox"
+			item.CanQuery = isHitbox
+			if isHitbox then
+				item.CollisionGroup = ShotGroups.HITBOX
+			end
+		end
+	end
+end
+
+-- Arm hitboxes ride on the arm bones they cover (HitZones.ARM_BONE) and the Legs box on the
+-- legs (HitZones.ON_LEGS), so on each client they follow the weapon pose and the chassis tilt
+-- it draws. Their welds move off the chassis Root, keeping the Rest offset they have now. The
+-- server never moves these parts: CombatService places the same boxes with ArmPose.
+local function rideArmBoxes(frame: Model, chassis: Model, legsRoot: BasePart)
+	local hitbox = chassis:FindFirstChild("Hitbox")
+	for _, box in if hitbox then hitbox:GetChildren() else {} do
+		local zone = HitZones.zoneOf(box.Name)
+		if not box:IsA("BasePart") or zone == nil then
+			continue
+		end
+		local suffix = string.match(box.Name, "_([^_]+)$")
+		local boneName = suffix and HitZones.ARM_BONE[suffix]
+		local carrier: BasePart? = nil
+		if (zone == "ArmR" or zone == "ArmL") and boneName then
+			local arm = frame:FindFirstChild(zone :: string)
+			local rig = arm and arm:FindFirstChild("Rig")
+			local bone = rig and rig:FindFirstChild(boneName :: string)
+			assert(bone and bone:IsA("BasePart"), `{zone} has no Rig/{boneName} for Hitbox/{box.Name}`)
+			carrier = bone
+		elseif HitZones.ON_LEGS[zone] then
+			-- Stays with the legs when the chassis tilts to aim.
+			carrier = legsRoot
+		end
+		if carrier == nil then
+			continue
+		end
+		for _, joint in chassis:GetDescendants() do
+			if joint:IsA("WeldConstraint") and (joint.Part0 == box or joint.Part1 == box) then
+				joint:Destroy()
+			end
+		end
+		weld(carrier, box)
+	end
+end
+
+local function placeholder(name: string, socket: Attachment): Part
+	local part = Instance.new("Part")
+	part.Name = name
+	part.Size = PLACEHOLDERS[name]
+	part.Color = ACCENT
+	part.Material = Enum.Material.Metal
+	part.CFrame = socket.WorldCFrame
+	part.Massless = true
+	part.CanCollide = false
+	part.CanTouch = false
+	part.CanQuery = false
+	weld(socket.Parent :: BasePart, part)
+	return part
+end
+
+local function clonePart(path: string, name: string, frame: Model): (Model?, string?)
+	local source = asset(path)
+	if source == nil then
+		return nil, `missing model Assets/{path}`
+	end
+	local model = source:Clone()
+	model.Name = name
+	model:SetAttribute("PartPath", path)
+	model.Parent = frame
+	return model, nil
+end
+
+-- Returns the unparented Frame model, or why it could not be built.
+function FrameBuilder.build(spec: Spec): (Model?, string?)
+	local chassisData = MechaParts[spec.slots.Chassis]
+	local legsData = MechaParts[spec.slots.Legs]
+	local weaponData = MechaParts[spec.slots.Weapon]
+	if chassisData == nil or legsData == nil or weaponData == nil or chassisData.arms == nil then
+		return nil, "unknown parts in the build"
+	end
+	local arms = chassisData.arms :: { right: string, left: string }
+
+	local frame = Instance.new("Model")
+	frame.Name = "Frame"
+	frame.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
 
 	local base = spec.at
-	local root = newPart("Root", ROOT_SIZE, STEEL)
+	local root = Instance.new("Part")
+	root.Name = "Root"
+	root.Size = ROOT_SIZE
+	root.Color = STEEL
 	root.Transparency = 1
 	root.CollisionGroup = ShotGroups.FRAME
 	root.CFrame = base * CFrame.new(0, ROOT_HEIGHT, 0)
-	root.Parent = model
-	model.PrimaryPart = root
+	root.Parent = frame
+	frame.PrimaryPart = root
 
-	for _, piece in PIECES do
-		local part = newPart(piece.name, piece.size, piece.color, piece.material)
-		part.CFrame = base * CFrame.new(piece.at)
-		part.CanCollide = false
-		part.CanQuery = false -- shots and aim assist only see the hitboxes
-		part.CanTouch = false
-		part.Massless = true
-		part.Parent = model
-		local weld = Instance.new("WeldConstraint")
-		weld.Part0 = root
-		weld.Part1 = part
-		weld.Parent = part
+	local legs, legsProblem = clonePart(legsData.model, "Legs", frame)
+	local chassis, chassisProblem = clonePart(chassisData.model, "Chassis", frame)
+	local armR, armRProblem = clonePart(`MechaParts/Arms/{arms.right}`, "ArmR", frame)
+	local armL, armLProblem = clonePart(`MechaParts/Arms/{arms.left}`, "ArmL", frame)
+	local weapon, weaponProblem = clonePart(weaponData.model, "Weapon", frame)
+	local problem = legsProblem or chassisProblem or armRProblem or armLProblem or weaponProblem
+	if problem or not (legs and chassis and armR and armL and weapon) then
+		frame:Destroy()
+		return nil, problem
 	end
 
-	-- Hit zones: invisible boxes set by the chassis, welded to the Root so they move with it.
-	local chassis = MechaParts[spec.slots.Chassis]
-	local layout = HitZones.layoutFor(chassis and chassis.chassisClass)
-	local hitbox = Instance.new("Folder")
-	hitbox.Name = "Hitbox"
-	hitbox.Parent = model
-	for _, box in layout do
-		local part = newPart(box.zone, Vector3.new(box.size[1], box.size[2], box.size[3]), STEEL)
-		part.CFrame = base * CFrame.new(box.at[1], box.at[2], box.at[3])
-		part.Transparency = 1
-		part.CanCollide = false
-		part.CanTouch = false
-		part.Massless = true
-		part.CollisionGroup = ShotGroups.HITBOX
-		CollectionService:AddTag(part, "AimTarget")
-		part.Parent = hitbox
-		local weld = Instance.new("WeldConstraint")
-		weld.Part0 = root
-		weld.Part1 = part
-		weld.Parent = part
-	end
+	-- Legs: the bottom of their Root box is the ground.
+	local legsRoot = legs.PrimaryPart :: BasePart
+	placeRoot(legs, base * CFrame.new(0, legsRoot.Size.Y / 2, 0))
+	fit(chassis, "Anclaje_Piernas", findAttachment(legs, "Montaje").WorldCFrame)
+	fit(armR, "Montaje", findAttachment(chassis, "Anclaje_BrazoD").WorldCFrame)
+	fit(armL, "Montaje", findAttachment(chassis, "Anclaje_BrazoI").WorldCFrame)
+	local grip = findAttachment(armR, "Agarre")
+	fit(weapon, "Montaje", grip.WorldCFrame)
 
+	local chassisRoot = chassis.PrimaryPart :: BasePart
+	weld(root, legsRoot)
+	-- Waist: the chassis rides on the movement Root through a hip joint at the legs' Montaje,
+	-- upright like the Root, so each client can tilt it toward the pilot's aim (MechaFx).
+	local hip = CFrame.new(findAttachment(legs, "Montaje").WorldPosition) * root.CFrame.Rotation
+	local waist = Instance.new("Motor6D")
+	waist.Name = "Waist"
+	waist.Part0 = root
+	waist.Part1 = chassisRoot
+	waist.C0 = root.CFrame:ToObjectSpace(hip)
+	waist.C1 = chassisRoot.CFrame:ToObjectSpace(hip)
+	waist.Parent = root
+	for _, pair in { { armR, "Anclaje_BrazoD", "ShoulderR" }, { armL, "Anclaje_BrazoI", "ShoulderL" } } do
+		local arm, socketName, jointName = pair[1] :: Model, pair[2] :: string, pair[3] :: string
+		local armRoot = arm.PrimaryPart :: BasePart
+		local socket = findAttachment(chassis, socketName)
+		local shoulder = Instance.new("Motor6D")
+		shoulder.Name = jointName
+		shoulder.Part0 = chassisRoot
+		shoulder.Part1 = armRoot
+		shoulder.C0 = chassisRoot.CFrame:ToObjectSpace(socket.WorldCFrame)
+		shoulder.C1 = armRoot.CFrame:ToObjectSpace(socket.WorldCFrame)
+		shoulder.Parent = chassisRoot
+	end
+	weld(grip.Parent :: BasePart, weapon.PrimaryPart :: BasePart)
+
+	local tactical = placeholder("Tactical", findAttachment(armL, "Montaje_Tactico"))
+	tactical.Parent = frame
+	local shoulderPod = placeholder("Shoulder", findAttachment(chassis, "Anclaje_Hombro"))
+	shoulderPod.Parent = frame
+
+	for _, model in { legs, chassis, armR, armL, weapon } do
+		settle(model)
+	end
+	rideArmBoxes(frame, chassis, legsRoot)
+
+	-- Cockpit camera point, copied onto the movement Root so the camera and the shot ray
+	-- read it from there.
 	local vista = Instance.new("Attachment")
 	vista.Name = "Vista"
-	vista.Position = Vector3.new(0, VISTA_HEIGHT - ROOT_HEIGHT, VISTA_FORWARD)
+	vista.CFrame = root.CFrame:ToObjectSpace(findAttachment(chassis, "Vista").WorldCFrame)
 	vista.Parent = root
 
 	local humanoid = Instance.new("Humanoid")
@@ -138,7 +256,7 @@ function FrameBuilder.build(spec: Spec): Model
 	humanoid.RequiresNeck = false
 	humanoid.BreakJointsOnDeath = false
 	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
-	humanoid.Parent = model
+	humanoid.Parent = frame
 
 	local sensor = Instance.new("ControllerPartSensor")
 	sensor.Name = "GroundSensor"
@@ -174,19 +292,19 @@ function FrameBuilder.build(spec: Spec): Model
 	air.Parent = manager
 
 	manager.ActiveController = ground
-	manager.Parent = model
+	manager.Parent = frame
 
 	root:SetAttribute(Attr.Legs, spec.slots.Legs)
 	root:SetAttribute(Attr.Chassis, spec.slots.Chassis)
 	root:SetAttribute(Attr.Weight, spec.weight)
 	root:SetAttribute(Attr.Weapon, spec.slots.Weapon)
-	local weapon = Weapons[spec.slots.Weapon]
-	root:SetAttribute(Attr.Ammo, if weapon then weapon.magazine else 0)
+	local weaponStats = Weapons[spec.slots.Weapon]
+	root:SetAttribute(Attr.Ammo, if weaponStats then weaponStats.magazine else 0)
 	root:SetAttribute(Attr.Shots, 0)
 	local stats = FrameSimulation.statsFor(root)
 	root:SetAttribute(Attr.Charges, if stats then stats.dashCharges else 0)
 
-	return model
+	return frame, nil
 end
 
 return FrameBuilder

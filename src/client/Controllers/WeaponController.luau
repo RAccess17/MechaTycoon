@@ -3,6 +3,8 @@
 -- the Root); this only draws it and reports what it hit, outside the simulation, as the
 -- server authority docs ask for effects. If a correction undoes a predicted shot, its
 -- report finds no shot on the server and is dropped there.
+-- Other Frames' shots arrive from the server (ShotFx, the server's own ray) and get the
+-- same tracer from their muzzle.
 -- Phase 0 placeholders: a tracer from the muzzle and a spark where a confirmed hit lands.
 -- The cockpit hit marker, recoil and muzzle flash arrive with the game-feel tasks.
 
@@ -27,7 +29,6 @@ local SPARK_COLOR = Color3.fromHex("D9A43A")
 local WEAK_SPOT_COLOR = Color3.fromHex("FF8A3D")
 local TRACER_TIME = 0.05
 local SPARK_TIME = 0.12
-local MUZZLE_OFFSET = CFrame.new(0, 0, -3.6) -- front of the placeholder Rifle
 
 local lastShot: number? = nil
 local lastRoot: BasePart? = nil
@@ -60,6 +61,13 @@ local function tracer(from: Vector3, to: Vector3)
 	)
 end
 
+-- Where a Frame's tracer starts: its weapon's Boca, or `fallback` if it has none.
+local function muzzleOf(character: Model, fallback: Vector3): Vector3
+	local weaponModel = character:FindFirstChild("Weapon")
+	local boca = weaponModel and weaponModel:FindFirstChild("Boca", true)
+	return if boca and boca:IsA("Attachment") then boca.WorldPosition else fallback
+end
+
 local function fireShot(character: Model, root: BasePart, shot: number)
 	local weapon = Weapons[root:GetAttribute(Attr.Weapon) :: string]
 	if weapon == nil then
@@ -72,22 +80,26 @@ local function fireShot(character: Model, root: BasePart, shot: number)
 		Workspace:Raycast(origin, direction * weapon.maxRange, ShotGroups.params(ShotGroups.SHOT, { character }))
 	local endPoint = if result then result.Position else origin + direction * weapon.maxRange
 
-	local rifle = character:FindFirstChild("Rifle")
-	local muzzle = if rifle and rifle:IsA("BasePart") then (rifle.CFrame * MUZZLE_OFFSET).Position else origin
-	tracer(muzzle, endPoint)
+	tracer(muzzleOf(character, origin), endPoint)
 
 	if result == nil then
 		return
 	end
-	-- Hitboxes live in <Frame>/Hitbox/<Zone>.
+	-- Hitboxes live in <Frame>/Chassis/Hitbox/<Zone> or <Zone>_<Suffix> (ArmR_Inferior).
 	local hitbox = result.Instance
 	local folder = hitbox.Parent
-	local targetModel = folder and folder.Name == "Hitbox" and folder.Parent
-	if not targetModel or not targetModel:IsA("Model") then
+	local zone = HitZones.zoneOf(hitbox.Name)
+	if folder == nil or folder.Name ~= "Hitbox" or zone == nil then
 		return
 	end
-	local target = Players:GetPlayerFromCharacter(targetModel)
-	local targetRoot = targetModel.PrimaryPart
+	local target: Player? = nil
+	for _, other in Players:GetPlayers() do
+		if other ~= player and other.Character and hitbox:IsDescendantOf(other.Character) then
+			target = other
+		end
+	end
+	local targetCharacter = target and target.Character
+	local targetRoot = targetCharacter and targetCharacter.PrimaryPart
 	if target == nil or targetRoot == nil then
 		return
 	end
@@ -97,7 +109,7 @@ local function fireShot(character: Model, root: BasePart, shot: number)
 		Direction = direction,
 		Target = target,
 		Seen = targetRoot.Position,
-		Zone = hitbox.Name :: any,
+		Zone = zone,
 	})
 end
 
@@ -127,6 +139,24 @@ local function update()
 	end
 end
 
+-- Another Frame fired: draw its tracer to whatever its ray meets on this screen.
+local function onShotFx(value: { Shooter: Player, Origin: Vector3, Direction: Vector3 })
+	local shooter = value.Shooter.Character
+	local root = shooter and shooter.PrimaryPart
+	if shooter == nil or root == nil or value.Shooter == player then
+		return
+	end
+	local weapon = Weapons[root:GetAttribute(Attr.Weapon) :: string]
+	local direction = value.Direction
+	if weapon == nil or math.abs(direction.Magnitude - 1) > 0.01 then
+		return
+	end
+	local result =
+		Workspace:Raycast(value.Origin, direction * weapon.maxRange, ShotGroups.params(ShotGroups.SHOT, { shooter }))
+	local endPoint = if result then result.Position else value.Origin + direction * weapon.maxRange
+	tracer(muzzleOf(shooter, value.Origin), endPoint)
+end
+
 local function onHit(value: { Shooter: Player, Victim: Player, Zone: HitZones.Zone, Damage: number, At: Vector3 })
 	if value.Shooter ~= player then
 		return
@@ -145,6 +175,7 @@ function WeaponController.Init() end
 function WeaponController.Start()
 	RunService:BindToRenderStep("WeaponFx", Enum.RenderPriority.Camera.Value + 2, update)
 	Net.Hit.On(onHit)
+	Net.ShotFx.On(onShotFx)
 end
 
 return WeaponController

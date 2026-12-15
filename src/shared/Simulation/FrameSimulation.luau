@@ -48,6 +48,7 @@ FrameSimulation.Attr = table.freeze({
 	FireCd = "FireCd", -- seconds until the next shot may fire
 	Reload = "Reload", -- seconds of reload left
 	Shots = "Shots", -- shots fired since deploy; also the shot's id and spread seed
+	AimPitch = "AimPitch", -- radians, up positive: the pilot's vertical aim, for the body's pose
 	ReloadWas = "ReloadWas",
 })
 local Attr = FrameSimulation.Attr
@@ -266,6 +267,10 @@ local function stepFrame(player: Player, frame: FrameParts, dt: number)
 	manager.BaseTurnSpeed = math.rad(stats.turnRate)
 
 	stepWeapon(player, frame, context, look, dt)
+	-- Every client tilts this Frame's chassis and weapon toward it (Logic/WeaponPose), and the
+	-- server places the hitboxes the same way. Rounded so a still aim does not replicate.
+	local aimPitch = math.asin(math.clamp(look.LookVector.Y, -1, 1))
+	root:SetAttribute(Attr.AimPitch, math.floor(aimPitch * 500 + 0.5) / 500)
 
 	root:SetAttribute(Attr.VelX, planned.X)
 	root:SetAttribute(Attr.VelZ, planned.Y)

@@ -18,6 +18,8 @@ export type Part = {
 	chassisClass: Locomotion.ChassisClass?,
 	integrity: number?,
 	allowed: { [string]: { string } }?,
+	-- Default arms, models under Assets/MechaParts/Arms (cosmetic slot opens in Phase 2)
+	arms: { right: string, left: string }?,
 	-- Legs only
 	legsType: Locomotion.LegsType?,
 }
@@ -36,6 +38,7 @@ local MechaParts: { [string]: Part } = {
 			Tactical = { "tac_repulsor" },
 			Shoulder = { "sh_microrockets" },
 		},
+		arms = { right = "arm_r_osric", left = "arm_l_osric" },
 	},
 	legs_biped_osric = {
 		slot = "Legs",
