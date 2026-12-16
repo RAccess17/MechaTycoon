@@ -17,7 +17,11 @@ Objetivo: un Armazón gris que camina, corre, hace dash y dispara con Server Aut
 
 **Armazón** ([combate](combate-controles.md), [mechas](mechas-y-partes.md))
 
-- [ ] `Workspace.AuthorityMode = Server`, StreamingEnabled, Input Action System con contextos Combate / Menú / Base y bindings de PC, mando y táctil. Hecho: Server Authority y contexto `Combat` con PC y mando. Falta: Menú, Base, táctil y alternar en L3.
+- [x] `Workspace.AuthorityMode = Server`, StreamingEnabled, Input Action System con contextos Combate / Menú / Base y bindings de PC, mando y táctil. Hecho el 15 de diciembre de 2026:
+  - Server Authority y el contexto `Combat` con PC, mando y táctil.
+  - L3 alterna la carrera.
+  - Los contextos Menú y Base existen, listos para sus pantallas de la Fase 1.
+  - Falta probar el táctil en un teléfono real y L3 con un mando físico: la herramienta de Studio no inyecta ni toques ni botones de mando.
 - [x] Armazón como `Character` del jugador al desplegar; módulo de movimiento en `src/shared/Simulation` con `BindToSimulation`: caminar, correr, dash, dash en carrera + estabilización (C7), salto corto, escalones de 4 studs. Probado en Studio sin latencia; la prueba de 150 ms va con el criterio de salida.
 - [x] Decidir `Humanoid` + `ControllerManager` o controlador propio, con una prueba de cada uno y nota en `docs/`. Decidido sin prueba comparativa: `ControllerManager` (ver arquitectura, T2).
 - [x] Hitboxes de 6 zonas por chasis con etiqueta `AimTarget`; historial de posiciones de 1 s. Las cajas viven en la carpeta `Hitbox` del modelo del chasis.

@@ -1,0 +1,192 @@
+--!strict
+-- Client side of the input contexts (docs/combate-controles.md, "Controles en PC, mando y
+-- táctil" and "Contextos"):
+--
+-- - Touch: the on-screen buttons (UI/Components/TouchControls) are bound to their combat actions
+--   with InputBindings whose UIButton is the button; the touch stick drives Move and, past
+--   InputTuning.RUN_THRESHOLD, Run, through Scriptable bindings and Fire().
+-- - Gamepad: L3 toggles the run (a client action, CombatClient) and letting the stick go cuts it.
+-- - Menu: a context above combat that sinks every combat key while a menu is open (Phase 1
+--   screens call setMenuOpen). Base: the on-foot context, on only out of the Frame (Phase 1).
+--
+-- The bindings added here exist only on this client, under the server's combat context; the
+-- engine still replicates the actions' state, which is all the simulation reads.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local CombatInputs = require(ReplicatedStorage.Shared.Simulation.CombatInputs)
+local InputTuning = require(ReplicatedStorage.Shared.Data.InputTuning)
+
+local InputController = {}
+
+local player = Players.LocalPlayer
+local Key = Enum.KeyCode
+
+-- The combat context's actions the touch buttons drive.
+InputController.TOUCH_ACTIONS = table.freeze({ "Fire", "Dash", "Jump", "Tactical", "Shoulder", "Zoom" })
+
+local combat: InputContext? = nil
+local touchStick: InputBinding? = nil -- Move
+local touchRun: InputBinding? = nil -- Run, from the stick's edge
+local padRun: InputBinding? = nil -- Run, from the L3 toggle
+local buttons: { [string]: GuiButton } = {}
+local buttonBindings: { [string]: InputBinding } = {}
+
+local clientContext: InputContext? = nil
+local menuContext: InputContext? = nil
+local baseContext: InputContext? = nil
+local padRunning = false
+
+local function scriptable(action: Instance, name: string): InputBinding
+	local binding = Instance.new("InputBinding")
+	binding.Name = name
+	binding.Type = Enum.InputBindingType.Scriptable
+	binding.Parent = action
+	return binding
+end
+
+local function action(context: InputContext, name: string, keys: { Enum.KeyCode }): InputAction
+	local new = Instance.new("InputAction")
+	new.Name = name
+	new.Type = Enum.InputActionType.Bool
+	for _, key in keys do
+		local binding = Instance.new("InputBinding")
+		binding.Name = key.Name
+		binding.KeyCode = key
+		binding.Parent = new
+	end
+	new.Parent = context
+	return new
+end
+
+local function context(name: string, priority: number, sink: boolean, enabled: boolean): InputContext
+	local new = Instance.new("InputContext")
+	new.Name = name
+	new.Priority = priority
+	new.Sink = sink
+	new.Enabled = enabled
+	new.Parent = player
+	return new
+end
+
+local function bindButton(name: string)
+	local old = buttonBindings[name]
+	if old then
+		old:Destroy()
+		buttonBindings[name] = nil
+	end
+	local button = buttons[name]
+	local target = combat and combat:FindFirstChild(name)
+	if button == nil or target == nil then
+		return
+	end
+	local binding = Instance.new("InputBinding")
+	binding.Name = "Touch"
+	binding.UIButton = button
+	binding.Parent = target
+	buttonBindings[name] = binding
+end
+
+-- The server gives the combat context once per player; wire it when it arrives.
+local function attach(found: InputContext)
+	combat = found
+	local move = found:WaitForChild("Move")
+	local run = found:WaitForChild("Run")
+	touchStick = scriptable(move, "TouchStick")
+	touchRun = scriptable(run, "TouchRun")
+	padRun = scriptable(run, "PadToggle")
+	for name in buttons do
+		bindButton(name)
+	end
+end
+
+-- A touch button mounted or unmounted (nil): bind it to its combat action.
+function InputController.setButton(name: string, button: GuiButton?)
+	buttons[name] = button
+	bindButton(name)
+end
+
+-- The touch stick: `direction` up to length 1 (Y forward), zero when released.
+function InputController.setStick(direction: Vector2)
+	local magnitude = direction.Magnitude
+	local value = if magnitude <= InputTuning.STICK_DEADZONE then Vector2.zero else direction
+	if touchStick then
+		touchStick:Fire(value)
+	end
+	if touchRun then
+		touchRun:Fire(magnitude >= InputTuning.RUN_THRESHOLD)
+	end
+end
+
+-- Opens or closes a menu: while open, combat sees none of its keys.
+function InputController.setMenuOpen(open: boolean)
+	if menuContext then
+		menuContext.Enabled = open
+	end
+end
+
+-- Out of the Frame, on foot in the base (Phase 1).
+function InputController.setOnFoot(onFoot: boolean)
+	if baseContext then
+		baseContext.Enabled = onFoot
+	end
+	if clientContext then
+		clientContext.Enabled = not onFoot
+	end
+end
+
+local function setPadRun(running: boolean)
+	if running == padRunning then
+		return
+	end
+	padRunning = running
+	if padRun then
+		padRun:Fire(running)
+	end
+end
+
+local function update()
+	local current = combat
+	if not padRunning or current == nil then
+		return
+	end
+	-- The toggle holds while the stick is pushed; letting it go cuts the run.
+	if CombatInputs.direction(current, "Move").Magnitude < InputTuning.RUN_TOGGLE_RELEASE then
+		setPadRun(false)
+	end
+end
+
+function InputController.Init()
+	clientContext = context("CombatClient", InputTuning.CLIENT_COMBAT_PRIORITY, false, true)
+	local toggle = action(clientContext :: InputContext, "RunToggle", { Key.ButtonL3 })
+	toggle.Pressed:Connect(function()
+		setPadRun(not padRunning)
+	end)
+
+	menuContext = context("Menu", InputTuning.MENU_PRIORITY, true, false)
+	action(menuContext :: InputContext, "Back", { Key.ButtonB, Key.Backspace })
+	-- One action holding every combat key: with Sink on, none of them reaches combat.
+	action(menuContext :: InputContext, "BlockCombat", CombatInputs.keyCodes())
+
+	baseContext = context("Base", InputTuning.BASE_PRIORITY, false, false)
+	-- Tab opens the global menu on foot (docs/combate-controles.md, "Contextos").
+	action(baseContext :: InputContext, "GlobalMenu", { Key.Tab, Key.ButtonSelect })
+end
+
+function InputController.Start()
+	local found = player:FindFirstChild(CombatInputs.CONTEXT_NAME)
+	if found and found:IsA("InputContext") then
+		task.spawn(attach, found)
+	else
+		player.ChildAdded:Connect(function(child)
+			if combat == nil and child.Name == CombatInputs.CONTEXT_NAME and child:IsA("InputContext") then
+				attach(child)
+			end
+		end)
+	end
+	RunService.Heartbeat:Connect(update)
+end
+
+return InputController

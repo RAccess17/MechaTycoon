@@ -17,14 +17,27 @@ Tokens.color = table.freeze({
 
 Tokens.font = table.freeze({
 	mono = Font.new("rbxasset://fonts/families/RobotoMono.json", Enum.FontWeight.Bold),
+	etiqueta = Font.new("rbxasset://fonts/families/RobotoCondensed.json", Enum.FontWeight.Medium),
 })
 
 -- Type scale at the 1920 x 1080 reference; a root UIScale fits other screens.
 Tokens.text = table.freeze({
 	etiquetaHud = 11, -- HUD tags on the world view, as in docs/mockups/hud-cabina.html
+	tEtiqueta = 13, -- upper-case labels with wide spacing
 })
 
 Tokens.REFERENCE_HEIGHT = 1080
+-- No text smaller than this many real pixels, however far the root UIScale shrinks.
+Tokens.MIN_TEXT_REAL = 10
+
+-- Motion, in seconds.
+Tokens.motion = table.freeze({
+	mRapido = 0.09, -- hover and press
+})
+
+-- Translucency of HUD controls drawn over the world view (touch buttons), so the view behind
+-- them still reads.
+Tokens.HUD_CONTROL_TRANSPARENCY = 0.45
 
 -- 4 px grid.
 Tokens.space = table.freeze({

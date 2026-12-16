@@ -300,8 +300,15 @@ Notas por plataforma:
 - **Mando.** El dash va en RB y no en B para no soltar el stick derecho mientras apuntas. Curva de respuesta del stick con zona muerta del 12 % y aceleración suave al llegar al borde. Sensibilidad horizontal y vertical separadas.
 - **Consola.** La UI de combate se lee a 3 m de una TV: textos de al menos 24 px a 1080p y ningún aviso que mencione teclas. El MVP solo se prueba en PC y móvil, pero los bindings de mando existen desde la Fase 0 porque cuestan poco.
 - **Táctil.** 6 botones fijos en pantalla (disparo, Táctico, Hombro, dash, salto y zoom), con recarga automática. El Núcleo (Fase 3) no tiene botón propio: cuando está cargado, el botón de Hombro brilla y una pulsación larga de 0,4 s lo activa. Correr se activa con el joystick por encima del 90 % de su recorrido, con un anillo visible en el borde, para que el Arma no baje por accidente. Los botones de disparo están donde reposa el pulgar derecho; al mantener y arrastrar, apuntan. Recarga automática al vaciar el cargador. En la Fase 2 se añade un editor para mover y escalar botones.
+  - **Fase 0.** Botones cuadrados con etiqueta: los iconos propios llegan con el set de iconos. El mínimo de 48 px reales se cumple haciendo crecer toda la disposición en pantallas pequeñas, para que nada se solape.
+  - **Cómo se conectan.** Cada botón se liga a su acción con un `InputBinding` cuyo `UIButton` es el botón. El joystick mueve y hace correr con bindings `Scriptable` y `Fire()`. Esos bindings solo existen en el cliente, pero el estado de la acción llega al servidor como cualquier otro input (probado en Studio). Los números están en `Data/InputTuning`.
 - **Reasignar teclas.** El Input Action System expone los bindings como instancias, así que un menú puede cambiar su KeyCode; está previsto para la Fase 2 en PC y mando. La documentación no detalla una API específica de reasignación, así que hay que verificarlo en la Fase 0.
 - **Contextos.** Un contexto de combate (prioridad normal) y uno de menús con Sink activado que lo anula mientras un menú está abierto. Fuera del Armazón, el contexto de la base a pie es otro distinto (ahí Tab abre el menú global).
+  - **Implementación** (`Controllers/InputController`). `Combat` (prioridad 2000) lo crea el servidor bajo cada Player. El cliente crea tres contextos más:
+    - `CombatClient` (2100): L3 alterna la carrera, y soltar el stick la corta.
+    - `Menu` (3000, Sink, apagado hasta que se abra un menú): hunde todas las teclas de combate.
+    - `Base` (1500, apagado dentro del Armazón): Tab o View abre el menú global.
+  - **Límite encontrado en Studio.** Sink solo frena las pulsaciones nuevas: una tecla que ya estaba pulsada al abrir el menú sigue moviendo el Armazón hasta soltarla. Apagar el contexto de combate en el cliente tampoco sirve, porque el servidor conserva el último estado. Cuando haya menús dentro del combate (Fase 1), la simulación tendrá que ignorar el input con una marca del servidor, igual que ya hace con el Armazón destruido.
 
 ## Asistencia de apuntado y sensación del combate
 
