@@ -115,6 +115,18 @@ function Movement.isRunDash(runTime: number, inputX: number, inputY: number): bo
 	return angle <= Locomotion.RUN_DASH_MAX_ANGLE + 1e-6
 end
 
+-- Whether a jump press takes off: the ground sensor sees the floor, no dash is running, and the
+-- Frame stands on it: at its standing height (`clearance` is how far above it the Frame is, in
+-- studs) and neither falling nor rising. The sensor alone sees the floor through a whole jump,
+-- so without the last checks a press in mid-air jumped again; the height catches the apex,
+-- where the vertical speed passes through 0.
+function Movement.canJump(sensesGround: boolean, dashing: boolean, verticalSpeed: number, clearance: number): boolean
+	return sensesGround
+		and not dashing
+		and math.abs(verticalSpeed) <= Locomotion.JUMP_MAX_VERTICAL_SPEED
+		and clearance <= Locomotion.JUMP_MAX_CLEARANCE
+end
+
 -- Speed (studs/s) and duration (s) of a dash.
 function Movement.dashMotion(stats: Stats, runDash: boolean): (number, number)
 	if runDash then
