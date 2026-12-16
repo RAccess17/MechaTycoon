@@ -33,12 +33,37 @@ local function giveInputs(player: Player)
 	end
 end
 
-local function spawnPoint(): CFrame
-	local spawn = Workspace:FindFirstChildWhichIsA("SpawnLocation", true)
-	if spawn and spawn:IsA("BasePart") then
-		return CFrame.new(spawn.Position + Vector3.new(0, spawn.Size.Y / 2, 0))
+-- Where `player`'s Frame appears: of every SpawnLocation in the Workspace, the one farthest
+-- from the other players' Frames, so two players never land on each other (the PvP test arena
+-- has one at each end). The Frame faces where the SpawnLocation faces, flattened.
+local function spawnPoint(player: Player): CFrame
+	local others: { Vector3 } = {}
+	for _, other in Players:GetPlayers() do
+		local character = other ~= player and other.Character
+		local root = character and character.PrimaryPart
+		if root then
+			table.insert(others, root.Position)
+		end
 	end
-	return CFrame.new(0, 0, 0)
+	local best: SpawnLocation?, bestDistance = nil, -math.huge
+	for _, item in Workspace:GetDescendants() do
+		if item:IsA("SpawnLocation") then
+			local nearest = math.huge
+			for _, at in others do
+				nearest = math.min(nearest, (at - item.Position).Magnitude)
+			end
+			if nearest > bestDistance then
+				best, bestDistance = item, nearest
+			end
+		end
+	end
+	if best == nil then
+		return CFrame.new(0, 0, 0)
+	end
+	local look = best.CFrame.LookVector
+	local flat = Vector3.new(look.X, 0, look.Z)
+	local at = best.Position + Vector3.new(0, best.Size.Y / 2, 0)
+	return if flat.Magnitude > 1e-3 then CFrame.lookAt(at, at + flat) else CFrame.new(at)
 end
 
 -- Builds and spawns the player's active loadout. Returns why it could not, if it failed.
@@ -71,7 +96,7 @@ function FrameService.deploy(player: Player, devSlots: { [string]: string }?): s
 	local model, buildProblem = FrameBuilder.build({
 		slots = slots,
 		weight = Build.totals(slots, MechaParts).weight,
-		at = spawnPoint(),
+		at = spawnPoint(player),
 	})
 	if model == nil then
 		return buildProblem or "the Frame could not be built"

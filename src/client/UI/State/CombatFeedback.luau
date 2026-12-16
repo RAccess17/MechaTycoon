@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Charm = require(ReplicatedStorage.Packages.Charm)
 local GameFeel = require(ReplicatedStorage.Shared.Data.GameFeel)
+local HitZones = require(ReplicatedStorage.Shared.Data.HitZones)
 
 local CombatFeedback = {}
 
@@ -17,11 +18,20 @@ export type HitConfirm = { at: number, weakSpot: boolean }
 -- direction, for 3 s). `source` is the shooter's UserId, so a repeat refreshes its own mark.
 export type DamageMark = { source: number, x: number, z: number, at: number }
 
+-- The last zone of this player's own Frame that the server said was struck (the silhouette in
+-- the Integrity panel flashes it).
+export type ZoneHit = { zone: HitZones.Zone, at: number }
+
 CombatFeedback.hitConfirm = Charm.atom(nil :: HitConfirm?)
+CombatFeedback.zoneHit = Charm.atom(nil :: ZoneHit?)
 CombatFeedback.damageMarks = Charm.atom({} :: { DamageMark })
 
 function CombatFeedback.confirmHit(weakSpot: boolean)
 	CombatFeedback.hitConfirm({ at = os.clock(), weakSpot = weakSpot })
+end
+
+function CombatFeedback.markZone(zone: HitZones.Zone)
+	CombatFeedback.zoneHit({ zone = zone, at = os.clock() })
 end
 
 function CombatFeedback.addDamage(source: number, x: number, z: number)

@@ -1,18 +1,65 @@
 --!strict
 -- Mounts the cockpit HUD (UI/Hud) in its own ScreenGui. The HUD only reads state
--- (UI/State/CombatFeedback, filled from the server's events by WeaponController) and reports
--- the touch controls to InputController and CameraController.
+-- (UI/State/CombatFeedback, filled from the server's events by WeaponController, and
+-- UI/State/FrameStatus, copied here every frame from the player's Frame) and reports the touch
+-- controls to InputController and CameraController.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local CameraController = require(script.Parent.CameraController)
+local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
+local FrameStatus = require(script.Parent.Parent.UI.State.FrameStatus)
 local Hud = require(script.Parent.Parent.UI.Hud)
 local InputController = require(script.Parent.InputController)
+local MechaParts = require(ReplicatedStorage.Shared.Data.MechaParts)
 local React = require(ReplicatedStorage.Packages.React)
 local ReactRoblox = require(ReplicatedStorage.Packages.ReactRoblox)
+local Weapons = require(ReplicatedStorage.Shared.Data.Weapons)
+
+local Attr = FrameSimulation.Attr
+local INTEGRITY = "Integrity" -- on the Player, written by CombatService
 
 local HudController = {}
+
+local function number(instance: Instance, name: string): number
+	local value = instance:GetAttribute(name)
+	return if type(value) == "number" then value else 0
+end
+
+-- The player's own Frame as the HUD shows it, or nil without one (at the base, or before the
+-- server built it).
+local function read(): FrameStatus.Status?
+	local player = Players.LocalPlayer
+	local character = player.Character
+	local root = character and character.PrimaryPart
+	if root == nil then
+		return nil
+	end
+	local weaponId = root:GetAttribute(Attr.Weapon)
+	local chassisId = root:GetAttribute(Attr.Chassis)
+	local weapon = if type(weaponId) == "string" then Weapons[weaponId] else nil
+	local weaponPart = if type(weaponId) == "string" then MechaParts[weaponId] else nil
+	local chassis = if type(chassisId) == "string" then MechaParts[chassisId] else nil
+	local stats = FrameSimulation.statsFor(root)
+	if weapon == nil or weaponPart == nil or chassis == nil or stats == nil then
+		return nil
+	end
+	return {
+		integrity = number(player, INTEGRITY),
+		integrityMax = chassis.integrity or 0,
+		weaponName = weaponPart.displayName,
+		ammo = number(root, Attr.Ammo),
+		magazine = weapon.magazine,
+		reload = number(root, Attr.Reload),
+		reloadTime = weapon.reloadTime,
+		charges = number(root, Attr.Charges),
+		chargesMax = stats.dashCharges,
+		recharge = number(root, Attr.Recharge),
+		rechargeTime = stats.dashRecharge,
+	}
+end
 
 function HudController.Init() end
 
@@ -23,6 +70,9 @@ function HudController.Start()
 	gui.ResetOnSpawn = false
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+	RunService:BindToRenderStep("HudStatus", Enum.RenderPriority.Last.Value, function()
+		FrameStatus.set(read())
+	end)
 	ReactRoblox.createRoot(gui):render(React.createElement(Hud, {
 		bindButton = InputController.setButton,
 		onStick = InputController.setStick,

@@ -13,6 +13,11 @@ Tokens.color = table.freeze({
 	luzCabina = Color3.fromHex("FF8A3D"),
 	luzCabinaTenue = Color3.fromHex("8A5530"),
 	alarma = Color3.fromHex("E5484D"),
+	-- HUD meters, as in docs/mockups/hud-cabina.html: an empty segment, the recent-damage mark
+	-- that drains late, and the outline of the Frame's silhouette.
+	hudVacio = Color3.fromHex("2A2017"),
+	hudDanoReciente = Color3.fromHex("FFE3CF"),
+	hudContorno = Color3.fromHex("C98A5E"),
 })
 
 Tokens.font = table.freeze({
@@ -24,6 +29,7 @@ Tokens.font = table.freeze({
 Tokens.text = table.freeze({
 	etiquetaHud = 11, -- HUD tags on the world view, as in docs/mockups/hud-cabina.html
 	tEtiqueta = 13, -- upper-case labels with wide spacing
+	tNumeroHud = 44, -- the magazine count in the Armament panel (docs/mockups/hud-cabina.html)
 })
 
 Tokens.REFERENCE_HEIGHT = 1080
