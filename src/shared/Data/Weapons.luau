@@ -14,6 +14,20 @@ export type Weapon = {
 	maxRange: number, -- studs: the server rejects hits farther than this
 	spread: number, -- degrees, radius of the cone around the crosshair
 	recoil: Recoil, -- visual only: never changes where the shot goes
+	-- Projectile weapons only (docs/combate-controles.md, "Proyectiles"): the server flies the
+	-- rocket and decides the explosion. Their falloff fields stay flat: the blast has its own.
+	rocket: Rocket?,
+}
+
+-- A rocket flies straight at `speed` until it meets the world or a Frame, or `maxRange`. Its
+-- explosion ignores zones (x1.0): `damage` at the center, falling linearly to `edge` times that
+-- at `radius`; a wall between the center and a Frame blocks it. The shooter takes `self` times
+-- the damage (decided by RAccess17 on 2026-12-15).
+export type Rocket = {
+	read speed: number, -- studs/s
+	read radius: number, -- studs
+	read edge: number, -- damage multiplier at the edge of the radius
+	read self: number, -- damage multiplier on the shooter's own Frame
 }
 
 -- Recoil (docs/direccion-arte.md, "Reglas de peso"), drawn by the clients with Logic/Recoil.
@@ -44,6 +58,33 @@ local Weapons: { [string]: Weapon } = {
 			cameraPush = 0.08,
 			cameraRoll = 0.35,
 			recover = 0.15,
+		}),
+	},
+	-- Values chosen by RAccess17 on 2026-12-15. A projectile asks the shooter to lead the target,
+	-- so it must kill faster than the Rifle when it lands: 6 direct hits (one magazine) destroy a
+	-- Medium chassis in 4.2 s. Near misses deal less, back around the Rifle's 8 s.
+	launcher_rocket_shrike = {
+		damage = 750,
+		fireRate = 1.2,
+		magazine = 6,
+		reloadTime = 3,
+		falloffStart = 400,
+		falloffEnd = 400,
+		falloffMin = 1,
+		maxRange = 400, -- the rocket's flight: 2.2 s
+		spread = 0,
+		recoil = table.freeze({
+			kickBack = 1.2,
+			kickPitch = 7,
+			cameraPush = 0.25,
+			cameraRoll = 0.8,
+			recover = 0.35,
+		}),
+		rocket = table.freeze({
+			speed = 180, -- 0.55 s to cross 100 studs: a dash dodges it
+			radius = 12,
+			edge = 0.3,
+			self = 0.25,
 		}),
 	},
 }

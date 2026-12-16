@@ -248,6 +248,19 @@ El servidor es la única fuente de verdad del daño; el cliente solo pide y dibu
 
 - El servidor crea y mueve cada cohete; el cliente que dispara muestra uno visual al instante y lo sustituye por el del servidor cuando llega.
 - La explosión y su daño los decide solo el servidor.
+- **Lanzacohetes (decidido por RAccess17 el 15 de diciembre de 2026):**
+  - **Números:** 750 de daño en el centro, 1,2 cohetes/s, cargador de 6, recarga de 3 s, cohete a 180 studs/s y 400 studs de vuelo.
+  - **TTK por debajo del Rifle:** un proyectil exige anticipar, así que debe matar antes que un arma instantánea cuando acierta. Con impactos directos, 6 cohetes (un cargador) destruyen un Medio en 4,2 s; con explosiones cercanas vuelve a unos 8 s.
+  - **Explosión:** radio de 12 studs; el daño baja de forma lineal del 100 % en el centro al 30 % en el borde.
+    - Cuenta la distancia al punto visible más cercano de las hitboxes de cada Armazón, y el HUD marca esa zona. De cada caja se prueban dos puntos: el más cercano y su centro.
+    - Una pared bloquea el daño solo si tapa todo el Armazón. Probar un solo punto fallaba con un Armazón pegado a la pared donde explota el cohete: ese punto queda dentro del muro, y el muro lo tapaba a sí mismo.
+  - **Autodaño reducido:** tu propia explosión te quita el 25 %.
+  - **Reducción del dash:** como en los disparos instantáneos, el dash reciente reduce el daño a la mitad.
+- **Implementado** (`RocketService`, `RocketController`, `Logic/Blast`):
+  - El cohete sale del punto de cabina por la línea de la mira. No crea Instances en el servidor: el servidor solo mueve números y lanza rayos contra el mundo y las hitboxes actuales.
+  - El cliente lo dibuja desde la `Boca` del arma y en 0,12 s lo lleva a la línea real.
+  - El cliente dibuja la explosión al instante donde su cohete toca algo. Es solo visual: el daño y el marcador esperan al servidor (`Hit`), y si el servidor la decide en otro sitio, se dibuja allí. Sin esto, en Studio la explosión llegaba 0,4 s tarde.
+  - Para probar armas antes del Hangar: `/arma lanzacohetes` o `/arma rifle`, solo en Studio o lugares de prueba. Reconstruye el Armazón sin tocar el perfil.
 
 ### Hitboxes
 

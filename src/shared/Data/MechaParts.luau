@@ -57,6 +57,13 @@ local MechaParts: { [string]: Part } = {
 		weight = 12,
 		model = "MechaParts/Weapon/rifle_assault_kestrel",
 	},
+	launcher_rocket_shrike = {
+		slot = "Weapon",
+		displayName = "Lanzacohetes",
+		cr = 20,
+		weight = 22,
+		model = "MechaParts/Weapon/launcher_rocket_shrike",
+	},
 	tac_repulsor = {
 		slot = "Tactical",
 		displayName = "Repulsor",

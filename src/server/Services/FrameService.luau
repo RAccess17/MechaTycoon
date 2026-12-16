@@ -34,7 +34,9 @@ local function spawnPoint(): CFrame
 end
 
 -- Builds and spawns the player's active loadout. Returns why it could not, if it failed.
-function FrameService.deploy(player: Player): string?
+-- `devSlots` (development commands only, DevService) swaps parts in for this deploy without
+-- saving them or requiring them to be fabricated.
+function FrameService.deploy(player: Player, devSlots: { [string]: string }?): string?
 	local profile = DataService.read(player)
 	if profile == nil then
 		return "profile not loaded"
@@ -43,22 +45,30 @@ function FrameService.deploy(player: Player): string?
 	if loadout == nil then
 		return "no active loadout"
 	end
-	local problem = Build.validate(loadout.slots, profile.parts, MechaParts)
+	local slots, owned = loadout.slots, profile.parts
+	if devSlots then
+		slots, owned = table.clone(slots), table.clone(owned)
+		for slot, partId in devSlots do
+			slots[slot] = partId
+			owned[partId] = true
+		end
+	end
+	local problem = Build.validate(slots, owned, MechaParts)
 	if problem then
 		return problem
 	end
 
 	local old = player.Character
 	local model, buildProblem = FrameBuilder.build({
-		slots = loadout.slots,
-		weight = Build.totals(loadout.slots, MechaParts).weight,
+		slots = slots,
+		weight = Build.totals(slots, MechaParts).weight,
 		at = spawnPoint(),
 	})
 	if model == nil then
 		return buildProblem or "the Frame could not be built"
 	end
 	model.Name = player.Name
-	CombatService.registerFrame(player, model, loadout.slots.Chassis)
+	CombatService.registerFrame(player, model, slots.Chassis)
 	model.Parent = Workspace
 	player.Character = model
 	if old and old ~= model then

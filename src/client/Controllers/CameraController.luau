@@ -229,6 +229,12 @@ local function update(dt: number)
 	camera.CFrame = look * CFrame.new(offset) * CFrame.Angles(0, 0, roll)
 end
 
+-- Shakes the cockpit camera (a nearby blast, RocketController). Only moves the eye along its
+-- view and rolls it, like every camera shake here, so aim is untouched.
+function CameraController.addTrauma(amount: number)
+	CameraFeel.addTrauma(shake, amount)
+end
+
 -- The run sway of the own Frame's arms and weapon this frame, in the eye's space (MechaFx).
 function CameraController.weaponSway(): CFrame
 	return weaponSway
