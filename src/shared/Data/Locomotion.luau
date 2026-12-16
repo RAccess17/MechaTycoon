@@ -70,6 +70,11 @@ Locomotion.RUN_DASH_MIN_RUN_TIME = 0.5 -- at full run speed before a run-dash is
 Locomotion.RUN_DASH_DISTANCE_MULTIPLIER = 1.7
 Locomotion.RUN_DASH_DURATION = 0.45
 Locomotion.RUN_DASH_MAX_ANGLE = 45 -- degrees from forward: forward or diagonal only
+-- A jump needs the Frame standing on the floor. The ground sensor sees the floor through the
+-- whole fall of a jump (measured in Studio from the 7.8-stud apex down), so a press in mid-air
+-- jumped again (found by RAccess17 on 2026-12-17).
+Locomotion.JUMP_MAX_VERTICAL_SPEED = 5 -- studs/s, up or down
+Locomotion.JUMP_MAX_CLEARANCE = 1 -- studs above the standing height
 Locomotion.STABILIZE_DURATION = 0.6 -- after a run-dash: no firing, no Tactical, camera at 50 %
 Locomotion.INPUT_BUFFER = 0.15 -- a dash pressed this close to the end of another still fires
 Locomotion.MAX_STEP_HEIGHT = 4 -- studs climbed without jumping

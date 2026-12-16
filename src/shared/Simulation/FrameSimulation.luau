@@ -276,7 +276,11 @@ local function stepFrame(player: Player, frame: FrameParts, dt: number)
 	-- controller does not pull the Frame back down while the sensor still sees the floor.
 	local grounded = frame.sensor.SensedPart ~= nil and airLock <= 0
 	local verticalSpeed = actual.Y
-	if jumpPressed and grounded and not dashing then
+	local sensor = frame.sensor
+	local clearance = if sensor.SensedPart
+		then root.Position.Y - root.Size.Y / 2 - sensor.HitFrame.Position.Y - frame.ground.GroundOffset
+		else math.huge
+	if jumpPressed and Movement.canJump(grounded, dashing, actual.Y, clearance) then
 		verticalSpeed = math.sqrt(2 * Workspace.Gravity * stats.jumpHeight)
 		airLock = JUMP_AIR_LOCK
 		grounded = false
