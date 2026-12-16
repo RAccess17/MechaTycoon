@@ -53,8 +53,9 @@ GameFeel.RUN_POSE = table.freeze({
 	drop = 1.4,
 }) :: RunPose.Params
 -- The legs in the air and the body's give on landing and at the end of a dash (Logic/AirPose,
--- LegsController). A jump (8 studs on a Medium) lands at about 56 studs/s; measured in Studio,
--- the pelvis then drops about 0.8 studs. A dash ends near 80 studs/s and a run-dash near 90.
+-- LegsController). A jump (8 studs on a Medium) lands at about 56 studs/s. RAccess17 asked on
+-- 2026-12-17 for the give to read clearly from outside, then deeper still: the pelvis drops
+-- about 2.5 studs on a jump and holds it a little longer. A dash ends near 80 studs/s and a run-dash near 90.
 GameFeel.AIR_POSE = table.freeze({
 	blendIn = 0.15,
 	tuck = 3.5,
@@ -62,16 +63,16 @@ GameFeel.AIR_POSE = table.freeze({
 	reach = 0.25,
 	fallSpeed = 40,
 	tuckEase = 6,
-	landDrop = 1.3,
+	landDrop = 4,
 	landSpeed = 70,
 	dashDrop = 0.6,
 	dashSpeed = 90,
-	settleFrequency = 2.5,
+	settleFrequency = 1.5,
 	settleDamping = 0.7,
 }) :: AirPose.Params
--- Share of the landing's drop the torso follows (the Waist): the chassis hitboxes on the server
--- do not drop, so it stays within GameFeel.BODY_HIT_MARGIN.
-GameFeel.AIR_TORSO_SHARE = 0.6
+-- Share of the landing's drop the torso follows (the Waist). The server drops the chassis
+-- hitboxes by the same share (CombatService, from its own history of the Root).
+GameFeel.AIR_TORSO_SHARE = 0.8
 -- Swings quicker than this (seconds; a walking swing lasts about 0.4) lift the foot in
 -- proportion, so the catch-up steps after a dash shuffle instead of skipping.
 GameFeel.GAIT_LIFT_TIME = 0.35
@@ -154,9 +155,28 @@ GameFeel.LAND_TRAUMA = 0.8
 -- Landing dip: the eye sinks up to LAND_DIP studs (scaled like the trauma), bottoms out after
 -- LAND_DIP_RISE seconds, rebounds a little past rest and settles by LAND_DIP_TIME (Logic/Recoil's
 -- envelope: the weight lands, the legs absorb it).
-GameFeel.LAND_DIP = 0.8
-GameFeel.LAND_DIP_RISE = 0.06
-GameFeel.LAND_DIP_TIME = 0.4
+-- RAccess17 asked on 2026-12-17 for a heavier landing: an 8-stud jump sinks the eye about
+-- 1.2 studs.
+GameFeel.LAND_DIP = 2.25
+GameFeel.LAND_DIP_RISE = 0.1
+GameFeel.LAND_DIP_TIME = 0.6
+-- The viewmodel's arms and weapon land late (CameraController.weaponSway): on top of the eye's
+-- dip they sink LAND_WEAPON_SHARE of it more, pitch the muzzle down up to LAND_WEAPON_PITCH at a
+-- full dip, bottom out after LAND_WEAPON_RISE and settle by LAND_WEAPON_TIME: the weight of the
+-- weapon carries on after the body stops.
+GameFeel.LAND_WEAPON_SHARE = 0.45
+GameFeel.LAND_WEAPON_PITCH = math.rad(4)
+GameFeel.LAND_WEAPON_RISE = 0.16
+GameFeel.LAND_WEAPON_TIME = 0.75
+-- Taking off (asked by RAccess17 on 2026-12-17): the legs push the body up and the viewmodel's
+-- arms and weapon come up with the push, LIFT studs and the muzzle up to PITCH, peaking after
+-- RISE seconds and settling by TIME, so the cockpit reads the jump as it reads the landing.
+-- A Frame leaving the ground faster than JUMP_MIN studs/s upward has jumped.
+GameFeel.JUMP_MIN = 10
+GameFeel.JUMP_WEAPON_LIFT = 0.7
+GameFeel.JUMP_WEAPON_PITCH = math.rad(3)
+GameFeel.JUMP_WEAPON_RISE = 0.12
+GameFeel.JUMP_WEAPON_TIME = 0.55
 -- Below this vertical speed (studs/s) the Frame counts as on the ground for steps and landings.
 GameFeel.GROUND_SPEED = 5
 
