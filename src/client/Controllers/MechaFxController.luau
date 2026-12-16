@@ -6,11 +6,14 @@
 -- simulation), and in Fire the weapon turns the rest of the way.
 --
 -- The blend and the split come from Logic/WeaponPose and the bones from Simulation/ArmPose,
--- the same code the server uses for the hitboxes. The own Frame is drawn in CockpitFire instead
--- of Fire, turned with the pilot's eye (ArmPose.tiltAroundEye), so the arms never cover the view;
--- every other client and the server see Fire. Each shot kicks the weapon back and up along its
--- barrel (Logic/Recoil, the weapon's recoil in Data/Weapons) on every client; the server's
--- hitboxes never see the kick. Here it only turns joints
+-- the same code the server uses for the hitboxes. The pilot's own Frame is drawn like any other
+-- (hidden from them by CameraController); what they see is the cockpit viewmodel
+-- (ViewmodelController), a copy of its arms and weapon posed here in its weapon's cockpit grip
+-- (ArmPose.cockpit, framed by WeaponPoses.VIEWMODEL) and turned with the pilot's eye
+-- (ArmPose.tiltAroundEye). Each shot kicks the weapon back and up along its
+-- barrel (Logic/Recoil, the weapon's recoil in Data/Weapons) on every client, and on other
+-- Frames it also rocks the chassis back and turns the shoulders, shuddering a different way each
+-- shot so sustained fire never freezes the body; the server's hitboxes never see the kick. Here it only turns joints
 -- (Motor6D.Transform: not simulated, never replicated). The hitboxes are welded to the chassis
 -- and the bones (FrameBuilder), so on this client they follow what it draws, and the shots it
 -- reports hit what it sees.
@@ -24,8 +27,11 @@ local ArmPose = require(ReplicatedStorage.Shared.Simulation.ArmPose)
 local CameraController = require(script.Parent.CameraController)
 local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
 local GameFeel = require(ReplicatedStorage.Shared.Data.GameFeel)
+local LegsController = require(script.Parent.LegsController)
 local Recoil = require(ReplicatedStorage.Shared.Logic.Recoil)
+local ViewmodelController = require(script.Parent.ViewmodelController)
 local WeaponPose = require(ReplicatedStorage.Shared.Logic.WeaponPose)
+local WeaponPoses = require(ReplicatedStorage.Shared.Data.WeaponPoses)
 local Weapons = require(ReplicatedStorage.Shared.Data.Weapons)
 
 local MechaFxController = {}
@@ -34,7 +40,9 @@ local Attr = FrameSimulation.Attr
 
 type Tracked = {
 	root: BasePart,
-	eye: Vector3?, -- own Frame only: its Vista on the movement Root, to draw CockpitFire
+	source: BasePart, -- the movement Root whose attributes drive it: `root`, or the viewmodel's Frame's
+	eye: Vector3?, -- the viewmodel only: its Vista on its Root, to draw the cockpit grip
+	cockpit: CFrame?, -- the viewmodel only: its cockpit grip, worked out once
 	rig: ArmPose.Rig,
 	pose: WeaponPose.State,
 	recoil: Recoil.State,
@@ -43,54 +51,108 @@ type Tracked = {
 	appliedPitch: number?,
 	appliedKick: number?,
 	appliedSway: CFrame?,
+	appliedBody: CFrame?,
+	appliedStance: CFrame?,
+	appliedRun: number?,
 }
 
 local tracked: { [Model]: Tracked } = {}
+
+-- The viewmodel's cockpit grip: its weapon framed by the shooters' composition rules
+-- (WeaponPoses.VIEWMODEL, or the weapon's own in WeaponPoses.COCKPIT), from where its Boca sits
+-- on its Montaje. The copy is rebuilt when the weapon changes, so this is worked out once.
+local function cockpitGrip(entry: Tracked, eye: Vector3): CFrame?
+	if entry.cockpit then
+		return entry.cockpit
+	end
+	local weapon = (entry.root.Parent :: Model):FindFirstChild("Weapon")
+	local weaponRoot = weapon and weapon:IsA("Model") and weapon.PrimaryPart
+	local montaje = weaponRoot and weaponRoot:FindFirstChild("Montaje")
+	local boca = weaponRoot and weaponRoot:FindFirstChild("Boca")
+	if not (montaje and montaje:IsA("Attachment") and boca and boca:IsA("Attachment")) then
+		return nil
+	end
+	local weaponId = entry.source:GetAttribute(Attr.Weapon)
+	local framing = if type(weaponId) == "string" then WeaponPoses.COCKPIT[weaponId] else nil
+	entry.cockpit = ArmPose.cockpit(
+		entry.rig,
+		eye,
+		framing or WeaponPoses.VIEWMODEL,
+		montaje.CFrame:PointToObjectSpace(boca.Position)
+	)
+	return entry.cockpit
+end
 
 -- Dummy Frames of the development stress test (StressService.DUMMY_TAG): no player, same pose.
 local DUMMY_TAG = "FrameDummy"
 
 local function step(entry: Tracked, now: number)
-	local shots = entry.root:GetAttribute(Attr.Shots)
+	local shots = entry.source:GetAttribute(Attr.Shots)
 	local count = if type(shots) == "number" then shots else 0
 	if entry.shots and count > entry.shots then
-		for _ = 1, math.min(count - entry.shots, 3) do
-			Recoil.kick(entry.recoil, now)
+		for shot = math.max(entry.shots + 1, count - 2), count do
+			Recoil.kick(entry.recoil, now, Recoil.sideOf(shot))
 		end
 	end
 	entry.shots = count
-	local weapon = Weapons[entry.root:GetAttribute(Attr.Weapon) :: string]
+	local weapon = Weapons[entry.source:GetAttribute(Attr.Weapon) :: string]
 	local kick = if weapon
 		then Recoil.amount(entry.recoil, now, GameFeel.RECOIL_RISE, weapon.recoil.recover, GameFeel.RECOIL_MAX)
 		else 0
-	local lowered = FrameSimulation.weaponLowered(entry.root)
+	local shudder = if weapon then Recoil.side(entry.recoil, now, GameFeel.RECOIL_RISE, weapon.recoil.recover, 1) else 0
+	local lowered = FrameSimulation.weaponLowered(entry.source)
 	local alpha = if entry.eye
 		then WeaponPose.stepCockpit(entry.pose, lowered, now)
 		else WeaponPose.step(entry.pose, count, now, lowered)
-	local aim = entry.root:GetAttribute(Attr.AimPitch)
-	local pitch = if type(aim) == "number" then aim else 0
+	local aim = entry.source:GetAttribute(Attr.AimPitch)
+	-- The viewmodel rides the camera, which already turns with the aim.
+	local pitch = if entry.eye == nil and type(aim) == "number" then aim else 0
 	local sway = if entry.eye then CameraController.weaponSway() else nil
+	-- Other Frames' torsos sway with their steps (LegsController); the own cockpit does not.
+	local body = if entry.eye then nil else LegsController.torso(entry.root.Parent :: Model)
+	if body and weapon and kick ~= 0 then
+		-- Each shot rocks the chassis back at the hip and turns the shoulders, the stock's back.
+		local r = weapon.recoil
+		local wobble = math.rad(r.torsoShudder) * shudder
+		body *= CFrame.Angles(math.rad(r.torsoPitch) * kick, -math.rad(r.torsoYaw) * kick + wobble, wobble * 0.5)
+	end
+	-- Running they lean into the run's stance, as the server tilts their hitboxes.
+	local stance = if entry.eye then nil else LegsController.stance(entry.root.Parent :: Model)
+	-- and carry the weapon across the chest (WeaponPoses Run); the own cockpit keeps its view.
+	local run = if entry.eye then 0 else LegsController.run(entry.root.Parent :: Model)
+	-- The joints keep their Transform until it changes, except on the viewmodel: parts under the
+	-- camera are not simulated, so the renderer only moves them on a frame their Transform is
+	-- written (measured in Studio: left alone, the copy stayed drawn where it was built).
 	if
-		entry.applied == alpha
+		entry.eye == nil
+		and entry.applied == alpha
 		and entry.appliedPitch == pitch
 		and entry.appliedKick == kick
 		and entry.appliedSway == sway
+		and entry.appliedBody == body
+		and entry.appliedStance == stance
+		and entry.appliedRun == run
 	then
-		return -- the joints keep their Transform until it changes
+		return
 	end
 	entry.applied = alpha
 	entry.appliedPitch = pitch
 	entry.appliedKick = kick
 	entry.appliedSway = sway
+	entry.appliedBody = body
+	entry.appliedStance = stance
+	entry.appliedRun = run
 	local chassisPitch, weaponPitch = WeaponPose.splitPitch(pitch)
 	local fire: CFrame? = nil
+	local twist = 0
 	if entry.eye then
-		-- The own Frame, seen from its cockpit: everything turns with the eye, in CockpitFire.
+		-- The viewmodel: everything turns with the eye, in the weapon's cockpit grip.
 		ArmPose.tiltAroundEye(entry.rig, entry.eye, pitch, sway)
-		fire = ArmPose.GRIP_COCKPIT
+		fire = cockpitGrip(entry, entry.eye)
 		weaponPitch = 0
 	else
-		ArmPose.tilt(entry.rig, chassisPitch)
+		twist = ArmPose.twist(alpha)
+		ArmPose.tilt(entry.rig, chassisPitch, body, stance, twist)
 	end
 	if weapon and kick ~= 0 then
 		-- Back along the barrel (+Z in the grip, the muzzle is at -Z) and muzzle up.
@@ -100,13 +162,8 @@ local function step(entry: Tracked, now: number)
 			* CFrame.Angles(math.rad(recoil.kickPitch) * kick, 0, 0)
 	end
 	for _, name in ArmPose.ARMS do
-		ArmPose.apply(entry.rig, name, ArmPose.bones(entry.rig, name, alpha, weaponPitch, fire))
+		ArmPose.apply(entry.rig, name, ArmPose.bones(entry.rig, name, alpha, weaponPitch, fire, run, twist))
 	end
-end
-
-local function eyeOf(root: BasePart): Vector3?
-	local vista = root:FindFirstChild("Vista")
-	return if vista and vista:IsA("Attachment") then vista.Position else nil
 end
 
 local function update()
@@ -123,21 +180,22 @@ local function update()
 			table.insert(frames, dummy)
 		end
 	end
-	for _, character in frames do
+	local function track(character: Model, source: BasePart, eye: Vector3?)
 		local root = character.PrimaryPart
-		if root == nil or root:GetAttribute(Attr.Weapon) == nil then
-			continue
+		if root == nil or source:GetAttribute(Attr.Weapon) == nil then
+			return
 		end
 		seen[character] = true
 		local entry = tracked[character]
 		if entry == nil or entry.root ~= root then
 			local rig = ArmPose.read(character)
 			if rig == nil then
-				continue
+				return
 			end
 			entry = {
 				root = root,
-				eye = if character == Players.LocalPlayer.Character then eyeOf(root) else nil,
+				source = source,
+				eye = eye,
 				rig = rig,
 				pose = WeaponPose.new(),
 				recoil = Recoil.new(),
@@ -146,10 +204,24 @@ local function update()
 				appliedPitch = nil,
 				appliedKick = nil,
 				appliedSway = nil,
+				appliedBody = nil,
+				appliedStance = nil,
+				appliedRun = nil,
 			} :: Tracked
 			tracked[character] = entry
 		end
 		step(entry :: Tracked, now)
+	end
+	for _, character in frames do
+		local root = character.PrimaryPart
+		if root then
+			track(character, root, nil)
+		end
+	end
+	local view, eye = ViewmodelController.step()
+	local own = Players.LocalPlayer.Character
+	if view and eye and own and own.PrimaryPart then
+		track(view, own.PrimaryPart, eye)
 	end
 	for character in tracked do
 		if not seen[character] then
@@ -161,9 +233,10 @@ end
 function MechaFxController.Init() end
 
 function MechaFxController.Start()
-	-- Before WeaponFx (Camera + 2), so a tracer starts at the muzzle where it is drawn and the
-	-- shot's raycast meets the arm hitboxes where the arms are drawn.
-	RunService:BindToRenderStep("MechaFx", Enum.RenderPriority.Camera.Value + 1, update)
+	-- After the cockpit camera (Camera + 1), which the viewmodel rides; before WeaponFx (Camera +
+	-- 3), so a tracer starts at the muzzle where it is drawn and the shot's raycast meets the arm
+	-- hitboxes where the arms are drawn.
+	RunService:BindToRenderStep("MechaFx", Enum.RenderPriority.Camera.Value + 2, update)
 end
 
 return MechaFxController

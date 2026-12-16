@@ -7,6 +7,8 @@
 -- the shooter saw it, casts the ray against the rewound hitboxes, checks range and line of
 -- sight, and decides zone and damage. The chassis boxes follow the tilt of the target's aim and
 -- the arm boxes its weapon pose at that moment (Logic/WeaponPose, Simulation/ArmPose), as they do on the shooter's screen.
+-- Both also lean and sink into the run's stance as far as the target had eased into it
+-- (Logic/RunPose), which every screen draws the same way.
 -- Anything that does not add up is dropped silently
 -- and counted as suspicion.
 -- Projectile weapons skip all that: their shots go to the projectile handler (RocketService),
@@ -20,12 +22,15 @@ local Workspace = game:GetService("Workspace")
 
 local ArmPose = require(ReplicatedStorage.Shared.Simulation.ArmPose)
 local Blast = require(ReplicatedStorage.Shared.Logic.Blast)
+local BodySway = require(ReplicatedStorage.Shared.Logic.BodySway)
 local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
+local GameFeel = require(ReplicatedStorage.Shared.Data.GameFeel)
 local HitZones = require(ReplicatedStorage.Shared.Data.HitZones)
 local Hitscan = require(ReplicatedStorage.Shared.Logic.Hitscan)
 local Locomotion = require(ReplicatedStorage.Shared.Data.Locomotion)
 local MechaParts = require(ReplicatedStorage.Shared.Data.MechaParts)
 local Net = require(ReplicatedStorage.Shared.Net.Server)
+local RunPose = require(ReplicatedStorage.Shared.Logic.RunPose)
 local ShotGroups = require(ReplicatedStorage.Shared.Simulation.ShotGroups)
 local Weapon = require(ReplicatedStorage.Shared.Logic.Weapon)
 local WeaponPose = require(ReplicatedStorage.Shared.Logic.WeaponPose)
@@ -52,8 +57,20 @@ local SIGHT_MARGIN = 0.5
 local PAIRING_WINDOW = 0.5
 local INTEGRITY = "Integrity" -- attribute on the Player (not predicted, so writable here)
 
--- `pose` is the weapon pose blend (0 Rest, 1 Fire), `pitch` the pilot's vertical aim.
-type Sample = { t: number, cframe: CFrame, dashGuard: boolean, pose: number, pitch: number }
+-- `pose` is the weapon pose blend (0 Rest, 1 Fire), `pitch` the pilot's vertical aim, `run`
+-- the blend into the run's stance (Logic/RunPose).
+-- One moment of a Frame: its Root, dash guard, weapon pose, aim pitch, run blend and the
+-- torso's lean and turn lag (radians, BodySway.inertia).
+type Sample = {
+	t: number,
+	cframe: CFrame,
+	dashGuard: boolean,
+	pose: number,
+	pitch: number,
+	run: number,
+	lean: number,
+	lag: number,
+}
 -- A hitbox read once from the assembled Frame, at `offset` from what carries it: the movement
 -- Root (legs), the chassis Root (tilts with the aim) or an arm bone (follows the pose).
 type Box = {
@@ -93,6 +110,10 @@ local suspicion: { [Player]: number } = {}
 local bodies: { [Player]: Body } = {}
 local shotFx: { { player: Player, origin: Vector3, direction: Vector3 } } = {}
 local poses: { [Player]: WeaponPose.State } = {}
+local runs: { [Player]: number } = {} -- each Frame's blend into the run's stance
+-- Each Frame's motion and torso springs, the same every screen runs (LegsController), so the
+-- hitboxes lean into acceleration and lag in turns as the Frame is drawn.
+local inertias: { [Player]: { motion: BodySway.Motion, sway: BodySway.State } } = {}
 
 -- A point of a Frame a blast may reach (CombatService.explode).
 type Candidate = { zone: HitZones.Zone, point: Vector3, distance: number }
@@ -146,6 +167,37 @@ local function recordHistory()
 				FrameSimulation.weaponLowered(root)
 			)
 			local aim = root:GetAttribute(Attr.AimPitch)
+			local last = samples[#samples]
+			local run = RunPose.blend(
+				runs[player] or 0,
+				root:GetAttribute(Attr.Running) == true,
+				if last then now - last.t else 0,
+				GameFeel.RUN_POSE
+			)
+			runs[player] = run
+			local inertia = inertias[player]
+			if inertia == nil then
+				inertia = { motion = BodySway.newMotion(), sway = BodySway.new() }
+				inertias[player] = inertia
+			end
+			local dt = if last then now - last.t else 0
+			local look = Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z)
+			local lean, lag = 0, 0
+			if look.Magnitude > 1e-3 then
+				look = look.Unit
+				BodySway.track(
+					inertia.motion,
+					root.Position.X,
+					root.Position.Z,
+					look.X,
+					look.Z,
+					dt,
+					GameFeel.GAIT_SPEED_EASE,
+					GameFeel.BODY_INPUT_EASE
+				)
+				lean, lag =
+					BodySway.inertia(inertia.sway, inertia.motion.accel, inertia.motion.turn, dt, GameFeel.BODY_SWAY)
+			end
 			local dashAge = root:GetAttribute(Attr.DashAge)
 			local dashLeft = root:GetAttribute(Attr.DashLeft)
 			table.insert(samples, {
@@ -157,6 +209,9 @@ local function recordHistory()
 					and dashAge <= Locomotion.DASH_DAMAGE_REDUCTION_WINDOW,
 				pose = alpha,
 				pitch = if type(aim) == "number" then aim else 0,
+				run = run,
+				lean = lean,
+				lag = lag,
 			})
 			while samples[1] and samples[1].t < now - HISTORY_SECONDS do
 				table.remove(samples, 1)
@@ -165,42 +220,52 @@ local function recordHistory()
 	end
 end
 
--- Where `player`'s Root was when the shooter saw it at `seen`, searching back from
--- `shotTime` up to MAX_REWIND, with its dash guard, weapon pose and aim pitch. Interpolates
--- between samples.
-local function rewind(player: Player, shotTime: number, seen: Vector3): (CFrame?, boolean, number, number, number)
+-- `player` as the shooter saw it at `seen`, searching back from `shotTime` up to MAX_REWIND:
+-- the moment whose Root passed closest to that spot (interpolated between samples), and how
+-- far from it.
+local function rewind(player: Player, shotTime: number, seen: Vector3): (Sample?, number)
 	local samples = history[player]
 	if samples == nil then
-		return nil, false, math.huge, WeaponPose.REST, 0
+		return nil, math.huge
 	end
-	local best: CFrame?, bestGuard, bestDistance, bestPose, bestPitch = nil, false, math.huge, WeaponPose.REST, 0
+	local best: Sample?, bestDistance = nil, math.huge
 	for i = 2, #samples do
 		local a, b = samples[i - 1], samples[i]
 		if b.t >= shotTime - MAX_REWIND and a.t <= shotTime + FRAME then
 			local pa, pb = a.cframe.Position, b.cframe.Position
 			local t, distance = Hitscan.closestOnSegment(pa.X, pa.Y, pa.Z, pb.X, pb.Y, pb.Z, seen.X, seen.Y, seen.Z)
 			if distance < bestDistance then
-				best = a.cframe:Lerp(b.cframe, t)
-				bestGuard = if t < 0.5 then a.dashGuard else b.dashGuard
+				best = {
+					t = a.t + (b.t - a.t) * t,
+					cframe = a.cframe:Lerp(b.cframe, t),
+					dashGuard = if t < 0.5 then a.dashGuard else b.dashGuard,
+					pose = a.pose + (b.pose - a.pose) * t,
+					pitch = a.pitch + (b.pitch - a.pitch) * t,
+					run = a.run + (b.run - a.run) * t,
+					lean = a.lean + (b.lean - a.lean) * t,
+					lag = a.lag + (b.lag - a.lag) * t,
+				}
 				bestDistance = distance
-				bestPose = a.pose + (b.pose - a.pose) * t
-				bestPitch = a.pitch + (b.pitch - a.pitch) * t
 			end
 		end
 	end
-	return best, bestGuard, bestDistance, bestPose, bestPitch
+	return best, bestDistance
 end
 
--- `target`'s hitboxes in the world with its Root at `root`, its weapon in `pose` and its aim at
--- `pitch`.
-local function placeBoxes(target: Player, root: CFrame, pose: number, pitch: number): { Placed }
+-- `target`'s hitboxes in the world at the moment `at`.
+local function placeBoxes(target: Player, at: Sample): { Placed }
 	local body = bodies[target]
 	if body == nil then
 		return {}
 	end
 	local rig = body.rig
-	local chassisPitch, weaponPitch = WeaponPose.splitPitch(pitch)
-	local chassis = if rig then root * ArmPose.chassis(rig, chassisPitch) else root
+	local root, pose = at.cframe, at.pose
+	local chassisPitch, weaponPitch = WeaponPose.splitPitch(at.pitch)
+	local stance = ArmPose.run(RunPose.shape(at.run, GameFeel.RUN_POSE))
+	local torso = CFrame.Angles(at.lean, at.lag, 0)
+	local carry = RunPose.ease(at.run)
+	local twist = ArmPose.twist(pose)
+	local chassis = if rig then root * ArmPose.chassis(rig, chassisPitch, stance, torso, twist) else root
 	local bones: { [ArmPose.ArmName]: ArmPose.Bones } = {}
 	local placed = {}
 	for _, box in body.boxes do
@@ -209,7 +274,7 @@ local function placeBoxes(target: Player, root: CFrame, pose: number, pitch: num
 		if box.carrier == "Chassis" then
 			boxFrame = chassis * box.offset
 		elseif box.carrier == "Bone" and arm and bone and rig then
-			local armBones = bones[arm] or ArmPose.bones(rig, arm, pose, weaponPitch)
+			local armBones = bones[arm] or ArmPose.bones(rig, arm, pose, weaponPitch, nil, carry, twist)
 			bones[arm] = armBones
 			boxFrame = chassis * armBones[bone] * box.offset
 		end
@@ -232,17 +297,16 @@ local function castBoxes(boxes: { Placed }, origin: Vector3, direction: Vector3)
 	return bestZone, bestDistance
 end
 
--- The zone the ray hits first on `target`'s Frame with its Root at `root`, its weapon in
--- `pose` and its aim at `pitch`, and the distance.
-local function hitZone(
-	target: Player,
-	root: CFrame,
-	pose: number,
-	pitch: number,
-	origin: Vector3,
-	direction: Vector3
-): (HitZones.Zone?, number)
-	return castBoxes(placeBoxes(target, root, pose, pitch), origin, direction)
+-- The zone the ray hits first on `target`'s Frame at the moment `at`, and the distance.
+local function hitZone(target: Player, at: Sample, origin: Vector3, direction: Vector3): (HitZones.Zone?, number)
+	-- Each screen also draws the chassis and arms swaying with the steps (GameFeel.BODY_HIT_MARGIN);
+	-- these boxes lean and lag but do not sway, so they are grown by the most the sway moves them.
+	local boxes = placeBoxes(target, at)
+	local margin = Vector3.one * GameFeel.BODY_HIT_MARGIN
+	for _, box in boxes do
+		box.half += margin
+	end
+	return castBoxes(boxes, origin, direction)
 end
 
 -- `player`'s hitboxes as the last simulation step left them, and its dash guard then.
@@ -252,7 +316,7 @@ local function currentBoxes(player: Player): ({ Placed }, boolean)
 	if last == nil then
 		return {}, false
 	end
-	return placeBoxes(player, last.cframe, last.pose, last.pitch), last.dashGuard
+	return placeBoxes(player, last), last.dashGuard
 end
 
 -- Takes `damage` off `target`'s Integrity and tells everyone (the shooter's marker, the victim's
@@ -304,11 +368,12 @@ local function resolve(shooter: Player, shot: ShotRecord, report: Report)
 	end
 	local origin = report.origin
 
-	local cframe, dashGuard, offset, pose, pitch = rewind(target, shot.t, report.seen)
-	if cframe == nil or offset > SEEN_TOLERANCE then
+	local at, offset = rewind(target, shot.t, report.seen)
+	if at == nil or offset > SEEN_TOLERANCE then
 		return suspect(shooter, `target was never at the reported spot (off by {math.floor(offset * 10) / 10})`)
 	end
-	local zone, distance = hitZone(target, cframe, pose, pitch, origin, direction)
+	local dashGuard = at.dashGuard
+	local zone, distance = hitZone(target, at, origin, direction)
 	if zone == nil then
 		return suspect(shooter, "the shot's ray misses the rewound hitboxes")
 	end
@@ -456,6 +521,8 @@ function CombatService.registerFrame(player: Player, frame: Model, chassisId: st
 	end
 	bodies[player] = { boxes = list, rig = rig }
 	history[player] = nil
+	runs[player] = nil
+	inertias[player] = nil
 	poses[player] = nil
 	local chassis = MechaParts[chassisId]
 	player:SetAttribute(INTEGRITY, chassis and chassis.integrity or 0)
@@ -589,6 +656,8 @@ function CombatService.Start()
 	end)
 	Players.PlayerRemoving:Connect(function(player)
 		history[player] = nil
+		runs[player] = nil
+		inertias[player] = nil
 		shots[player] = nil
 		pending[player] = nil
 		suspicion[player] = nil

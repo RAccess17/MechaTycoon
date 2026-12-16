@@ -3,7 +3,10 @@
 -- docs/direccion-arte.md, "Reglas de peso"). Starting values to tune in Phase 0 playtests.
 -- Weapon recoil lives with each weapon in Data/Weapons.
 
+local AirPose = require("../Logic/AirPose")
+local BodySway = require("../Logic/BodySway")
 local Locomotion = require("./Locomotion")
+local RunPose = require("../Logic/RunPose")
 
 local GameFeel = {}
 
@@ -21,6 +24,102 @@ GameFeel.STRIDE = table.freeze({
 	Digitigrade = 9,
 	Reinforced = 14,
 }) :: { [Locomotion.LegsType]: number }
+-- Procedural steps (Logic/Gait, LegsController): each foot is planted GAIT_STANCE of its cycle,
+-- so at a stride of 12 it lands 7.2 studs ahead of its hip and lifts off 7.2 behind, inside
+-- the Biped's 9-stud reach. Swings last between GAIT_SWING_MIN and GAIT_SWING_MAX seconds.
+GameFeel.GAIT_STANCE = 0.6
+GameFeel.GAIT_SETTLE = 1 -- studs: the shortest step, to come back under the hip after a stop
+GameFeel.GAIT_SWING_MIN = 0.25
+GameFeel.GAIT_SWING_MAX = 0.45
+-- How high a foot rises in a step (studs): low, a heavy machine shuffles more than it marches.
+GameFeel.GAIT_LIFT = table.freeze({
+	Biped = 1.4,
+	Digitigrade = 1.2,
+	Reinforced = 1.6,
+}) :: { [Locomotion.LegsType]: number }
+GameFeel.GAIT_LIFT_PEAK = 0.35 -- share of the swing at which the foot is highest
+-- Running, the steps lengthen with speed up to this stride at run speed (studs). It fits
+-- because the run's stance (RUN_POSE) lowers the hips: a leg reaches further from lower down.
+GameFeel.RUN_STRIDE = table.freeze({
+	Biped = 15,
+	Digitigrade = 11,
+	Reinforced = 17,
+}) :: { [Locomotion.LegsType]: number }
+-- The run's stance (Logic/RunPose): a soldier's run, the torso leaning forward over the hips
+-- and the body lower. Every screen draws it and the server tilts the hitboxes by it.
+GameFeel.RUN_POSE = table.freeze({
+	blendTime = 0.35,
+	lean = math.rad(12),
+	drop = 1.4,
+}) :: RunPose.Params
+-- The legs in the air and the body's give on landing and at the end of a dash (Logic/AirPose,
+-- LegsController). A jump (8 studs on a Medium) lands at about 56 studs/s; measured in Studio,
+-- the pelvis then drops about 0.8 studs. A dash ends near 80 studs/s and a run-dash near 90.
+GameFeel.AIR_POSE = table.freeze({
+	blendIn = 0.15,
+	tuck = 3.5,
+	back = 1.2,
+	reach = 0.25,
+	fallSpeed = 40,
+	tuckEase = 6,
+	landDrop = 1.3,
+	landSpeed = 70,
+	dashDrop = 0.6,
+	dashSpeed = 90,
+	settleFrequency = 2.5,
+	settleDamping = 0.7,
+}) :: AirPose.Params
+-- Share of the landing's drop the torso follows (the Waist): the chassis hitboxes on the server
+-- do not drop, so it stays within GameFeel.BODY_HIT_MARGIN.
+GameFeel.AIR_TORSO_SHARE = 0.6
+-- Swings quicker than this (seconds; a walking swing lasts about 0.4) lift the foot in
+-- proportion, so the catch-up steps after a dash shuffle instead of skipping.
+GameFeel.GAIT_LIFT_TIME = 0.35
+-- The body's weight while walking (Logic/BodySway): the pelvis walks a little sunk, drops at
+-- each foot strike and recovers without rebounding, sways like an inverted pendulum over the
+-- foot that carries it (swayShare of the full sway, which on a Biped's feet would be about
+-- 1.2 studs), drops on the swinging side and turns with the feet; the torso follows its sway,
+-- tilts against its roll, leans with acceleration and lags in turns. Other Frames only: the
+-- own cockpit has its own step sway (CameraController).
+GameFeel.BODY_SWAY = table.freeze({
+	sink = 0.25,
+	swayShare = 0.35,
+	roll = math.rad(2.5),
+	yaw = math.rad(8),
+	thump = 8,
+	pelvisFrequency = 10,
+	pelvisDamping = 1,
+	liftFrequency = 2.5,
+	torsoFrequency = 3,
+	torsoDamping = 0.45,
+	torsoFollow = 0.8,
+	lean = math.rad(0.12),
+	leanMax = math.rad(4),
+	turnLag = math.rad(2.5),
+	turnLagMax = math.rad(6),
+	runTwist = math.rad(4),
+}) :: BodySway.Params
+-- How fast the measured acceleration and turn rate follow the real ones, per second.
+GameFeel.BODY_INPUT_EASE = 8
+-- The sway moves the chassis and arm hitboxes on each screen. The server tilts its boxes by
+-- the torso's lean and turn lag too (BodySway.inertia, CombatService) but not by the rest of
+-- the sway (the pendulum, the roll, the run's twist), so it grows its boxes by this many studs
+-- to check reported shots: a shot at the edge of a swaying box still counts. Measured in Studio
+-- on 2026-12-16 as the largest gap between a drawn box corner and the server's: 1.44 studs
+-- walking, 1.36 running (2.04 and 2.72 before the server leaned its boxes).
+GameFeel.BODY_HIT_MARGIN = 1.5
+-- Mechanical limits of the legs (Logic/LegIK, LegsController).
+GameFeel.LEG_REACH = 0.97 -- share of the straight leg a foot may reach: never locked straight
+GameFeel.LEG_KNEE_MAX = math.rad(130) -- the knee's stop, from straight
+GameFeel.LEG_ANKLE_MAX = math.rad(35) -- past this the foot tilts with the shin
+GameFeel.LEG_FOOT_GAP = 2.6 -- studs from the middle line: half a foot plate (2.2) plus a margin
+GameFeel.LEG_LATERAL = 2.5 -- studs a foot may go out past its hip
+-- Higher than this above the ground (studs) the legs hang in their rest pose instead of stepping.
+GameFeel.GAIT_AIRBORNE = 2.5
+-- Frames farther than this from the camera keep their rest pose (studs).
+GameFeel.GAIT_RANGE = 400
+-- How fast the drawn body speed follows the real one, per second (remote Frames move in steps).
+GameFeel.GAIT_SPEED_EASE = 10
 -- How fast the step sway fades out during a dash or a jump and back in after, per second.
 GameFeel.STEP_FADE = 12
 -- Weapon sway while running (own cockpit only): the arms and weapon swing to the side of each

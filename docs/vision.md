@@ -103,7 +103,7 @@ El look "vibecodeado" viene de usar lo que Roblox da por defecto. Estas reglas l
 - **Kitbash con Parts.** Pistones, cables (Beams y RopeConstraints), placas con bisel, luces Neon pequeñas como acento, nunca superficies enteras de Neon.
 - **Materiales propios.** MaterialVariants en MaterialService (metal gastado, placa industrial, pintura descascarada) en lugar de los materiales de serie.
 - **Paleta propia.** Gris acero, naranja de seguridad y un color de equipo; nada de verde lima ni azul brillante de serie.
-- **Peso en la animación.** IKControl para que las piernas pisen el terreno, balanceo del torso, retroceso al disparar y sacudida de cámara en cada paso fuerte.
+- **Peso en la animación.** IK procedural (solver propio con límites mecánicos) para que las piernas pisen el terreno, balanceo del torso, retroceso al disparar y sacudida de cámara en cada paso fuerte.
 - **UI de cabina.** El HUD imita la pantalla de un mecha: tipografía condensada, líneas finas, esquinas cortadas y avisos de sistema. Nada de botones redondeados de colores.
 - **Base con historia.** El hangar común se siente como una instalación en uso: grúas, marcas de bahía y mecánicos NPC, no plataformas flotando con botones verdes.
 - **Sin free models.** Todo modelo se construye para el juego.

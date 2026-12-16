@@ -20,6 +20,7 @@ local CameraController = require(script.Parent.CameraController)
 local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
 local Net = require(ReplicatedStorage.Shared.Net.Client)
 local ShotGroups = require(ReplicatedStorage.Shared.Simulation.ShotGroups)
+local ViewmodelController = require(script.Parent.ViewmodelController)
 local WeaponPose = require(ReplicatedStorage.Shared.Logic.WeaponPose)
 local Weapons = require(ReplicatedStorage.Shared.Data.Weapons)
 
@@ -62,8 +63,15 @@ local function keyOf(shooter: Player, shot: number): string
 	return `{shooter.UserId}:{shot}`
 end
 
--- Where a Frame's shots leave: its weapon's Boca, or `fallback` if it has none.
+-- Where a Frame's shots leave: its weapon's Boca, or `fallback` if it has none. The own Frame's
+-- leave the cockpit viewmodel's Boca, where its pilot sees the weapon.
 function RocketController.muzzleOf(character: Model, fallback: Vector3): Vector3
+	if character == Players.LocalPlayer.Character then
+		local seen = ViewmodelController.muzzle()
+		if seen then
+			return seen
+		end
+	end
 	local weaponModel = character:FindFirstChild("Weapon")
 	local boca = weaponModel and weaponModel:FindFirstChild("Boca", true)
 	return if boca and boca:IsA("Attachment") then boca.WorldPosition else fallback
@@ -233,7 +241,7 @@ function RocketController.Init() end
 function RocketController.Start()
 	Net.RocketLaunched.On(onLaunched)
 	Net.RocketExploded.On(onExploded)
-	RunService:BindToRenderStep("RocketFx", Enum.RenderPriority.Camera.Value + 3, update)
+	RunService:BindToRenderStep("RocketFx", Enum.RenderPriority.Camera.Value + 4, update)
 end
 
 return RocketController

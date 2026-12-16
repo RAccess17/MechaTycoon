@@ -2,7 +2,7 @@
 -- First-person cockpit camera (docs/combate-controles.md, "Cámara"). Runs only on render:
 -- the camera is local, and the simulation reads where it points through
 -- Player:GetCameraState(), which travels with the inputs. The own Frame is hidden with
--- LocalTransparencyModifier except its arms, weapon and Tactical (Data/CockpitCamera), and the
+-- LocalTransparencyModifier (its arms, weapon and Tactical are drawn by ViewmodelController), and the
 -- Zoom action narrows the view (Logic/CockpitZoom).
 --
 -- Feel (Logic/CameraFeel, Data/GameFeel): steps sway the eye down and back up (vertical only, at
@@ -64,8 +64,8 @@ local runBlend = 0 -- 0 not running, 1 running
 local weaponSway = CFrame.identity
 
 -- Own Frame parts to hide, every frame: the default camera's TransparencyController rewrites
--- LocalTransparencyModifier on the character each frame, and this step runs after it. Parts
--- under the arms, the weapon and the Tactical are left out, so they stay drawn.
+-- LocalTransparencyModifier on the character each frame, and this step runs after it. All of
+-- it: the pilot sees the viewmodel's copy of the arms, weapon and Tactical instead.
 local ownParts: { BasePart } = {}
 local partsConnection: RBXScriptConnection? = nil
 
@@ -88,13 +88,7 @@ local function trackOwnFrame(character: Model)
 		if not descendant:IsA("BasePart") then
 			return
 		end
-		local top: Instance = descendant
-		while top.Parent and top.Parent ~= character do
-			top = top.Parent
-		end
-		if not CockpitZoom.visibleFromCockpit(top.Name) then
-			table.insert(ownParts, descendant)
-		end
+		table.insert(ownParts, descendant)
 	end
 	for _, descendant in character:GetDescendants() do
 		track(descendant)

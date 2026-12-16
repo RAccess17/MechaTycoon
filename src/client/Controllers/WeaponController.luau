@@ -50,7 +50,7 @@ local ZONE_MODEL: { [HitZones.Zone]: string } = {
 }
 local TINT_COLOR = Color3.fromHex("FF8A3D")
 
-local tint: (victim: Player, zone: HitZones.Zone, weakSpot: boolean) -> ()
+local tint: (victim: Player, zone: HitZones.Zone, weakSpot: boolean, at: Vector3) -> ()
 
 local lastShot: number? = nil
 local lastRoot: BasePart? = nil
@@ -127,7 +127,7 @@ local function fireShot(character: Model, root: BasePart, shot: number)
 	end
 	local integrity = target:GetAttribute("Integrity")
 	if type(integrity) == "number" and integrity > 0 then
-		tint(target, zone, zone == "Cockpit" or zone == "Core")
+		tint(target, zone, zone == "Cockpit" or zone == "Core", result.Position)
 	end
 	Net.ShotReport.Fire({
 		Shot = shot,
@@ -165,15 +165,53 @@ local function update()
 	end
 end
 
+-- How far `point` is from the nearest Part of `model`.
+local function distanceTo(model: Instance, point: Vector3): number
+	local best = math.huge
+	for _, part in model:GetDescendants() do
+		if part:IsA("BasePart") then
+			local localPoint = part.CFrame:PointToObjectSpace(point)
+			local half = part.Size / 2
+			local outside = Vector3.new(
+				math.max(math.abs(localPoint.X) - half.X, 0),
+				math.max(math.abs(localPoint.Y) - half.Y, 0),
+				math.max(math.abs(localPoint.Z) - half.Z, 0)
+			)
+			best = math.min(best, outside.Magnitude)
+		end
+	end
+	return best
+end
+
+-- Arms and legs are split into segments (Visual/<Bone>Shell: the parts that move with one
+-- bone, as this screen draws them, plus ShoulderShell and PelvisShell for the parts on their
+-- Root). The tint picks the segment nearest the hit; damage and the zone do not change. A model
+-- without segments (the chassis) is tinted whole.
+local function segmentOf(model: Instance, at: Vector3): Instance
+	local visual = model:FindFirstChild("Visual")
+	local nearest: Instance = model
+	local best = math.huge
+	for _, shell in if visual then visual:GetChildren() else {} do
+		if shell:IsA("Model") and string.match(shell.Name, "Shell$") then
+			local distance = distanceTo(shell, at)
+			if distance < best then
+				nearest, best = shell, distance
+			end
+		end
+	end
+	return nearest
+end
+
 -- Tints the struck zone of the victim's Frame for an instant: one Highlight per victim, reused,
 -- because Roblox limits how many Highlights draw at once.
 local tints: { [Player]: { highlight: Highlight, token: number } } = {}
-tint = function(victim: Player, zone: HitZones.Zone, weakSpot: boolean)
+tint = function(victim: Player, zone: HitZones.Zone, weakSpot: boolean, at: Vector3)
 	local character = victim.Character
 	local model = character and character:FindFirstChild(ZONE_MODEL[zone])
 	if model == nil then
 		return
 	end
+	model = segmentOf(model, at)
 	local entry = tints[victim]
 	-- A new Frame after a respawn needs its own Highlight: the old one stays inside the removed
 	-- Frame, which is out of the Workspace but still its parent, and draws nothing.
@@ -250,14 +288,14 @@ local function onHit(value: { Shooter: Player, Victim: Player, Zone: HitZones.Zo
 	local myRoot = me and me.PrimaryPart
 	local weapon = myRoot and Weapons[myRoot:GetAttribute(Attr.Weapon) :: string]
 	if weapon and weapon.rocket then
-		tint(value.Victim, value.Zone, weakSpot) -- instant shots were tinted when they struck
+		tint(value.Victim, value.Zone, weakSpot, value.At) -- instant shots were tinted when they struck
 	end
 end
 
 function WeaponController.Init() end
 
 function WeaponController.Start()
-	RunService:BindToRenderStep("WeaponFx", Enum.RenderPriority.Camera.Value + 2, update)
+	RunService:BindToRenderStep("WeaponFx", Enum.RenderPriority.Camera.Value + 3, update)
 	Net.Hit.On(onHit)
 	Net.ShotFx.On(onShotFx)
 end

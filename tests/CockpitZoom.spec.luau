@@ -40,13 +40,4 @@ test("field of view and sensitivity go from normal to the zoom values", function
 	near(CockpitZoom.sensitivity(1), 0.6, "zoomed sensitivity")
 end)
 
-test("only the arms, the weapon and the Tactical stay visible from the cockpit", function()
-	for _, name in { "ArmR", "ArmL", "Weapon", "Tactical" } do
-		equal(CockpitZoom.visibleFromCockpit(name), true)
-	end
-	for _, name in { "Chassis", "Legs", "Shoulder", "Root" } do
-		equal(CockpitZoom.visibleFromCockpit(name), false)
-	end
-end)
-
 TestKit.finish()
