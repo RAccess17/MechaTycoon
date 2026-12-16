@@ -2,8 +2,9 @@
 -- The combat InputContext (docs/combate-controles.md, "Controles en PC, mando y táctil").
 -- The server clones one under each Player so the engine knows who owns it; the
 -- simulation reads it on both sides with InputAction:GetState().
--- Touch bindings need on-screen buttons and arrive with the HUD (Phase 1). The gamepad
--- run toggle on L3 is a hold for now.
+-- Touch and the gamepad run toggle are wired on the client (Controllers/InputController): the
+-- touch buttons add InputBindings with UIButton, and the touch stick and the L3 toggle drive
+-- Scriptable bindings with Fire(). The action state replicates like any other input.
 
 local CombatInputs = {}
 
@@ -40,7 +41,8 @@ local ACTIONS: { ActionSpec } = {
 	-- camera itself through Player:GetCameraState(). The mouse is read by the camera with
 	-- UserInputService:GetMouseDelta() (see CameraController).
 	{ name = "LookStick", type = DIRECTION_2D, bindings = { { keyCode = Key.Thumbstick2 } } },
-	{ name = "Run", type = BOOL, bindings = { { keyCode = Key.LeftShift }, { keyCode = Key.ButtonL3 } } },
+	-- L3 toggles instead of holding: InputController drives a Scriptable binding from it.
+	{ name = "Run", type = BOOL, bindings = { { keyCode = Key.LeftShift } } },
 	{ name = "Fire", type = BOOL, bindings = { { keyCode = Key.MouseLeftButton }, { keyCode = Key.ButtonR2 } } },
 	-- PC keys decided by RAccess17 on 2026-12-14: right click zooms, the Tactical moves to Q and
 	-- the Shoulder to F (docs/combate-controles.md, "Esquema de controles").
@@ -65,6 +67,21 @@ local function makeBinding(spec: Binding): InputBinding
 		binding.Right = spec.right :: Enum.KeyCode
 	end
 	return binding
+end
+
+-- Every key and button the combat context binds, so the menu context can sink them all.
+function CombatInputs.keyCodes(): { Enum.KeyCode }
+	local keys = {}
+	for _, spec in ACTIONS do
+		for _, binding in spec.bindings do
+			for _, key in { binding.keyCode, binding.up, binding.down, binding.left, binding.right } do
+				if key and not table.find(keys, key) then
+					table.insert(keys, key)
+				end
+			end
+		end
+	end
+	return keys
 end
 
 -- Builds a new, unparented combat context.

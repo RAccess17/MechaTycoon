@@ -18,6 +18,7 @@
 -- CLAUDE.md); the simulation sees the result through GetCameraState(). An InputAction
 -- bound to MouseDelta is not documented to report per-frame deltas, and reading it every
 -- render frame doubled or dropped movement. The stick is a level, so its action is fine.
+-- Touch look arrives as finger travel in HUD pixels (addTouchLook, from TouchControls).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -30,6 +31,7 @@ local CockpitZoom = require(ReplicatedStorage.Shared.Logic.CockpitZoom)
 local CombatInputs = require(ReplicatedStorage.Shared.Simulation.CombatInputs)
 local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
 local GameFeel = require(ReplicatedStorage.Shared.Data.GameFeel)
+local InputTuning = require(ReplicatedStorage.Shared.Data.InputTuning)
 local MechaParts = require(ReplicatedStorage.Shared.Data.MechaParts)
 local Recoil = require(ReplicatedStorage.Shared.Logic.Recoil)
 local Weapons = require(ReplicatedStorage.Shared.Data.Weapons)
@@ -38,6 +40,7 @@ local CameraController = {}
 
 local MOUSE_SENSITIVITY = 0.002 -- radians per pixel, before the player's Roblox mouse setting
 local STICK_RATE = math.rad(220) -- radians per second at full stick
+local touchLook = Vector2.zero -- HUD pixels of touch drag since the last frame
 local PITCH_LIMIT = math.rad(80)
 local STABILIZE_FACTOR = 0.5 -- camera turn rate during stabilization (C7)
 -- The Frame moves in fixed 60 Hz simulation steps, out of phase with rendering, so some
@@ -216,8 +219,10 @@ local function update(dt: number)
 		* CockpitZoom.sensitivity(zoomed)
 	local mouse = UserInputService:GetMouseDelta()
 	local stick = CombatInputs.direction(context, "LookStick")
-	yaw -= (mouse.X * MOUSE_SENSITIVITY + stick.X * STICK_RATE * dt) * factor
-	pitch -= (mouse.Y * MOUSE_SENSITIVITY - stick.Y * STICK_RATE * dt) * factor
+	local touch = touchLook * InputTuning.TOUCH_LOOK_SENSITIVITY
+	touchLook = Vector2.zero
+	yaw -= (mouse.X * MOUSE_SENSITIVITY + stick.X * STICK_RATE * dt + touch.X) * factor
+	pitch -= (mouse.Y * MOUSE_SENSITIVITY - stick.Y * STICK_RATE * dt + touch.Y) * factor
 	pitch = math.clamp(pitch, -PITCH_LIMIT, PITCH_LIMIT)
 
 	local vista = root:FindFirstChild("Vista")
@@ -227,6 +232,11 @@ local function update(dt: number)
 	local offset, roll, sway = feel(character :: Model, root, dt)
 	local look = CFrame.new(eye + Vector3.new(0, sway, 0)) * CFrame.fromOrientation(pitch, yaw, 0)
 	camera.CFrame = look * CFrame.new(offset) * CFrame.Angles(0, 0, roll)
+end
+
+-- Finger travel in HUD pixels at the reference height, consumed on the next frame.
+function CameraController.addTouchLook(delta: Vector2)
+	touchLook += delta
 end
 
 -- Shakes the cockpit camera (a nearby blast, RocketController). Only moves the eye along its
