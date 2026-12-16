@@ -8,6 +8,7 @@
 -- A confirmed hit (the server's Hit event) draws, for the shooter, a spark where it landed, the
 -- hit marker on the reticle and a brief tint on the zone it struck (docs/ui-ux.md, "Máscara de
 -- segmentación"); for the victim, the direction it came from (UI/State/CombatFeedback).
+-- Rocket weapons are drawn by RocketController and never reported: the server flies them.
 -- Phase 0 placeholders: the tracer and the spark. Recoil is drawn by MechaFx and the camera.
 
 local Players = game:GetService("Players")
@@ -20,6 +21,7 @@ local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulat
 local GameFeel = require(ReplicatedStorage.Shared.Data.GameFeel)
 local HitZones = require(ReplicatedStorage.Shared.Data.HitZones)
 local Net = require(ReplicatedStorage.Shared.Net.Client)
+local RocketController = require(script.Parent.RocketController)
 local ShotGroups = require(ReplicatedStorage.Shared.Simulation.ShotGroups)
 local Weapons = require(ReplicatedStorage.Shared.Data.Weapons)
 
@@ -78,16 +80,16 @@ local function tracer(from: Vector3, to: Vector3)
 	)
 end
 
--- Where a Frame's tracer starts: its weapon's Boca, or `fallback` if it has none.
-local function muzzleOf(character: Model, fallback: Vector3): Vector3
-	local weaponModel = character:FindFirstChild("Weapon")
-	local boca = weaponModel and weaponModel:FindFirstChild("Boca", true)
-	return if boca and boca:IsA("Attachment") then boca.WorldPosition else fallback
-end
+local muzzleOf = RocketController.muzzleOf
 
 local function fireShot(character: Model, root: BasePart, shot: number)
 	local weapon = Weapons[root:GetAttribute(Attr.Weapon) :: string]
 	if weapon == nil then
+		return
+	end
+	if weapon.rocket then
+		-- Projectiles: the server judges the hit; this only draws the rocket.
+		RocketController.predict(root, shot)
 		return
 	end
 	local camera = Workspace.CurrentCamera

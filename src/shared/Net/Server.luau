@@ -247,10 +247,38 @@ function SerdesFunctions.WriteEVENT_ShotFx(Value: { Shooter: Player, Origin: Vec
 	buffer.writef32(SendBuffer, BLOCK_START + 21, Vector.Z)
 end
 
+function SerdesFunctions.WriteEVENT_RocketLaunched(Value: { Shooter: Player, Shot: number, Origin: Vector3, Direction: Vector3 }): ()
+	-- Allocate BLOCK: 27 bytes
+	local BLOCK_START = Allocate(27)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 1)
+	table.insert(SendInstances, Value.Shooter or Null)
+	buffer.writeu16(SendBuffer, BLOCK_START + 1, Value.Shot)
+	local Vector = Value.Origin
+	buffer.writef32(SendBuffer, BLOCK_START + 3, Vector.X)
+	buffer.writef32(SendBuffer, BLOCK_START + 7, Vector.Y)
+	buffer.writef32(SendBuffer, BLOCK_START + 11, Vector.Z)
+	local Vector = Value.Direction
+	buffer.writef32(SendBuffer, BLOCK_START + 15, Vector.X)
+	buffer.writef32(SendBuffer, BLOCK_START + 19, Vector.Y)
+	buffer.writef32(SendBuffer, BLOCK_START + 23, Vector.Z)
+end
+
+function SerdesFunctions.WriteEVENT_RocketExploded(Value: { Shooter: Player, Shot: number, At: Vector3 }): ()
+	-- Allocate BLOCK: 15 bytes
+	local BLOCK_START = Allocate(15)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 2)
+	table.insert(SendInstances, Value.Shooter or Null)
+	buffer.writeu16(SendBuffer, BLOCK_START + 1, Value.Shot)
+	local Vector = Value.At
+	buffer.writef32(SendBuffer, BLOCK_START + 3, Vector.X)
+	buffer.writef32(SendBuffer, BLOCK_START + 7, Vector.Y)
+	buffer.writef32(SendBuffer, BLOCK_START + 11, Vector.Z)
+end
+
 function SerdesFunctions.WriteEVENT_DevStats(Value: { ServerHz: number, ServerWorstMs: number }): ()
 	-- Allocate BLOCK: 9 bytes
 	local BLOCK_START = Allocate(9)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 2)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 3)
 	buffer.writef32(SendBuffer, BLOCK_START + 1, Value.ServerHz)
 	buffer.writef32(SendBuffer, BLOCK_START + 5, Value.ServerWorstMs)
 end
@@ -268,6 +296,18 @@ if not RunService:IsRunning() then
 		FireExcept = NOOP
 	},
 	ShotFx = {
+		Fire = NOOP,
+		FireAll = NOOP,
+		FireList = NOOP,
+		FireExcept = NOOP
+	},
+	RocketLaunched = {
+		Fire = NOOP,
+		FireAll = NOOP,
+		FireList = NOOP,
+		FireExcept = NOOP
+	},
+	RocketExploded = {
 		Fire = NOOP,
 		FireAll = NOOP,
 		FireList = NOOP,
@@ -471,6 +511,89 @@ local Returns = table.freeze({
 					continue
 				end
 				Unreliable:FireClient(Player, Buffer, SendInstances)
+			end
+		end,
+	},
+	RocketLaunched = {
+		Fire = function(Player: Player, Value: { Shooter: Player, Shot: number, Origin: Vector3, Direction: Vector3 }): ()
+			Load()
+			SerdesFunctions.WriteEVENT_RocketLaunched(Value)
+			local Buffer = buffer.create(SendCursor)
+			buffer.copy(Buffer, 0, SendBuffer, 0, SendCursor)
+			Unreliable:FireClient(Player, Buffer, SendInstances)
+		end,
+		FireAll = function(Value: { Shooter: Player, Shot: number, Origin: Vector3, Direction: Vector3 }): ()
+			Load()
+			SerdesFunctions.WriteEVENT_RocketLaunched(Value)
+			local Buffer = buffer.create(SendCursor)
+			buffer.copy(Buffer, 0, SendBuffer, 0, SendCursor)
+			Unreliable:FireAllClients(Buffer, SendInstances)
+		end,
+		FireList = function(List: {Player}, Value: { Shooter: Player, Shot: number, Origin: Vector3, Direction: Vector3 }): ()
+			Load()
+			SerdesFunctions.WriteEVENT_RocketLaunched(Value)
+			local Buffer = buffer.create(SendCursor)
+			buffer.copy(Buffer, 0, SendBuffer, 0, SendCursor)
+			for _, Player in List do
+				Unreliable:FireClient(Player, Buffer, SendInstances)
+			end
+		end,
+		FireExcept = function(Except: Player, Value: { Shooter: Player, Shot: number, Origin: Vector3, Direction: Vector3 }): ()
+			Load()
+			SerdesFunctions.WriteEVENT_RocketLaunched(Value)
+			local Buffer = buffer.create(SendCursor)
+			buffer.copy(Buffer, 0, SendBuffer, 0, SendCursor)
+			for _, Player in Players:GetPlayers() do
+				if Player == Except then
+					continue
+				end
+				Unreliable:FireClient(Player, Buffer, SendInstances)
+			end
+		end,
+	},
+	RocketExploded = {
+		Fire = function(Player: Player, Value: { Shooter: Player, Shot: number, At: Vector3 }): ()
+			Load(PlayersMap[Player])
+			SerdesFunctions.WriteEVENT_RocketExploded(Value)
+			PlayersMap[Player] = Save()
+		end,
+		FireAll = function(Value: { Shooter: Player, Shot: number, At: Vector3 }): ()
+			Load()
+			SerdesFunctions.WriteEVENT_RocketExploded(Value)
+			local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
+			for _, Player in Players:GetPlayers() do
+				Load(PlayersMap[Player])
+				local Position = Allocate(Size)
+				buffer.copy(SendBuffer, Position, Buffer, 0, Size)
+				table.move(Instances, 1, #Instances, #SendInstances + 1, SendInstances)
+				PlayersMap[Player] = Save()
+			end
+		end,
+		FireList = function(List: {Player}, Value: { Shooter: Player, Shot: number, At: Vector3 }): ()
+			Load()
+			SerdesFunctions.WriteEVENT_RocketExploded(Value)
+			local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
+			for _, Player in List do
+				Load(PlayersMap[Player])
+				local Position = Allocate(Size)
+				buffer.copy(SendBuffer, Position, Buffer, 0, Size)
+				table.move(Instances, 1, #Instances, #SendInstances + 1, SendInstances)
+				PlayersMap[Player] = Save()
+			end
+		end,
+		FireExcept = function(Except: Player, Value: { Shooter: Player, Shot: number, At: Vector3 }): ()
+			Load()
+			SerdesFunctions.WriteEVENT_RocketExploded(Value)
+			local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
+			for _, Player in Players:GetPlayers() do
+				if Player == Except then
+					continue
+				end
+				Load(PlayersMap[Player])
+				local Position = Allocate(Size)
+				buffer.copy(SendBuffer, Position, Buffer, 0, Size)
+				table.move(Instances, 1, #Instances, #SendInstances + 1, SendInstances)
+				PlayersMap[Player] = Save()
 			end
 		end,
 	},

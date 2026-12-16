@@ -9,6 +9,9 @@
 -- the arm boxes its weapon pose at that moment (Logic/WeaponPose, Simulation/ArmPose), as they do on the shooter's screen.
 -- Anything that does not add up is dropped silently
 -- and counted as suspicion.
+-- Projectile weapons skip all that: their shots go to the projectile handler (RocketService),
+-- which flies them and asks here what they hit (castFrames) and what the blast does (explode),
+-- against the Frames as they are now.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -16,6 +19,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local ArmPose = require(ReplicatedStorage.Shared.Simulation.ArmPose)
+local Blast = require(ReplicatedStorage.Shared.Logic.Blast)
 local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
 local HitZones = require(ReplicatedStorage.Shared.Data.HitZones)
 local Hitscan = require(ReplicatedStorage.Shared.Logic.Hitscan)
@@ -89,6 +93,19 @@ local suspicion: { [Player]: number } = {}
 local bodies: { [Player]: Body } = {}
 local shotFx: { { player: Player, origin: Vector3, direction: Vector3 } } = {}
 local poses: { [Player]: WeaponPose.State } = {}
+
+-- A point of a Frame a blast may reach (CombatService.explode).
+type Candidate = { zone: HitZones.Zone, point: Vector3, distance: number }
+-- A hitbox placed in the world for one moment of its Frame.
+type Placed = { zone: HitZones.Zone, cframe: CFrame, half: Vector3 }
+export type ProjectileHandler = (
+	player: Player,
+	shot: number,
+	origin: Vector3,
+	direction: Vector3,
+	weapon: string
+) -> ()
+local projectileHandler: ProjectileHandler? = nil
 
 local function suspect(player: Player, reason: string)
 	suspicion[player] = (suspicion[player] or 0) + 1
@@ -171,25 +188,18 @@ local function rewind(player: Player, shotTime: number, seen: Vector3): (CFrame?
 	return best, bestGuard, bestDistance, bestPose, bestPitch
 end
 
--- The zone the ray hits first on `target`'s Frame with its Root at `root`, its weapon in
--- `pose` and its aim at `pitch`, and the distance.
-local function hitZone(
-	target: Player,
-	root: CFrame,
-	pose: number,
-	pitch: number,
-	origin: Vector3,
-	direction: Vector3
-): (HitZones.Zone?, number)
+-- `target`'s hitboxes in the world with its Root at `root`, its weapon in `pose` and its aim at
+-- `pitch`.
+local function placeBoxes(target: Player, root: CFrame, pose: number, pitch: number): { Placed }
 	local body = bodies[target]
 	if body == nil then
-		return nil, math.huge
+		return {}
 	end
 	local rig = body.rig
 	local chassisPitch, weaponPitch = WeaponPose.splitPitch(pitch)
 	local chassis = if rig then root * ArmPose.chassis(rig, chassisPitch) else root
 	local bones: { [ArmPose.ArmName]: ArmPose.Bones } = {}
-	local bestZone: HitZones.Zone?, bestDistance = nil, math.huge
+	local placed = {}
 	for _, box in body.boxes do
 		local boxFrame = root * box.offset
 		local arm, bone = box.arm, box.bone
@@ -200,14 +210,63 @@ local function hitZone(
 			bones[arm] = armBones
 			boxFrame = chassis * armBones[bone] * box.offset
 		end
-		local o = boxFrame:PointToObjectSpace(origin)
-		local d = boxFrame:VectorToObjectSpace(direction)
+		table.insert(placed, { zone = box.zone, cframe = boxFrame, half = box.half })
+	end
+	return placed
+end
+
+-- The first of `boxes` the ray meets, and the distance along it.
+local function castBoxes(boxes: { Placed }, origin: Vector3, direction: Vector3): (HitZones.Zone?, number)
+	local bestZone: HitZones.Zone?, bestDistance = nil, math.huge
+	for _, box in boxes do
+		local o = box.cframe:PointToObjectSpace(origin)
+		local d = box.cframe:VectorToObjectSpace(direction)
 		local distance = Hitscan.rayBox(o.X, o.Y, o.Z, d.X, d.Y, d.Z, box.half.X, box.half.Y, box.half.Z)
 		if distance and distance < bestDistance then
 			bestZone, bestDistance = box.zone, distance
 		end
 	end
 	return bestZone, bestDistance
+end
+
+-- The zone the ray hits first on `target`'s Frame with its Root at `root`, its weapon in
+-- `pose` and its aim at `pitch`, and the distance.
+local function hitZone(
+	target: Player,
+	root: CFrame,
+	pose: number,
+	pitch: number,
+	origin: Vector3,
+	direction: Vector3
+): (HitZones.Zone?, number)
+	return castBoxes(placeBoxes(target, root, pose, pitch), origin, direction)
+end
+
+-- `player`'s hitboxes as the last simulation step left them, and its dash guard then.
+local function currentBoxes(player: Player): ({ Placed }, boolean)
+	local samples = history[player]
+	local last = samples and samples[#samples]
+	if last == nil then
+		return {}, false
+	end
+	return placeBoxes(player, last.cframe, last.pose, last.pitch), last.dashGuard
+end
+
+-- Takes `damage` off `target`'s Integrity and tells everyone (the shooter's marker, the victim's
+-- damage direction). Phase 0: one Integrity, no shield split or destruction yet (docs/fases.md).
+local function applyDamage(shooter: Player, target: Player, zone: HitZones.Zone, damage: number, at: Vector3)
+	local integrity = target:GetAttribute(INTEGRITY)
+	if type(integrity) ~= "number" or integrity <= 0 or damage <= 0 then
+		return
+	end
+	target:SetAttribute(INTEGRITY, math.max(0, integrity - damage))
+	Net.Hit.FireAll({
+		Shooter = shooter,
+		Victim = target,
+		Zone = zone,
+		Damage = damage,
+		At = at,
+	})
 end
 
 local function resolve(shooter: Player, shot: ShotRecord, report: Report)
@@ -259,20 +318,7 @@ local function resolve(shooter: Player, shot: ShotRecord, report: Report)
 	if dashGuard then
 		multiplier *= HitZones.DASH_DAMAGE_MULTIPLIER
 	end
-	local damage = Weapon.damageAt(weapon, distance, multiplier)
-	local integrity = target:GetAttribute(INTEGRITY)
-	if type(integrity) ~= "number" or integrity <= 0 then
-		return
-	end
-	-- Phase 0: one Integrity, no shield split or destruction yet (docs/fases.md).
-	target:SetAttribute(INTEGRITY, math.max(0, integrity - damage))
-	Net.Hit.FireAll({
-		Shooter = shooter,
-		Victim = target,
-		Zone = zone,
-		Damage = damage,
-		At = origin + direction * distance,
-	})
+	applyDamage(shooter, target, zone, Weapon.damageAt(weapon, distance, multiplier), origin + direction * distance)
 end
 
 local function onShot(player: Player, shotId: number, origin: Vector3, direction: Vector3)
@@ -280,11 +326,18 @@ local function onShot(player: Player, shotId: number, origin: Vector3, direction
 	if root == nil then
 		return
 	end
+	local weaponId = root:GetAttribute(Attr.Weapon) :: string
+	local weapon = Weapons[weaponId]
+	if weapon and weapon.rocket then
+		if projectileHandler then
+			projectileHandler(player, shotId, origin, direction, weaponId)
+		end
+		return
+	end
 	-- Every other client draws this shot's tracer; the shooter already drew it. Remotes cannot
 	-- fire inside a simulation callback, so it goes out after the step (sendShotFx).
 	table.insert(shotFx, { player = player, origin = origin, direction = direction })
-	local record =
-		{ t = time(), origin = origin, direction = direction, weapon = root:GetAttribute(Attr.Weapon) :: string }
+	local record = { t = time(), origin = origin, direction = direction, weapon = weaponId }
 	local reports = pending[player]
 	local report = reports and reports[shotId]
 	if report then
@@ -399,6 +452,94 @@ function CombatService.registerFrame(player: Player, frame: Model, chassisId: st
 	poses[player] = nil
 	local chassis = MechaParts[chassisId]
 	player:SetAttribute(INTEGRITY, chassis and chassis.integrity or 0)
+end
+
+-- Projectile weapons' shots go here instead of waiting for a client report (RocketService).
+function CombatService.setProjectileHandler(handler: ProjectileHandler)
+	projectileHandler = handler
+end
+
+-- The first Frame a segment meets, as the Frames are now (no rewind: the server flies the
+-- projectile itself), leaving out `ignore`. Returns the player, the zone and the distance.
+function CombatService.castFrames(
+	origin: Vector3,
+	direction: Vector3,
+	length: number,
+	ignore: Player?
+): (Player?, HitZones.Zone?, number)
+	local bestPlayer: Player?, bestZone: HitZones.Zone?, bestDistance = nil, nil, math.huge
+	for player in bodies do
+		if player ~= ignore and rootOf(player) then
+			local boxes = currentBoxes(player)
+			local zone, distance = castBoxes(boxes, origin, direction)
+			if zone and distance <= length and distance < bestDistance then
+				bestPlayer, bestZone, bestDistance = player, zone, distance
+			end
+		end
+	end
+	return bestPlayer, bestZone, bestDistance
+end
+
+-- A blast of `weaponId`'s rocket at `center` (docs/combate-controles.md, "Zonas de impacto":
+-- explosions ignore the zones). Every Frame within the radius takes damage by the distance to
+-- its nearest visible point, unless walls hide all of it; the HUD marks that point's zone. The
+-- shooter takes its own share, and a fresh dash halves it as it does for instant hits.
+-- Each box offers two points, its closest point to the center and its own center, tried nearest
+-- first: a Frame pressed against the wall the rocket hit has its closest point inside that wall,
+-- and its line of sight would hit the wall itself (found in the 2-client playtest).
+function CombatService.explode(shooter: Player, center: Vector3, weaponId: string)
+	local weapon = Weapons[weaponId]
+	local rocket = weapon and weapon.rocket
+	if weapon == nil or rocket == nil then
+		return
+	end
+	local sight = ShotGroups.params(ShotGroups.SIGHT)
+	local function visible(point: Vector3): boolean
+		local toward = point - center
+		local length = toward.Magnitude - SIGHT_MARGIN
+		return length <= 0 or Workspace:Raycast(center, toward.Unit * length, sight) == nil
+	end
+	for target in bodies do
+		if rootOf(target) == nil then
+			continue
+		end
+		local boxes, dashGuard = currentBoxes(target)
+		local candidates: { Candidate } = {}
+		for _, box in boxes do
+			local p = box.cframe:PointToObjectSpace(center)
+			local x, y, z, distance = Blast.closestOnBox(p.X, p.Y, p.Z, box.half.X, box.half.Y, box.half.Z)
+			if distance <= rocket.radius then
+				local middle = box.cframe.Position
+				table.insert(
+					candidates,
+					{ zone = box.zone, point = box.cframe:PointToWorldSpace(Vector3.new(x, y, z)), distance = distance }
+				)
+				table.insert(candidates, { zone = box.zone, point = middle, distance = (middle - center).Magnitude })
+			end
+		end
+		table.sort(candidates, function(a: Candidate, b: Candidate): boolean
+			return a.distance < b.distance
+		end)
+		for _, candidate in candidates do
+			if candidate.distance > rocket.radius then
+				break
+			end
+			if visible(candidate.point) then
+				local multiplier = if target == shooter then rocket.self else 1
+				if dashGuard then
+					multiplier *= HitZones.DASH_DAMAGE_MULTIPLIER
+				end
+				applyDamage(
+					shooter,
+					target,
+					candidate.zone,
+					Blast.damageAt(weapon, rocket, candidate.distance, multiplier),
+					candidate.point
+				)
+				break
+			end
+		end
+	end
 end
 
 function CombatService.suspicionOf(player: Player): number

@@ -1,0 +1,48 @@
+--!strict
+-- Pure rules for projectiles and explosions (docs/combate-controles.md, "Proyectiles" and
+-- "Zonas de impacto": explosions ignore the zones). The server flies each rocket with these and
+-- decides the blast; clients draw the same flight.
+
+local Weapons = require("../Data/Weapons")
+
+local Blast = {}
+
+-- Seconds a rocket flies before it falls apart without hitting anything.
+function Blast.lifetime(weapon: Weapons.Weapon, rocket: Weapons.Rocket): number
+	return weapon.maxRange / rocket.speed
+end
+
+-- Damage multiplier at `distance` studs from the center: 1 at the center, `edge` at the radius,
+-- 0 beyond it.
+function Blast.falloff(rocket: Weapons.Rocket, distance: number): number
+	if distance > rocket.radius then
+		return 0
+	end
+	local t = math.max(0, distance) / rocket.radius
+	return 1 - (1 - rocket.edge) * t
+end
+
+-- Whole damage the blast deals at `distance`, with `multiplier` for the shooter's own Frame or a
+-- dash guard. Rounded like instant hits.
+function Blast.damageAt(weapon: Weapons.Weapon, rocket: Weapons.Rocket, distance: number, multiplier: number): number
+	return math.floor(weapon.damage * Blast.falloff(rocket, distance) * multiplier + 0.5)
+end
+
+-- Closest point of a box centered on the origin with half sizes (hx, hy, hz) to the point
+-- (px, py, pz), in the box's own space, and the distance to it (0 inside the box).
+function Blast.closestOnBox(
+	px: number,
+	py: number,
+	pz: number,
+	hx: number,
+	hy: number,
+	hz: number
+): (number, number, number, number)
+	local cx = math.clamp(px, -hx, hx)
+	local cy = math.clamp(py, -hy, hy)
+	local cz = math.clamp(pz, -hz, hz)
+	local dx, dy, dz = px - cx, py - cy, pz - cz
+	return cx, cy, cz, math.sqrt(dx * dx + dy * dy + dz * dz)
+end
+
+return Blast

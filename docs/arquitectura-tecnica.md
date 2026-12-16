@@ -70,6 +70,12 @@ Reglas que salen de esta decisión:
   - **Tipos de Blink:** `src/shared/Net` no pasa por el análisis de tipos, porque Blink 0.18.9 genera código con errores de tipos del solver nuevo.
   - **Prueba con 2 clientes a 150 ms** (RAccess17 dispara y Claude mueve el objetivo con dashes): 58 impactos aceptados y 1 rechazado, con una desviación de 3,6° en un giro brusco. 30 impactos fueron con el objetivo en movimiento y la reducción del dash se aplicó. La primera versión validaba solo con el rayo del servidor y rechazaba el 23 % de los aciertos legítimos.
 - **Ajustes del place (Workspace):** `AuthorityMode = Server` puesto a mano en Propiedades (activa NextGenerationReplication, PlayerScriptsUseInputActionSystem, SignalBehavior Deferred, UseFixedSimulation y StreamingEnabled; un script no puede escribirlos).
+- **Proyectiles (15 de diciembre de 2026):**
+  - `RocketService` vuela cada cohete en el servidor sin Instances (posición, dirección y velocidad) tras cada paso de simulación.
+  - Cada paso lanza un rayo contra el mundo (grupo `Sight`) y otro contra las hitboxes actuales de los Armazones (`CombatService.castFrames`, sin rebobinado).
+  - `CombatService.explode` reparte el daño. Blink lleva `RocketLaunched` (no fiable, visual) y `RocketExploded` (fiable).
+  - Los disparos del Lanzacohetes no generan `ShotReport` ni `ShotFx`.
+  - El `.rbxm` del Lanzacohetes se escribió con Lune desde las propiedades leídas en Studio, porque el MCP no puede guardar el place en `snapshots/`. La referencia `PrimaryPart` va en los atributos `Rojo_Id` y `Rojo_Target_PrimaryPart` con un id hexadecimal de 32 caracteres, como los escribe syncback; con otro formato, Rojo no la resuelve.
 - Pendiente de la Fase 0: probar el esquema de impactos que propone la spec de combate (hitscan reportado por el cliente y validado por el servidor rebobinando hasta 250 ms; proyectiles simulados en el servidor), porque la documentación de Roblox todavía no cubre proyectiles ni compensación de lag.
 
 ## T3. Organización del código
