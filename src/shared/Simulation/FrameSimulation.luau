@@ -11,6 +11,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local CombatInputs = require("./CombatInputs")
+local Destruction = require("../Data/Destruction")
 local Locomotion = require("../Data/Locomotion")
 local MechaParts = require("../Data/MechaParts")
 local Movement = require("../Logic/Movement")
@@ -142,6 +143,7 @@ local function stepWeapon(
 	context: Instance,
 	look: CFrame,
 	lowered: boolean,
+	down: boolean,
 	dt: number
 )
 	local root = frame.root
@@ -149,7 +151,7 @@ local function stepWeapon(
 	if weapon == nil then
 		return
 	end
-	local reloadDown = CombatInputs.isDown(context, "Reload")
+	local reloadDown = not down and CombatInputs.isDown(context, "Reload")
 	local reloadPressed = reloadDown and root:GetAttribute(Attr.ReloadWas) ~= true
 	root:SetAttribute(Attr.ReloadWas, reloadDown)
 
@@ -161,7 +163,7 @@ local function stepWeapon(
 		ammo = number(root, Attr.Ammo),
 		cooldown = number(root, Attr.FireCd),
 		reload = number(root, Attr.Reload),
-	}, weapon, aimIn <= 0 and CombatInputs.isDown(context, "Fire"), reloadPressed, dt)
+	}, weapon, not down and aimIn <= 0 and CombatInputs.isDown(context, "Fire"), reloadPressed, dt)
 	root:SetAttribute(Attr.Ammo, state.ammo)
 	root:SetAttribute(Attr.FireCd, state.cooldown)
 	root:SetAttribute(Attr.Reload, state.reload)
@@ -188,10 +190,16 @@ local function stepFrame(player: Player, frame: FrameParts, dt: number)
 	if move.Magnitude > 1 then
 		move = move.Unit
 	end
-	local runHeld = CombatInputs.isDown(context, "Run")
-	local triggerHeld = CombatInputs.isDown(context, "Fire")
-	local dashDown = CombatInputs.isDown(context, "Dash")
-	local jumpDown = CombatInputs.isDown(context, "Jump")
+	-- A destroyed Frame (Data/Destruction) is shut down: no input reaches it. The server sets the
+	-- flag on the Player; the client predicts with it once it replicates.
+	local down = player:GetAttribute(Destruction.DOWN) == true
+	if down then
+		move = Vector2.zero
+	end
+	local runHeld = not down and CombatInputs.isDown(context, "Run")
+	local triggerHeld = not down and CombatInputs.isDown(context, "Fire")
+	local dashDown = not down and CombatInputs.isDown(context, "Dash")
+	local jumpDown = not down and CombatInputs.isDown(context, "Jump")
 	local look = player:GetCameraState().CFrame
 	local forward = flat(look.LookVector)
 	if forward == Vector3.zero then
@@ -294,7 +302,7 @@ local function stepFrame(player: Player, frame: FrameParts, dt: number)
 	manager.BaseTurnSpeed = math.rad(stats.turnRate)
 
 	local runDashing = dashing and root:GetAttribute(Attr.RunDash) == true
-	stepWeapon(player, frame, context, look, Weapon.lowered(running, runDashing, stabilize), dt)
+	stepWeapon(player, frame, context, look, Weapon.lowered(running, runDashing, stabilize), down, dt)
 	-- Every client tilts this Frame's chassis and weapon toward it (Logic/WeaponPose), and the
 	-- server places the hitboxes the same way. Rounded so a still aim does not replicate.
 	local aimPitch = math.asin(math.clamp(look.LookVector.Y, -1, 1))

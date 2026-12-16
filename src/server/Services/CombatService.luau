@@ -106,6 +106,9 @@ export type ProjectileHandler = (
 	weapon: string
 ) -> ()
 local projectileHandler: ProjectileHandler? = nil
+-- Told once when a Frame's Integrity reaches 0 (FrameService runs the destruction).
+export type DestroyedHandler = (player: Player, by: Player) -> ()
+local destroyedHandler: DestroyedHandler? = nil
 
 local function suspect(player: Player, reason: string)
 	suspicion[player] = (suspicion[player] or 0) + 1
@@ -259,7 +262,8 @@ local function applyDamage(shooter: Player, target: Player, zone: HitZones.Zone,
 	if type(integrity) ~= "number" or integrity <= 0 or damage <= 0 then
 		return
 	end
-	target:SetAttribute(INTEGRITY, math.max(0, integrity - damage))
+	local left = math.max(0, integrity - damage)
+	target:SetAttribute(INTEGRITY, left)
 	Net.Hit.FireAll({
 		Shooter = shooter,
 		Victim = target,
@@ -267,6 +271,9 @@ local function applyDamage(shooter: Player, target: Player, zone: HitZones.Zone,
 		Damage = damage,
 		At = at,
 	})
+	if left <= 0 and destroyedHandler then
+		destroyedHandler(target, shooter)
+	end
 end
 
 local function resolve(shooter: Player, shot: ShotRecord, report: Report)
@@ -480,19 +487,15 @@ function CombatService.castFrames(
 	return bestPlayer, bestZone, bestDistance
 end
 
--- A blast of `weaponId`'s rocket at `center` (docs/combate-controles.md, "Zonas de impacto":
--- explosions ignore the zones). Every Frame within the radius takes damage by the distance to
--- its nearest visible point, unless walls hide all of it; the HUD marks that point's zone. The
--- shooter takes its own share, and a fresh dash halves it as it does for instant hits.
+-- A blast of `damage` at `center` with `shape` (docs/combate-controles.md, "Zonas de impacto":
+-- explosions ignore the zones): a rocket or a destroyed Frame. Every Frame within the radius
+-- takes damage by the distance to its nearest visible point, unless walls hide all of it; the
+-- HUD marks that point's zone. The owner's own Frame takes `selfShare` of it, and a fresh dash
+-- halves it as it does for instant hits.
 -- Each box offers two points, its closest point to the center and its own center, tried nearest
 -- first: a Frame pressed against the wall the rocket hit has its closest point inside that wall,
 -- and its line of sight would hit the wall itself (found in the 2-client playtest).
-function CombatService.explode(shooter: Player, center: Vector3, weaponId: string)
-	local weapon = Weapons[weaponId]
-	local rocket = weapon and weapon.rocket
-	if weapon == nil or rocket == nil then
-		return
-	end
+function CombatService.blast(owner: Player, center: Vector3, damage: number, shape: Blast.Shape, selfShare: number)
 	local sight = ShotGroups.params(ShotGroups.SIGHT)
 	local function visible(point: Vector3): boolean
 		local toward = point - center
@@ -508,7 +511,7 @@ function CombatService.explode(shooter: Player, center: Vector3, weaponId: strin
 		for _, box in boxes do
 			local p = box.cframe:PointToObjectSpace(center)
 			local x, y, z, distance = Blast.closestOnBox(p.X, p.Y, p.Z, box.half.X, box.half.Y, box.half.Z)
-			if distance <= rocket.radius then
+			if distance <= shape.radius then
 				local middle = box.cframe.Position
 				table.insert(
 					candidates,
@@ -521,24 +524,50 @@ function CombatService.explode(shooter: Player, center: Vector3, weaponId: strin
 			return a.distance < b.distance
 		end)
 		for _, candidate in candidates do
-			if candidate.distance > rocket.radius then
+			if candidate.distance > shape.radius then
 				break
 			end
 			if visible(candidate.point) then
-				local multiplier = if target == shooter then rocket.self else 1
+				local multiplier = if target == owner then selfShare else 1
 				if dashGuard then
 					multiplier *= HitZones.DASH_DAMAGE_MULTIPLIER
 				end
 				applyDamage(
-					shooter,
+					owner,
 					target,
 					candidate.zone,
-					Blast.damageAt(weapon, rocket, candidate.distance, multiplier),
+					Blast.damageAt(damage, shape, candidate.distance, multiplier),
 					candidate.point
 				)
 				break
 			end
 		end
+	end
+end
+
+-- A blast of `weaponId`'s rocket at `center`; the shooter takes the rocket's self share.
+function CombatService.explode(shooter: Player, center: Vector3, weaponId: string)
+	local weapon = Weapons[weaponId]
+	local rocket = weapon and weapon.rocket
+	if weapon and rocket then
+		CombatService.blast(shooter, center, weapon.damage, rocket, rocket.self)
+	end
+end
+
+function CombatService.setDestroyedHandler(handler: DestroyedHandler)
+	destroyedHandler = handler
+end
+
+-- Takes a Frame to 0 at once: the Roblox Reset button (self-destruction) or a fall off the map,
+-- which may already have taken its parts.
+function CombatService.destroy(player: Player)
+	local integrity = player:GetAttribute(INTEGRITY)
+	if type(integrity) ~= "number" or integrity <= 0 or player.Character == nil then
+		return
+	end
+	player:SetAttribute(INTEGRITY, 0)
+	if destroyedHandler then
+		destroyedHandler(player, player)
 	end
 end
 

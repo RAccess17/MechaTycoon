@@ -21,7 +21,11 @@ Objetivo: un Armazón gris que camina, corre, hace dash y dispara con Server Aut
 - [x] Armazón como `Character` del jugador al desplegar; módulo de movimiento en `src/shared/Simulation` con `BindToSimulation`: caminar, correr, dash, dash en carrera + estabilización (C7), salto corto, escalones de 4 studs. Probado en Studio sin latencia; la prueba de 150 ms va con el criterio de salida.
 - [x] Decidir `Humanoid` + `ControllerManager` o controlador propio, con una prueba de cada uno y nota en `docs/`. Decidido sin prueba comparativa: `ControllerManager` (ver arquitectura, T2).
 - [x] Hitboxes de 6 zonas por chasis con etiqueta `AimTarget`; historial de posiciones de 1 s. Las cajas viven en la carpeta `Hitbox` del modelo del chasis.
-- [x] Rifle de Asalto hitscan: cliente reporta, servidor rebobina (máx. 250 ms) y valida; multiplicadores de zona; contador de sospecha. Probado con 2 clientes a 150 ms. Falta para el combate completo: escudo/blindaje, destrucción a 0 y marcador de acierto en cabina.
+- [x] Rifle de Asalto hitscan: cliente reporta, servidor rebobina (máx. 250 ms) y valida; multiplicadores de zona; contador de sospecha. Probado con 2 clientes a 150 ms. Falta para el combate completo: escudo/blindaje. La destrucción a 0 (versión de la Fase 0) y el marcador de acierto ya están hechos.
+  - **Destrucción probada en Studio el 15 de diciembre de 2026:**
+    - Con 1 cliente: Reset, autodaño y caída del mapa acaban en destrucción y reaparición; apagado, no se mueve ni dispara.
+    - Con 2 clientes: el Armazón que explota quita 400 al vecino que tiene el brazo encima del centro, y el destruido reaparece a los 6 s.
+    - El tinte de zona sale en la pantalla del tirador 216 ms antes de que el servidor confirme el impacto. También sale sobre un Armazón que acaba de reaparecer. Antes no salía, porque el Highlight seguía dentro del Armazón destruido.
 - [x] Un proyectil simulado en el servidor (Lanzacohetes) para probar el esquema C. Lanzacohetes con modelo de bloques, vuelo y explosión en el servidor, autodaño del 25 % y comando `/arma`. Probado en Studio el 15 de diciembre de 2026:
   - **Con 1 cliente:** vuelo, explosión, autodaño, cadencia y recarga.
   - **Con 2 clientes:** el impacto directo quita 750. Pegado a la pared, el rival recibe 566 a 4,2 studs, y una placa en medio bloquea el daño.

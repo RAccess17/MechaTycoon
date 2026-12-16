@@ -20,14 +20,14 @@ test("falloff: full at the center, the edge share at the radius, nothing beyond"
 end)
 
 test("damage: the shooter takes its share, the edge its share", function()
-	equal(Blast.damageAt(launcher, rocket, 0, 1), launcher.damage)
-	equal(Blast.damageAt(launcher, rocket, 0, rocket.self), math.floor(launcher.damage * rocket.self + 0.5))
-	equal(Blast.damageAt(launcher, rocket, rocket.radius, 1), math.floor(launcher.damage * rocket.edge + 0.5))
+	equal(Blast.damageAt(launcher.damage, rocket, 0, 1), launcher.damage)
+	equal(Blast.damageAt(launcher.damage, rocket, 0, rocket.self), math.floor(launcher.damage * rocket.self + 0.5))
+	equal(Blast.damageAt(launcher.damage, rocket, rocket.radius, 1), math.floor(launcher.damage * rocket.edge + 0.5))
 end)
 
 test("direct hits destroy a Medium chassis with one magazine, faster than the Rifle", function()
 	local integrity = 4000
-	local hits = math.ceil(integrity / Blast.damageAt(launcher, rocket, 0, 1))
+	local hits = math.ceil(integrity / Blast.damageAt(launcher.damage, rocket, 0, 1))
 	assert(hits <= launcher.magazine, `{hits} direct hits do not fit in one magazine`)
 	local seconds = (hits - 1) / launcher.fireRate
 	assert(seconds < 7, `direct-hit TTK {seconds} s should beat the Rifle's 7 to 9 s`)

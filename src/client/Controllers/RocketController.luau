@@ -148,7 +148,9 @@ local function onLaunched(value: { Shooter: Player, Shot: number, Origin: Vector
 	start(value.Shooter, value.Shot, value.Origin, value.Direction, root:GetAttribute(Attr.Weapon) :: string)
 end
 
-local function blast(at: Vector3, radius: number)
+-- Draws a blast of `radius` at `at` and shakes the cockpit camera if it is close: rockets here,
+-- destroyed Frames from DestructionFxController.
+function RocketController.blast(at: Vector3, radius: number)
 	local flash = piece(Vector3.one, BLAST_COLOR, Enum.Material.Neon)
 	flash.Shape = Enum.PartType.Ball
 	flash.Position = at
@@ -182,7 +184,7 @@ local function onExploded(value: { Shooter: Player, Shot: number, At: Vector3 })
 	local root = character and character.PrimaryPart
 	local weapon = root and Weapons[root:GetAttribute(Attr.Weapon) :: string]
 	local rocket = weapon and weapon.rocket
-	blast(value.At, if rocket then rocket.radius else 12)
+	RocketController.blast(value.At, if rocket then rocket.radius else 12)
 end
 
 local function update()
@@ -215,7 +217,7 @@ local function update()
 				rocket.flame.Transparency = 1
 				local at = hit.Position - rocket.direction * 0.5
 				rocket.blastAt = at
-				blast(at, rocket.radius)
+				RocketController.blast(at, rocket.radius)
 				continue
 			end
 		end
