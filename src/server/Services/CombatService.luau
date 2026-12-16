@@ -20,6 +20,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
+local AirPose = require(ReplicatedStorage.Shared.Logic.AirPose)
 local ArmPose = require(ReplicatedStorage.Shared.Simulation.ArmPose)
 local Blast = require(ReplicatedStorage.Shared.Logic.Blast)
 local BodySway = require(ReplicatedStorage.Shared.Logic.BodySway)
@@ -59,8 +60,9 @@ local INTEGRITY = "Integrity" -- attribute on the Player (not predicted, so writ
 
 -- `pose` is the weapon pose blend (0 Rest, 1 Fire), `pitch` the pilot's vertical aim, `run`
 -- the blend into the run's stance (Logic/RunPose).
--- One moment of a Frame: its Root, dash guard, weapon pose, aim pitch, run blend and the
--- torso's lean and turn lag (radians, BodySway.inertia).
+-- One moment of a Frame: its Root, dash guard, weapon pose, aim pitch, run blend, the
+-- torso's lean and turn lag (radians, BodySway.inertia) and its drop on landing or at the end of
+-- a dash (studs, Logic/AirPose, the share the torso follows).
 type Sample = {
 	t: number,
 	cframe: CFrame,
@@ -70,6 +72,7 @@ type Sample = {
 	run: number,
 	lean: number,
 	lag: number,
+	drop: number,
 }
 -- A hitbox read once from the assembled Frame, at `offset` from what carries it: the movement
 -- Root (legs), the chassis Root (tilts with the aim) or an arm bone (follows the pose).
@@ -113,7 +116,10 @@ local poses: { [Player]: WeaponPose.State } = {}
 local runs: { [Player]: number } = {} -- each Frame's blend into the run's stance
 -- Each Frame's motion and torso springs, the same every screen runs (LegsController), so the
 -- hitboxes lean into acceleration and lag in turns as the Frame is drawn.
-local inertias: { [Player]: { motion: BodySway.Motion, sway: BodySway.State } } = {}
+local inertias: {
+	[Player]: { motion: BodySway.Motion, sway: BodySway.State, air: AirPose.State, dashing: boolean },
+} =
+	{}
 
 -- A point of a Frame a blast may reach (CombatService.explode).
 type Candidate = { zone: HitZones.Zone, point: Vector3, distance: number }
@@ -177,7 +183,7 @@ local function recordHistory()
 			runs[player] = run
 			local inertia = inertias[player]
 			if inertia == nil then
-				inertia = { motion = BodySway.newMotion(), sway = BodySway.new() }
+				inertia = { motion = BodySway.newMotion(), sway = BodySway.new(), air = AirPose.new(), dashing = false }
 				inertias[player] = inertia
 			end
 			local dt = if last then now - last.t else 0
@@ -200,6 +206,16 @@ local function recordHistory()
 			end
 			local dashAge = root:GetAttribute(Attr.DashAge)
 			local dashLeft = root:GetAttribute(Attr.DashLeft)
+			-- The body's drop on landing and at the end of a dash, as each screen draws it
+			-- (LegsController), so the chassis boxes come down with the torso.
+			local velocity = root.AssemblyLinearVelocity
+			local airborne = math.abs(velocity.Y) >= GameFeel.GROUND_SPEED
+			local dashing = type(dashLeft) == "number" and dashLeft > 0
+			if inertia.dashing and not dashing and not airborne then
+				AirPose.settle(inertia.air, Vector3.new(velocity.X, 0, velocity.Z).Magnitude, GameFeel.AIR_POSE)
+			end
+			inertia.dashing = dashing
+			local _, _, drop = AirPose.step(inertia.air, airborne, velocity.Y, dt, GameFeel.AIR_POSE)
 			table.insert(samples, {
 				t = now,
 				cframe = root.CFrame,
@@ -212,6 +228,7 @@ local function recordHistory()
 				run = run,
 				lean = lean,
 				lag = lag,
+				drop = drop * GameFeel.AIR_TORSO_SHARE,
 			})
 			while samples[1] and samples[1].t < now - HISTORY_SECONDS do
 				table.remove(samples, 1)
@@ -244,6 +261,7 @@ local function rewind(player: Player, shotTime: number, seen: Vector3): (Sample?
 					run = a.run + (b.run - a.run) * t,
 					lean = a.lean + (b.lean - a.lean) * t,
 					lag = a.lag + (b.lag - a.lag) * t,
+					drop = a.drop + (b.drop - a.drop) * t,
 				}
 				bestDistance = distance
 			end
@@ -262,7 +280,7 @@ local function placeBoxes(target: Player, at: Sample): { Placed }
 	local root, pose = at.cframe, at.pose
 	local chassisPitch, weaponPitch = WeaponPose.splitPitch(at.pitch)
 	local stance = ArmPose.run(RunPose.shape(at.run, GameFeel.RUN_POSE))
-	local torso = CFrame.Angles(at.lean, at.lag, 0)
+	local torso = CFrame.new(0, at.drop, 0) * CFrame.Angles(at.lean, at.lag, 0)
 	local carry = RunPose.ease(at.run)
 	local twist = ArmPose.twist(pose)
 	local chassis = if rig then root * ArmPose.chassis(rig, chassisPitch, stance, torso, twist) else root

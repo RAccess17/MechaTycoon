@@ -59,6 +59,9 @@ local lastShots: number? = nil
 local peakFall = 0 -- fastest downward speed since the Frame last stood still, studs/s
 local landing = Recoil.new()
 local landDepth = 0
+local landedAt = -math.huge
+local jumpedAt = -math.huge
+local rising = false
 local stepBlend = 1 -- 0 during a dash or a jump, 1 walking
 local runBlend = 0 -- 0 not running, 1 running
 local weaponSway = CFrame.identity
@@ -133,9 +136,17 @@ local function feel(character: Model, root: BasePart, dt: number): (Vector3, num
 			landing = Recoil.new()
 			Recoil.kick(landing, now)
 			landDepth = GameFeel.LAND_DIP * trauma / GameFeel.LAND_TRAUMA
+			landedAt = now
 		end
 		peakFall = 0
 	end
+
+	-- A takeoff: the Frame starts climbing fast. The arms and weapon come up with the push.
+	local climbing = velocity.Y >= GameFeel.JUMP_MIN
+	if climbing and not rising then
+		jumpedAt = now
+	end
+	rising = climbing
 
 	local dashLeft = root:GetAttribute(FrameSimulation.Attr.DashLeft)
 	local dashing = type(dashLeft) == "number" and dashLeft > 0
@@ -181,6 +192,19 @@ local function feel(character: Model, root: BasePart, dt: number): (Vector3, num
 	end
 
 	sway -= landDepth * Recoil.amount(landing, now, GameFeel.LAND_DIP_RISE, GameFeel.LAND_DIP_TIME, 1)
+	-- The arms and weapon land late: they keep sinking after the eye and come back after it.
+	local late = landDepth * Recoil.envelope(now - landedAt, GameFeel.LAND_WEAPON_RISE, GameFeel.LAND_WEAPON_TIME)
+	if late ~= 0 then
+		weaponSway = CFrame.new(0, -late * GameFeel.LAND_WEAPON_SHARE, 0)
+			* CFrame.Angles(-GameFeel.LAND_WEAPON_PITCH * late / GameFeel.LAND_DIP, 0, 0)
+			* weaponSway
+	end
+	local lift = Recoil.envelope(now - jumpedAt, GameFeel.JUMP_WEAPON_RISE, GameFeel.JUMP_WEAPON_TIME)
+	if lift ~= 0 then
+		weaponSway = CFrame.new(0, lift * GameFeel.JUMP_WEAPON_LIFT, 0)
+			* CFrame.Angles(lift * GameFeel.JUMP_WEAPON_PITCH, 0, 0)
+			* weaponSway
+	end
 
 	local x, y, r = CameraFeel.shake(shake, dt, GameFeel.SHAKE_DECAY)
 	local scale = GameFeel.SHAKE_SCALE
