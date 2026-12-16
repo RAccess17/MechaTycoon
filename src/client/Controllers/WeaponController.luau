@@ -261,6 +261,7 @@ end
 
 local function onHit(value: { Shooter: Player, Victim: Player, Zone: HitZones.Zone, Damage: number, At: Vector3 })
 	if value.Victim == player then
+		CombatFeedback.markZone(value.Zone)
 		-- Where it came from, frozen now: the shooter's Root at the moment of the hit.
 		local shooter = value.Shooter.Character
 		local from = shooter and shooter.PrimaryPart

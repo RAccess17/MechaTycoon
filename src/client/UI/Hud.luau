@@ -1,13 +1,19 @@
 --!strict
--- Cockpit HUD root (docs/ui-ux.md, "HUD de cabina"). Phase 0 holds only the reticle with its hit
--- marker, the damage direction and, while the player uses touch, the touch controls; the rest of the mock-up (docs/mockups/hud-cabina.html) comes
--- in Phase 1. Laid out in Offset at the 1920 x 1080 reference inside one root UIScale.
+-- Cockpit HUD root (docs/ui-ux.md, "HUD de cabina"). Phase 0 holds the reticle with its hit
+-- marker, the damage direction, the Integrity panel, the dash charges, the Armament panel and,
+-- while the player uses touch, the touch controls: the pieces of the mock-up
+-- (docs/mockups/hud-cabina.html) that already have real data. The rest comes in Phase 1. Laid
+-- out in Offset at the 1920 x 1080 reference inside one root UIScale.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
+local ArmamentPanel = require(script.Parent.Components.ArmamentPanel)
 local CombatFeedback = require(script.Parent.State.CombatFeedback)
 local DamageDirection = require(script.Parent.Components.DamageDirection)
+local DashCharges = require(script.Parent.Components.DashCharges)
+local FrameStatus = require(script.Parent.State.FrameStatus)
+local IntegrityPanel = require(script.Parent.Components.IntegrityPanel)
 local React = require(ReplicatedStorage.Packages.React)
 local Reticle = require(script.Parent.Components.Reticle)
 local Tokens = require(script.Parent.Styles.Tokens)
@@ -24,6 +30,11 @@ export type Props = {
 }
 
 local e = React.createElement
+
+-- Margins of the floating panels from the screen's bottom corners. With touch they rise above
+-- the stick and the button arc (docs/ui-ux.md, "Táctil": nothing important under the thumbs).
+local EDGE = Tokens.space.s48
+local TOUCH_LIFT = 544
 
 local function cameraForward(): (number, number)
 	local camera = Workspace.CurrentCamera
@@ -63,8 +74,11 @@ local function Hud(props: Props)
 	local input = usePreferredInput()
 	local hit = useAtom(CombatFeedback.hitConfirm)
 	local marks = useAtom(CombatFeedback.damageMarks)
+	local zoneHit = useAtom(CombatFeedback.zoneHit)
+	local status = useAtom(FrameStatus.status)
 	local viewport = useViewport()
 	local scale = viewport.Y / Tokens.REFERENCE_HEIGHT
+	local bottom = if input == Enum.PreferredInput.Touch then TOUCH_LIFT else EDGE
 	return e("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
@@ -74,6 +88,47 @@ local function Hud(props: Props)
 		Scale = e("UIScale", { Scale = scale }),
 		DamageDirection = e(DamageDirection, { clock = clock, marks = marks, forward = cameraForward }),
 		Reticle = e(Reticle, { clock = clock, hit = hit }),
+		Integrity = status and e("Frame", {
+			AnchorPoint = Vector2.new(0, 1),
+			Position = UDim2.new(0, EDGE, 1, -bottom),
+			AutomaticSize = Enum.AutomaticSize.XY,
+			BackgroundTransparency = 1,
+		}, {
+			Panel = e(IntegrityPanel, {
+				clock = clock,
+				integrity = status.integrity,
+				max = status.integrityMax,
+				hit = zoneHit,
+			}),
+		}),
+		Dash = status and e("Frame", {
+			AnchorPoint = Vector2.new(0.5, 1),
+			Position = UDim2.new(0.5, 0, 1, -EDGE),
+			AutomaticSize = Enum.AutomaticSize.XY,
+			BackgroundTransparency = 1,
+		}, {
+			Charges = e(DashCharges, {
+				charges = status.charges,
+				max = status.chargesMax,
+				recharge = status.recharge,
+				rechargeTime = status.rechargeTime,
+			}),
+		}),
+		Armament = status and e("Frame", {
+			AnchorPoint = Vector2.new(1, 1),
+			Position = UDim2.new(1, -EDGE, 1, -bottom),
+			AutomaticSize = Enum.AutomaticSize.XY,
+			BackgroundTransparency = 1,
+		}, {
+			Panel = e(ArmamentPanel, {
+				scale = scale,
+				name = status.weaponName,
+				ammo = status.ammo,
+				magazine = status.magazine,
+				reload = status.reload,
+				reloadTime = status.reloadTime,
+			}),
+		}),
 		Touch = if input == Enum.PreferredInput.Touch
 			then e(TouchControls, {
 				scale = scale,

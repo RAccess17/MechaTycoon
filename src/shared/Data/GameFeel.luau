@@ -186,5 +186,10 @@ GameFeel.HIT_TINT_TIME = 0.15
 -- Damage taken: direction blob on the screen edge (docs/ui-ux.md, "Daño recibido": 3 s).
 GameFeel.DAMAGE_TIME = 3
 GameFeel.DAMAGE_MARKS = 4 -- at most this many directions at once; a repeat refreshes its own
+-- Integrity panel (docs/ui-ux.md, "HUD del Armazón"): the recent-damage mark stays this long,
+-- then drains to the real value in DRAIN; the struck zone of the silhouette flashes red.
+GameFeel.INTEGRITY_TRAIL_HOLD = 0.5
+GameFeel.INTEGRITY_TRAIL_DRAIN = 0.6
+GameFeel.ZONE_FLASH_TIME = 0.6
 
 return table.freeze(GameFeel)

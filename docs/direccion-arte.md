@@ -243,6 +243,7 @@ No hay fábrica ni droppers: la base es un servidor compartido y zona segura don
 - Legibilidad ante todo: fondo de colores apagados, coberturas de forma simple, líneas de visión claras.
 - Desniveles de cobertura que se alcanzan con rampas o con el salto corto, sin pisos superiores ni caminos verticales (no hay planeo), para que el dash siga siendo el movimiento principal.
 - Sin detalle pequeño en las zonas de combate: el presupuesto de Parts se gasta en los Armazones, no en el decorado.
+- **Recinto de prueba de la Fase 0** (`Workspace/ArenaPrueba`, construido el 17 de diciembre de 2026, vive en el place y no en Rojo): 360 × 360 studs con centro en (0, 0, -420), suelo de concreto `#33373C` y muros de 32 de alto en `#4A4F55`. Es simétrico respecto al centro: los dos extremos son iguales. Tiene un punto de aparición en cada extremo (`SpawnA` y `SpawnB`, a 160 studs del centro, mirando hacia él). Las coberturas son bloques de 10 a 24 de alto con una franja `#D9A43A` arriba, y entre ellas quedan pasos de 30 studs o más. A cada lado hay una plataforma de 6 de alto con una rampa en cada punta, a la que llega cualquier tipo de piernas. Son 47 Parts. Es una herramienta de prueba, no el diseño de la Arena de la Fase 2.
 
 ## Cabina en primera persona
 
