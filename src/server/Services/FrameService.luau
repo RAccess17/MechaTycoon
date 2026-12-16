@@ -2,6 +2,9 @@
 -- Gives each player the combat inputs and deploys their active loadout as their Frame
 -- (the Character). The build is validated here, on the server, before it spawns.
 -- Phase 0: deploys as soon as the profile loads; the Hangar and Deploy flow come in Phase 1.
+-- A Frame at 0 Integrity is destroyed here (Data/Destruction): it shuts down, explodes after
+-- SHUTDOWN_TIME and deploys again RESPAWN_TIME after the destruction. The Roblox Reset button
+-- asks for the same (SelfDestruct), and so does falling off the map.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -12,12 +15,17 @@ local Build = require(ReplicatedStorage.Shared.Logic.Build)
 local CombatInputs = require(ReplicatedStorage.Shared.Simulation.CombatInputs)
 local CombatService = require(script.Parent.CombatService)
 local DataService = require(script.Parent.DataService)
+local Destruction = require(ReplicatedStorage.Shared.Data.Destruction)
 local FrameBuilder = require(script.Parent.Parent.Frame.FrameBuilder)
 local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
 local MechaParts = require(ReplicatedStorage.Shared.Data.MechaParts)
 local ModelValidator = require(script.Parent.Parent.Frame.ModelValidator)
+local Net = require(ReplicatedStorage.Shared.Net.Server)
 
 local FrameService = {}
+
+-- The development parts each player deployed with last (DevService), kept for the respawn.
+local devParts: { [Player]: { [string]: string } } = {}
 
 local function giveInputs(player: Player)
 	if player:FindFirstChild(CombatInputs.CONTEXT_NAME) == nil then
@@ -45,6 +53,7 @@ function FrameService.deploy(player: Player, devSlots: { [string]: string }?): s
 	if loadout == nil then
 		return "no active loadout"
 	end
+	devSlots = devSlots or devParts[player]
 	local slots, owned = loadout.slots, profile.parts
 	if devSlots then
 		slots, owned = table.clone(slots), table.clone(owned)
@@ -69,12 +78,59 @@ function FrameService.deploy(player: Player, devSlots: { [string]: string }?): s
 	end
 	model.Name = player.Name
 	CombatService.registerFrame(player, model, slots.Chassis)
+	devParts[player] = devSlots
+	player:SetAttribute(Destruction.DOWN, nil)
 	model.Parent = Workspace
 	player.Character = model
 	if old and old ~= model then
 		old:Destroy()
 	end
 	return nil
+end
+
+-- The Frame reached 0: shut it down, blow it up, deploy again. Nothing happens if the player
+-- has been deployed again or left in the meantime.
+local function onDestroyed(player: Player, _by: Player)
+	local frame = player.Character
+	if frame == nil or player:GetAttribute(Destruction.DOWN) == true then
+		return
+	end
+	player:SetAttribute(Destruction.DOWN, true)
+	task.delay(Destruction.SHUTDOWN_TIME, function()
+		local chassis = frame:FindFirstChild("Chassis")
+		if player.Character ~= frame or player.Parent == nil or chassis == nil or not chassis:IsA("Model") then
+			return
+		end
+		local center = chassis:GetPivot().Position
+		if center.Y < Workspace.FallenPartsDestroyHeight + Destruction.FALL_MARGIN then
+			return -- fell off the map: nobody down there to hurt
+		end
+		CombatService.blast(player, center, Destruction.BLAST_DAMAGE, Destruction.BLAST, 0)
+		Net.FrameExploded.FireAll({ Player = player, At = center, Radius = Destruction.BLAST.radius })
+	end)
+	task.delay(Destruction.RESPAWN_TIME, function()
+		if player.Character ~= frame or player.Parent == nil then
+			return
+		end
+		local problem = FrameService.deploy(player)
+		if problem then
+			warn(`[FrameService] {player.Name} could not deploy again: {problem}`)
+		end
+	end)
+end
+
+-- A Frame that fell off the map is destroyed like any other.
+local function checkFalls()
+	local limit = Workspace.FallenPartsDestroyHeight + Destruction.FALL_MARGIN
+	for _, player in Players:GetPlayers() do
+		local frame = player.Character
+		if frame and player:GetAttribute(Destruction.DOWN) ~= true then
+			local root = frame.PrimaryPart
+			if root == nil or root.Position.Y < limit then
+				CombatService.destroy(player)
+			end
+		end
+	end
 end
 
 local function onProfileLoaded(player: Player)
@@ -108,6 +164,14 @@ function FrameService.Start()
 		validateAssets()
 	end
 	FrameSimulation.start()
+	CombatService.setDestroyedHandler(onDestroyed)
+	RunService.Heartbeat:Connect(checkFalls)
+	Net.SelfDestruct.On(function(player: Player)
+		CombatService.destroy(player)
+	end)
+	Players.PlayerRemoving:Connect(function(player)
+		devParts[player] = nil
+	end)
 	Players.PlayerAdded:Connect(giveInputs)
 	DataService.ProfileLoaded:Connect(onProfileLoaded)
 	for _, player in Players:GetPlayers() do

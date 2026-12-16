@@ -83,6 +83,28 @@ event RocketExploded {
 	},
 }
 
+-- A destroyed Frame exploded (Data/Destruction), to everyone: draw the blast. Damage goes out as
+-- Hit events.
+event FrameExploded {
+	From: Server,
+	Type: Reliable,
+	Call: SingleSync,
+	Data: struct {
+		Player: Instance(Player),
+		At: vector,
+		Radius: f32,
+	},
+}
+
+-- The Roblox Reset button: the player asks to destroy its own Frame. The server ignores it while
+-- the Frame is already down.
+event SelfDestruct {
+	From: Client,
+	Type: Reliable,
+	Call: SingleSync,
+	Data: u8,
+}
+
 -- Development stress test (Logic/StressTest): the server's simulation rate, every
 -- REPORT_PERIOD seconds, only to accounts allowed by Data/DevAccess. Each client adds its own
 -- frame rate and prints one SYS line.

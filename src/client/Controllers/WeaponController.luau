@@ -5,9 +5,12 @@
 -- report finds no shot on the server and is dropped there.
 -- Other Frames' shots arrive from the server (ShotFx, the server's own ray) and get the
 -- same tracer from their muzzle.
--- A confirmed hit (the server's Hit event) draws, for the shooter, a spark where it landed, the
--- hit marker on the reticle and a brief tint on the zone it struck (docs/ui-ux.md, "Máscara de
--- segmentación"); for the victim, the direction it came from (UI/State/CombatFeedback).
+-- The zone an instant shot strikes is tinted for an instant as soon as this screen sees it
+-- (docs/ui-ux.md, "Máscara de segmentación"; decided by RAccess17 on 2026-12-15): waiting for the
+-- server delayed it by a round trip. It is only a look; a rejected shot showed a 0.15 s tint.
+-- A confirmed hit (the server's Hit event) draws, for the shooter, a spark where it landed and
+-- the hit marker on the reticle, plus the tint for rockets, whose zone only the server knows;
+-- for the victim, the direction it came from (UI/State/CombatFeedback).
 -- Rocket weapons are drawn by RocketController and never reported: the server flies them.
 -- Phase 0 placeholders: the tracer and the spark. Recoil is drawn by MechaFx and the camera.
 
@@ -122,6 +125,10 @@ local function fireShot(character: Model, root: BasePart, shot: number)
 	if target == nil or targetRoot == nil then
 		return
 	end
+	local integrity = target:GetAttribute("Integrity")
+	if type(integrity) == "number" and integrity > 0 then
+		tint(target, zone, zone == "Cockpit" or zone == "Core")
+	end
 	Net.ShotReport.Fire({
 		Shot = shot,
 		Origin = origin,
@@ -168,7 +175,12 @@ tint = function(victim: Player, zone: HitZones.Zone, weakSpot: boolean)
 		return
 	end
 	local entry = tints[victim]
-	if entry == nil or entry.highlight.Parent == nil then
+	-- A new Frame after a respawn needs its own Highlight: the old one stays inside the removed
+	-- Frame, which is out of the Workspace but still its parent, and draws nothing.
+	if entry == nil or entry.highlight.Parent ~= character then
+		if entry then
+			entry.highlight:Destroy()
+		end
 		local highlight = Instance.new("Highlight")
 		highlight.FillColor = TINT_COLOR
 		highlight.OutlineColor = TINT_COLOR
@@ -234,7 +246,12 @@ local function onHit(value: { Shooter: Player, Victim: Player, Zone: HitZones.Zo
 		SPARK_TIME
 	)
 	CombatFeedback.confirmHit(weakSpot)
-	tint(value.Victim, value.Zone, weakSpot)
+	local me = player.Character
+	local myRoot = me and me.PrimaryPart
+	local weapon = myRoot and Weapons[myRoot:GetAttribute(Attr.Weapon) :: string]
+	if weapon and weapon.rocket then
+		tint(value.Victim, value.Zone, weakSpot) -- instant shots were tinted when they struck
+	end
 end
 
 function WeaponController.Init() end

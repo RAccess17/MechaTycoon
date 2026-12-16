@@ -196,6 +196,12 @@ Reglas:
 
 - **Llegada.** El Armazón cae desde el cielo con una estela y aterriza con un impacto que empuja y daña a quien esté debajo. Es el momento épico del despliegue y también el respawn en PvP.
 - **Destrucción.** Al llegar a 0 de blindaje el Armazón se apaga, chisporrotea 1,5 s y explota con daño de área pequeño. En PvP se reaparece con otra llegada a los 6 s; en PvE la misión puede permitir un número fijo de reapariciones.
+  - **Versión de la Fase 0** (decidida por RAccess17 el 15 de diciembre de 2026). Números en `Data/Destruction`; el servidor la ejecuta en `FrameService`.
+    - Apagado: el Armazón ya no responde al input y suelta chispas.
+    - Explosión: 400 de daño en el centro, radio de 10 studs, con la misma caída lineal y bloqueo por paredes que los cohetes. No daña al Armazón que explota.
+    - Reaparición a los 6 s en el punto de inicio, con la Integridad llena y la misma build.
+    - El botón Reset de Roblox autodestruye el Armazón por la misma vía. Antes solo vaciaba la salud del Humanoid y el Armazón seguía andando y disparando.
+    - La llegada desde el cielo y la cámara exterior se quedan en la Fase 1.
 - **Sin piloto a pie.** No hay eyección; el Operador nunca sale del Armazón en combate.
 
 ### Ajustes sidegrade: rangos seguros en PvP
@@ -325,7 +331,8 @@ Esto separa un combate que se siente caro de uno genérico. Cada punto es una ta
 - [ ] Pies con IKControl que pisan el terreno y sonido grave en cada pisada. Los pies esperan a que las piernas tengan huesos; el sonido, a los audios propios de RAccess17
 - [x] Retroceso visible en el brazo que dispara (el arma se desliza hacia atrás y sube la boca, y vuelve en 0,15 s con un pequeño rebote) y leve empuje de cámara por arma (hacia atrás y un giro sobre la vista que alterna de lado). Lo ven todos los clientes; las hitboxes del servidor no
 - [x] Búfer de entrada de 150 ms: un dash pulsado justo antes de terminar otro se ejecuta
-- [x] Marcador de acierto al recibir la confirmación del servidor: cuatro marcas diagonales en la retícula durante 0,12 s, más largas y en `alarma` en el punto débil (Cabina o Núcleo), y la zona golpeada del rival se tiñe 0,15 s (máscara de segmentación de [ui-ux.md](ui-ux.md))
+- [x] Marcador de acierto al recibir la confirmación del servidor: cuatro marcas diagonales en la retícula durante 0,12 s, más largas y en `alarma` en el punto débil (Cabina o Núcleo).
+- [x] Tinte de 0,15 s en la zona golpeada del rival (máscara de segmentación de [ui-ux.md](ui-ux.md)). Con las armas instantáneas sale en cuanto el disparo toca la zona en tu pantalla; con los cohetes, cuando el servidor la confirma. RAccess17 lo decidió el 15 de diciembre de 2026, porque esperar al servidor lo retrasaba un viaje de ida y vuelta.
 - [ ] Sonido metálico del marcador de acierto: espera los audios propios de RAccess17
 - [x] Indicador direccional de daño recibido: brillo en el borde de la pantalla y un arco con flecha junto a la retícula, con la dirección congelada al recibir el golpe; gira con la cámara y se apaga en 3 s. Como máximo 4 a la vez; un golpe del mismo rival renueva el suyo
 - [ ] Pausa de impacto de 40 ms en golpes fuertes (cohete, riel cargado), solo visual

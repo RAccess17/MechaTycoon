@@ -7,6 +7,12 @@ local Weapons = require("../Data/Weapons")
 
 local Blast = {}
 
+-- What any explosion needs: rockets (Weapons.Rocket) and a destroyed Frame (Data/Destruction).
+export type Shape = {
+	read radius: number, -- studs
+	read edge: number, -- damage multiplier at the edge of the radius
+}
+
 -- Seconds a rocket flies before it falls apart without hitting anything.
 function Blast.lifetime(weapon: Weapons.Weapon, rocket: Weapons.Rocket): number
 	return weapon.maxRange / rocket.speed
@@ -14,18 +20,18 @@ end
 
 -- Damage multiplier at `distance` studs from the center: 1 at the center, `edge` at the radius,
 -- 0 beyond it.
-function Blast.falloff(rocket: Weapons.Rocket, distance: number): number
-	if distance > rocket.radius then
+function Blast.falloff(shape: Shape, distance: number): number
+	if distance > shape.radius then
 		return 0
 	end
-	local t = math.max(0, distance) / rocket.radius
-	return 1 - (1 - rocket.edge) * t
+	local t = math.max(0, distance) / shape.radius
+	return 1 - (1 - shape.edge) * t
 end
 
--- Whole damage the blast deals at `distance`, with `multiplier` for the shooter's own Frame or a
--- dash guard. Rounded like instant hits.
-function Blast.damageAt(weapon: Weapons.Weapon, rocket: Weapons.Rocket, distance: number, multiplier: number): number
-	return math.floor(weapon.damage * Blast.falloff(rocket, distance) * multiplier + 0.5)
+-- Whole damage a blast of `damage` at its center deals at `distance`, with `multiplier` for the
+-- owner's own Frame or a dash guard. Rounded like instant hits.
+function Blast.damageAt(damage: number, shape: Shape, distance: number, multiplier: number): number
+	return math.floor(damage * Blast.falloff(shape, distance) * multiplier + 0.5)
 end
 
 -- Closest point of a box centered on the origin with half sizes (hx, hy, hz) to the point
