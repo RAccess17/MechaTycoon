@@ -45,4 +45,34 @@ test("sustained fire at 10 shots/s stays kicked without exceeding the cap", func
 	assert(lowest > -0.2, `never far past rest, got {lowest}`)
 end)
 
+test("sides: a shot's side never repeats the last one's", function()
+	for shot = 1, 20 do
+		assert(Recoil.sideOf(shot) ~= Recoil.sideOf(shot + 1), `shots {shot} and {shot + 1}`)
+	end
+end)
+
+test("sustained fire: the sum sits at its cap but the side keeps moving", function()
+	local state = Recoil.new()
+	local amounts, sides = {}, {}
+	local shot = 0
+	for frame = 0, 120 do
+		local now = frame / 60
+		if frame % 6 == 0 then -- 10 shots/s
+			shot += 1
+			Recoil.kick(state, now, Recoil.sideOf(shot))
+		end
+		if frame >= 60 then
+			table.insert(amounts, Recoil.amount(state, now, RISE, RECOVER, CAP))
+			table.insert(sides, Recoil.side(state, now, RISE, RECOVER, 1))
+		end
+	end
+	local lo, hi = math.huge, -math.huge
+	for _, s in sides do
+		lo, hi = math.min(lo, s), math.max(hi, s)
+	end
+	assert(hi - lo > 0.5, `side range {lo}..{hi}`)
+	assert(lo < 0 and hi > 0, "it shudders both ways")
+	equal(#state.kicks, #state.sides, "kicks and sides drop together")
+end)
+
 TestKit.finish()

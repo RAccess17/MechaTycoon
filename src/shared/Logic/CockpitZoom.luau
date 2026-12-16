@@ -46,9 +46,4 @@ function CockpitZoom.sensitivity(amount: number): number
 	return 1 + (CockpitCamera.ZOOM_SENSITIVITY - 1) * amount
 end
 
--- Whether a part, by the name of the Frame child it belongs to, stays visible to its pilot.
-function CockpitZoom.visibleFromCockpit(frameChild: string): boolean
-	return table.find(CockpitCamera.VISIBLE_FROM_COCKPIT, frameChild) ~= nil
-end
-
 return table.freeze(CockpitZoom)

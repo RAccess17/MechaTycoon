@@ -39,6 +39,11 @@ export type Recoil = {
 	read cameraPush: number, -- studs the cockpit camera is pushed back
 	read cameraRoll: number, -- degrees the cockpit camera rolls, alternating side each shot
 	read recover: number, -- seconds until the weapon is back at rest
+	-- Other Frames' bodies (MechaFxController): the chassis rocks back at the hip and the
+	-- shoulders turn, the stock's shoulder back, and shudder to a different side each shot.
+	read torsoPitch: number, -- degrees the chassis rocks back
+	read torsoYaw: number, -- degrees the shoulders turn, the right one back
+	read torsoShudder: number, -- degrees of yaw and roll that change side each shot
 }
 
 local Weapons: { [string]: Weapon } = {
@@ -58,6 +63,9 @@ local Weapons: { [string]: Weapon } = {
 			cameraPush = 0.08,
 			cameraRoll = 0.35,
 			recover = 0.15,
+			torsoPitch = 1.2,
+			torsoYaw = 1.5,
+			torsoShudder = 1,
 		}),
 	},
 	-- Values chosen by RAccess17 on 2026-12-15. A projectile asks the shooter to lead the target,
@@ -79,6 +87,9 @@ local Weapons: { [string]: Weapon } = {
 			cameraPush = 0.25,
 			cameraRoll = 0.8,
 			recover = 0.35,
+			torsoPitch = 3,
+			torsoYaw = 4,
+			torsoShudder = 1.5,
 		}),
 		rocket = table.freeze({
 			speed = 180, -- 0.55 s to cross 100 studs: a dash dodges it

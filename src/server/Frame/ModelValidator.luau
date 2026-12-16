@@ -101,7 +101,12 @@ function ModelValidator.validate(model: Model, kind: Kind): { string }
 	local attachments = attachmentsIn(model)
 	local required = table.clone(REQUIRED[kind])
 	if kind == "Arms" then
-		table.insert(required, if model.Name:find("_r_") then "Agarre" else "Montaje_Tactico")
+		if model.Name:find("_r_") then
+			table.insert(required, "Agarre")
+		else
+			table.insert(required, "Montaje_Tactico")
+			table.insert(required, "Apoyo")
+		end
 	end
 	for _, name in required do
 		if attachments[name] == nil then
@@ -193,6 +198,25 @@ function ModelValidator.validate(model: Model, kind: Kind): { string }
 			end
 		end
 	end
+	-- Joints point at the bones they hang from. Rojo's live sync does not update a reference on
+	-- an existing joint that should point at a part it creates in the same change (the legs
+	-- lost their hips that way when the Pelvis bone arrived), so a place saved before such a
+	-- change keeps stale references until they are fixed and the place saved again.
+	local rig = model:FindFirstChild("Rig")
+	for _, item in model:GetDescendants() do
+		if item:IsA("Motor6D") and item.Part0 ~= item.Parent then
+			fail(`{item:GetFullName()}: Part0 must be its parent, {(item.Parent :: Instance).Name}`)
+		end
+		local shell = item.Parent
+		if item:IsA("WeldConstraint") and shell and shell.Parent and shell.Parent.Parent == visual and rig then
+			local boneName = (shell.Parent :: Instance).Name:gsub("Shell$", "")
+			local bone = rig:FindFirstChild(boneName)
+			if (shell.Parent :: Instance).Name:match("Shell$") and bone and item.Part0 ~= bone then
+				fail(`{item:GetFullName()}: a {(shell.Parent :: Instance).Name} part welds to Rig/{bone.Name}`)
+			end
+		end
+	end
+
 	local budget = ModelValidator.BUDGET[kind]
 	if count > budget then
 		fail(`{count} visual parts, over the {kind} budget of {budget}`)
