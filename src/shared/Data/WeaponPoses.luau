@@ -22,9 +22,12 @@ export type GripPlacement = {
 local WeaponPoses = {}
 
 WeaponPoses.GRIP = table.freeze({
-	-- Low ready: across the belly, muzzle down and to the front-left, clear of the hatch
+	-- Low ready: across the belly, muzzle down and to the front-left, clear of the hatch. Placed
+	-- for the arms of a person's proportions (2026-12-17) by a search in Studio: no arm part
+	-- inside the chest or the legs, both palms on their grips with the Kestrel and the left one
+	-- 0.8 studs off the Shrike's.
 	Rest = table.freeze({
-		position = table.freeze({ x = 1, y = -3.5, z = -7.5 }),
+		position = table.freeze({ x = 0, y = -3, z = -7 }),
 		pitch = -1.2,
 		yaw = 41.66,
 		roll = 4.23,
@@ -32,18 +35,28 @@ WeaponPoses.GRIP = table.freeze({
 	-- Shouldered: right side at shoulder height, barrel straight ahead beside the cockpit. The
 	-- chassis turns FIRE_TWIST degrees under it (ArmPose), so this is relative to the chassis
 	-- Root as it would be unturned: the weapon stays here while the chest and shoulders turn.
-	Fire = table.freeze({ position = table.freeze({ x = 3.5, y = 0, z = -6.5 }), pitch = 8, yaw = 0, roll = 0 }),
+	-- Half a stud further out and nearer the body since the arms took a person's proportions
+	-- (2026-12-17), so the right forearm clears the hatch.
+	Fire = table.freeze({ position = table.freeze({ x = 3.5, y = 0, z = -6 }), pitch = 8, yaw = 0, roll = 0 }),
 	-- Running (decided by RAccess17 on 2026-12-16): held across the chest, muzzle up and to the
 	-- left, as a soldier runs, so the arms stay clear of the legs while the torso leans in. The
 	-- weapon blends here from Rest with the run's stance (Logic/RunPose) on every screen and in
-	-- the server's hitboxes. Measured with the 18-stud Kestrel: clear of the chest, left wrist bent 14°.
+	-- the server's hitboxes. Placed like Rest for the arms of a person's proportions (2026-12-17):
+	-- higher on the chest, further ahead and less turned, so the left arm stays clear of the
+	-- hatch; the left palm is 0.5 studs off the Shrike's foregrip.
 	Run = table.freeze({
-		position = table.freeze({ x = 2, y = -2, z = -8.5 }),
-		pitch = 25,
-		yaw = 60,
+		position = table.freeze({ x = -0.5, y = 0, z = -8.5 }),
+		pitch = 10,
+		yaw = 50,
 		roll = 0,
 	}),
 } :: { [Pose]: GripPlacement })
+
+-- How far off the straight line the weapon swings halfway between two grips (ArmPose), in the
+-- chassis Root's space: a little up and ahead, so the hands pass in front of the cockpit hatch
+-- instead of through it. Chosen in Studio over the Rest, Fire and Run blends with the Kestrel
+-- and the Shrike: further ahead the left hand no longer reaches the Shrike's foregrip.
+WeaponPoses.BLEND_ARC = table.freeze({ x = 0, y = 1, z = -0.75 })
 
 -- Fire as the pilot sees it, on the cockpit viewmodel (ViewmodelController), placed by the
 -- shooters' composition rules (Logic/ViewmodelFraming; decided by RAccess17 on 2026-12-16): the
@@ -70,8 +83,12 @@ WeaponPoses.COCKPIT = table.freeze({} :: { [string]: ViewmodelFraming.Framing })
 -- The cockpit viewmodel's shoulders (ViewmodelController): its upper arms are hidden, so its
 -- shoulder joints move this far from the real ones (studs, chassis space: `inward` toward the
 -- middle, then down and ahead). The hands then reach a weapon held well ahead of the eye, as a
--- shooter's viewmodel does, without the forearms crossing the view.
-WeaponPoses.VIEW_SHOULDERS = table.freeze({ inward = 1.5, y = -4, z = -6 })
+-- shooter's viewmodel does, without the forearms crossing the view. Since the arms took a
+-- person's proportions and joint limits (2026-12-17) they sit 3 studs further in, 1 higher and 2
+-- further ahead, so the shorter left arm reaches the foregrip and the right wrist holds the
+-- framed weapon within its limits. The chassis's shoulders sit 6.3 studs out since the shoulder
+-- girdle came in (2026-12-17); `inward` takes the viewmodel's to the same place as before.
+WeaponPoses.VIEW_SHOULDERS = table.freeze({ inward = 4.8, y = -3, z = -8 })
 
 -- Bladed stance (decided by RAccess17 on 2026-12-16): in Fire the chassis turns this many
 -- degrees to the right at the hip, the left shoulder forward, as a rifleman shoulders a weapon,
@@ -98,6 +115,7 @@ WeaponPoses.AIM_CHASSIS_PITCH = 10
 WeaponPoses.AIM_WEAPON_PITCH = 40
 
 -- Arm lengths are not data: ArmPose.read measures them from each arm's Rig (shoulder to
--- elbow, elbow to wrist pivot), so any arm model brings its own.
+-- elbow, elbow to wrist pivot), so any arm model brings its own. Their joint limits are in
+-- Data/ArmLimits.
 
 return WeaponPoses
