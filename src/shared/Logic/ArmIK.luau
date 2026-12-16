@@ -1,7 +1,7 @@
 --!strict
--- Two-bone IK for the Frame's arms (docs/direccion-arte.md, "Armas a dos manos"): given the
--- shoulder, where the wrist must go and a pole that says which way the elbow bends, finds
--- the elbow. Plain numbers, no Roblox types, so Lune can test it; the caller turns the
+-- Two-bone IK (the legs, Logic/LegIK, use it; the arms have their own 7-DoF solve in
+-- ArmPose): given the shoulder, where the wrist must go and a pole that says which way the
+-- elbow bends, finds the elbow. Plain numbers, no Roblox types, so Lune can test it; the caller turns the
 -- result into joint rotations.
 
 export type Vec = { x: number, y: number, z: number }

@@ -518,7 +518,7 @@ function CombatService.registerFrame(player: Player, frame: Model, chassisId: st
 		local bone = suffix and HitZones.ARM_BONE[suffix]
 		local half = part.Size / 2
 		if rig and chassisRoot and bone and (zone == "ArmR" or zone == "ArmL") then
-			local restBone = ArmPose.bones(rig, zone, WeaponPose.REST, 0)[bone]
+			local restBone = ArmPose.restBone(rig, zone, bone)
 			local inChassis = chassisRoot.CFrame:ToObjectSpace(part.CFrame)
 			local offset = restBone:ToObjectSpace(inChassis)
 			table.insert(

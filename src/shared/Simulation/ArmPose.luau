@@ -6,54 +6,96 @@
 --
 -- The weapon's grip (its Montaje) goes where WeaponPoses.GRIP says, relative to the chassis
 -- Root; the right hand holds it by its Agarre and the left hand holds the weapon's Agarre_Apoyo
--- by its Apoyo (both Attachments on the Hand bone, at the palm); two-bone IK (Logic/ArmIK)
--- finds each elbow. Everything is in the chassis
--- Root's space and read from the joints' C0/C1, never from where the parts happen to be.
+-- by its Apoyo (both Attachments on the Hand bone, at the palm). Each arm has 7 degrees of
+-- freedom with a person's limits (Data/ArmLimits, Logic/ArmJoints): a ball shoulder, a hinged
+-- elbow and a 3-DoF wrist whose collar turns the hand, so the forearm never turns. The elbow
+-- may swing around the shoulder-to-wrist line; ArmPose picks the swing that keeps every joint
+-- inside its limits, the elbow out and down. Everything is in the chassis Root's space and
+-- read from the joints' C0/C1, never from where the parts happen to be.
+--
+-- The arm models are saved in the neutral pose: hanging straight down from the shoulder mount
+-- (the arm's Root), elbow straight, palm toward the thigh and thumb forward. Each bone's frame
+-- in the mount's space has Y along the bone toward its parent and X along the elbow's hinge;
+-- at neutral all three are the mount's own axes.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local ArmIK = require(ReplicatedStorage.Shared.Logic.ArmIK)
+local ArmJoints = require(ReplicatedStorage.Shared.Logic.ArmJoints)
+local ArmLimits = require(ReplicatedStorage.Shared.Data.ArmLimits)
 local ViewmodelFraming = require(ReplicatedStorage.Shared.Logic.ViewmodelFraming)
 local WeaponPoses = require(ReplicatedStorage.Shared.Data.WeaponPoses)
 
 local ArmPose = {}
 
 export type ArmName = "ArmR" | "ArmL"
-export type BoneName = "UpperArm" | "Forearm" | "Hand"
+export type BoneName = "Clavicle" | "UpperArm" | "Forearm" | "Hand"
 export type Bones = { [BoneName]: CFrame }
 
 type Arm = {
+	girdle: Motor6D?, -- Root -> Clavicle: the shoulder girdle (ArmLimits.GIRDLE), if the arm has one
 	shoulder: Motor6D,
 	elbow: Motor6D,
 	wrist: Motor6D,
-	base: CFrame, -- the arm's Root, parent of the Shoulder joint
-	rest: Bones,
+	base: CFrame, -- the arm's Root (the shoulder mount), parent of the Girdle joint
+	girdlePivot: Vector3, -- where the girdle turns, mount space
+	side: number, -- 1 for the right arm, -1 for the left: which way is out from the body
+	rest: Bones, -- as the model is saved: the neutral pose, chassis space
+	neutral: Bones, -- each bone part's rotation off its joint frame (mount space, at neutral)
+	pivot: Vector3, -- the shoulder's pivot, mount space, with the girdle at rest
 	upperLength: number, -- shoulder pivot to elbow pivot
 	lowerLength: number, -- elbow pivot to wrist pivot
-	bend: Vector3, -- which way the elbow points, off the shoulder-to-wrist line
-	upperBasis: CFrame, -- each bone's direction and bend plane in Rest
-	foreBasis: CFrame,
 	socket: CFrame, -- the weapon point this hand holds, relative to the weapon's Montaje
 	hold: CFrame, -- the Hand relative to that point
 	slides: boolean, -- the hand may turn around the barrel at its point (a foregrip hand)
-	wristRest: CFrame, -- the Hand relative to the Forearm in the model
-	foreAxis: Vector3, -- the forearm's long axis, in the Forearm's space
+	body: { Box }, -- the torso's hitboxes the arm must stay out of, mount space
+	-- What the arm chose last time (ArmPose.remember): it keeps to it while nothing far better
+	-- turns up.
+	lastSwing: number?,
+	lastTurn: number?,
 }
+
+type Box = { frame: CFrame, half: Vector3, reach: number } -- reach: center to a corner
+
+-- How hard a solve looks for the elbow's swing: "Quick" only tries the coarse steps (to
+-- compare targets), "Near" only refines around the last swing (a remembering arm, between
+-- frames), "Full" does both and picks.
+type Search = "Quick" | "Near" | "Full"
 
 export type Rig = {
 	chassisRoot: BasePart,
 	waist: Motor6D, -- movement Root -> chassis Root, pivot at the hip
 	shoulders: Vector3, -- midpoint between the shoulder pivots, chassis space
 	arms: { [ArmName]: Arm },
+	remembers: boolean, -- ArmPose.remember: each solve starts from the last one
+	-- Moves the Rest and Run grips with shoulders moved off the model's (ArmPose.shiftShoulders).
+	shoulderShift: Vector3,
 }
 
 ArmPose.ARMS = table.freeze({ "ArmR", "ArmL" } :: { ArmName })
 
-local POLE_REACH = 10 -- how far along the bend direction the pole point sits
-local SLIDE_MAX = math.rad(80) -- how far a foregrip hand may turn around the barrel
-local SLIDE_STEPS = 8 -- coarse steps each way when finding that turn
-local FOREARM_TWIST = math.rad(80) -- how far a forearm turns about its own axis
-local WRIST_MAX = math.rad(25) -- how far a foregrip hand's wrist bends off the model's hold
+local SLIDE_MAX = math.rad(40) -- how far a foregrip hand may turn around the barrel
+local SLIDE_STEPS = 4 -- coarse steps each way when finding that turn
+local SLIDE_REFINE = 6 -- golden-section steps refining that turn
+local SWING_STEPS = 16 -- elbow positions tried around the shoulder-to-wrist line
+local SWING_REFINE = 8 -- golden-section steps refining the best one
+-- What an elbow's swing costs (Arm solve): a joint past its limits weighs far more than a
+-- joint far from neutral, which weighs more than an elbow off its preferred side.
+local OVER_LIMIT = 8
+local COMFORT = 0.25
+local OFF_POLE = 0.1
+-- Each stud an arm sinks into the torso (its upper arm and forearm as capsules this thick, not
+-- counting the stretch at the shoulder, which sits against the torso by design).
+local INTO_BODY = 20
+local UPPER_RADIUS = 1.2
+local FORE_RADIUS = 1.7 -- the elbow's yoke and the forearm block's corners
+local SHOULDER_SKIP = 0.4 -- of the upper arm's length, from the shoulder
+local BODY_SAMPLES = 4 -- points tried along each bone
+-- A remembering arm leaves its last choice only for one this much cheaper.
+local HOP_MARGIN = 0.2
+local GOLDEN = (math.sqrt(5) - 1) / 2
+local REACH_SLACK = 1e-3 -- keeps the elbow a hair off fully straight or fully bent
+local UP = Vector3.yAxis
+local POLE = ArmLimits.ELBOW_POLE
 
 -- The grip of `pose`, relative to the chassis Root.
 local function place(grip: WeaponPoses.GripPlacement): CFrame
@@ -70,6 +112,7 @@ local GRIP_REST = ArmPose.placement("Rest")
 local GRIP_FIRE = ArmPose.placement("Fire")
 ArmPose.GRIP_FIRE = GRIP_FIRE
 local GRIP_RUN = ArmPose.placement("Run")
+local BLEND_ARC = Vector3.new(WeaponPoses.BLEND_ARC.x, WeaponPoses.BLEND_ARC.y, WeaponPoses.BLEND_ARC.z)
 
 -- The grip from the cockpit (client only), relative to the chassis Root as it sits level: the
 -- weapon framed by `framing` (Logic/ViewmodelFraming) around the eye `eye` (movement Root
@@ -82,17 +125,81 @@ function ArmPose.cockpit(rig: Rig, eye: Vector3, framing: ViewmodelFraming.Frami
 	return ArmPose.chassis(rig, 0):Inverse() * CFrame.new(eye) * muzzleFrame * CFrame.new(-muzzle)
 end
 
--- A rotation whose X axis is the bone and whose Y axis is the normal of the arm's plane.
-local function basis(along: Vector3, normal: Vector3): CFrame
-	return CFrame.fromMatrix(Vector3.zero, along.Unit, normal.Unit)
+-- The shortest rotation that turns +Y onto the unit vector `v`.
+local function swingTo(v: Vector3): CFrame
+	local axis = UP:Cross(v)
+	if axis.Magnitude < 1e-6 then
+		return if v.Y > 0 then CFrame.identity else CFrame.fromAxisAngle(Vector3.xAxis, math.pi)
+	end
+	return CFrame.fromAxisAngle(axis.Unit, math.acos(math.clamp(v.Y, -1, 1)))
 end
 
-local function toVec(v: Vector3): ArmIK.Vec
-	return ArmIK.vec(v.X, v.Y, v.Z)
+-- How far a rotation that is only a turn about +Y turns, in radians.
+local function turnAboutY(turn: CFrame): number
+	local x = turn.XVector
+	return math.atan2(-x.Z, x.X)
 end
 
-local function toVector3(v: ArmIK.Vec): Vector3
-	return Vector3.new(v.x, v.y, v.z)
+-- Any unit vector perpendicular to the unit vector `d`.
+local function perpendicular(d: Vector3): Vector3
+	local helper = if math.abs(d.Y) < 0.9 then UP else Vector3.xAxis
+	return (helper - d * helper:Dot(d)).Unit
+end
+
+-- The x in [low, high] where `f` is least, by golden-section search, and f there.
+local function minimize(f: (number) -> number, low: number, high: number, steps: number): (number, number)
+	local a, b = low, high
+	local c, d = b - GOLDEN * (b - a), a + GOLDEN * (b - a)
+	local fc, fd = f(c), f(d)
+	for _ = 1, steps do
+		if fc < fd then
+			b, d, fd = d, c, fc
+			c = b - GOLDEN * (b - a)
+			fc = f(c)
+		else
+			a, c, fc = c, d, fd
+			d = a + GOLDEN * (b - a)
+			fd = f(d)
+		end
+	end
+	return if fc < fd then c else d, math.min(fc, fd)
+end
+
+-- The angle `a` wrapped into (-pi, pi].
+local function wrap(a: number): number
+	return (a + math.pi) % (2 * math.pi) - math.pi
+end
+
+-- How deep a ball of `radius` at `point` sinks into the box (0 when clear).
+local function depth(box: Box, point: Vector3, radius: number): number
+	local p = box.frame:PointToObjectSpace(point)
+	local h = box.half
+	local outside = Vector3.new(
+		math.max(math.abs(p.X) - h.X, 0),
+		math.max(math.abs(p.Y) - h.Y, 0),
+		math.max(math.abs(p.Z) - h.Z, 0)
+	)
+	local inside = math.min(h.X - math.abs(p.X), h.Y - math.abs(p.Y), h.Z - math.abs(p.Z))
+	local distance = if outside.Magnitude > 0 then outside.Magnitude else -math.max(inside, 0)
+	return math.max(radius - distance, 0)
+end
+
+-- How deep a bone from `from` to `to` sinks into the torso, summed over points along it from
+-- the fraction `skip` on.
+local function sink(body: { Box }, from: Vector3, to: Vector3, radius: number, skip: number): number
+	local total = 0
+	local start = from:Lerp(to, skip)
+	local middle = (start + to) / 2
+	local spread = (to - start).Magnitude / 2 + radius
+	for _, box in body do
+		-- Most bones are nowhere near most boxes: skip those whole.
+		if (box.frame.Position - middle).Magnitude < box.reach + spread then
+			for i = 0, BODY_SAMPLES - 1 do
+				total += depth(box, start:Lerp(to, i / (BODY_SAMPLES - 1)), radius)
+			end
+		end
+	end
+	return total / BODY_SAMPLES
 end
 
 local function motor(model: Instance, name: string): Motor6D?
@@ -110,36 +217,41 @@ local function model(frame: Model, name: string): Model?
 	return if found and found:IsA("Model") then found else nil
 end
 
--- Reads one arm's bones from its joints, as they are in the model (Rest).
-local function readArm(arm: Model, base: CFrame): Arm?
+-- Reads one arm's bones from its joints, as they are in the model (the neutral pose).
+local function readArm(arm: Model, base: CFrame, side: number): Arm?
 	local shoulder, elbow, wrist = motor(arm, "Shoulder"), motor(arm, "Elbow"), motor(arm, "Wrist")
 	if shoulder == nil or elbow == nil or wrist == nil then
 		return nil
 	end
-	local upper = base * shoulder.C0 * shoulder.C1:Inverse()
+	-- The girdle, if any, carries the shoulder joint: its bone sits on its pivot.
+	local girdle = motor(arm, "Girdle")
+	local clavicle = if girdle then base * girdle.C0 * girdle.C1:Inverse() else base
+	local upper = clavicle * shoulder.C0 * shoulder.C1:Inverse()
 	local fore = upper * elbow.C0 * elbow.C1:Inverse()
 	local hand = fore * wrist.C0 * wrist.C1:Inverse()
-
-	local line = hand.Position - upper.Position
-	local toElbow = fore.Position - upper.Position
-	local bend = toElbow - line.Unit * toElbow:Dot(line.Unit)
-	local normal = toElbow:Cross(line)
+	local mount = base.Rotation:Inverse()
 	return {
+		girdle = girdle,
 		shoulder = shoulder,
 		elbow = elbow,
 		wrist = wrist,
 		base = base,
-		rest = { UpperArm = upper, Forearm = fore, Hand = hand },
-		upperLength = toElbow.Magnitude,
+		girdlePivot = base:PointToObjectSpace(clavicle.Position),
+		side = side,
+		rest = { Clavicle = clavicle, UpperArm = upper, Forearm = fore, Hand = hand },
+		neutral = {
+			Clavicle = mount * clavicle.Rotation,
+			UpperArm = mount * upper.Rotation,
+			Forearm = mount * fore.Rotation,
+			Hand = mount * hand.Rotation,
+		},
+		pivot = base:PointToObjectSpace(upper.Position),
+		upperLength = (fore.Position - upper.Position).Magnitude,
 		lowerLength = (hand.Position - fore.Position).Magnitude,
-		bend = bend.Unit,
-		upperBasis = basis(toElbow, normal),
-		foreBasis = basis(hand.Position - fore.Position, normal),
 		socket = CFrame.identity, -- set by ArmPose.read
 		hold = CFrame.identity,
 		slides = false,
-		wristRest = fore:ToObjectSpace(hand),
-		foreAxis = fore:VectorToObjectSpace(hand.Position - fore.Position).Unit,
+		body = {},
 	}
 end
 
@@ -159,8 +271,8 @@ function ArmPose.read(frame: Model): Rig?
 	if not (chassisRoot and waist and jointR and jointL and agarre and palm and montaje and apoyo) then
 		return nil
 	end
-	local right = readArm(armR, jointR.C0 * jointR.C1:Inverse())
-	local left = readArm(armL, jointL.C0 * jointL.C1:Inverse())
+	local right = readArm(armR, jointR.C0 * jointR.C1:Inverse(), 1)
+	local left = readArm(armL, jointL.C0 * jointL.C1:Inverse(), -1)
 	if right == nil or left == nil or right.wrist.Part1 ~= agarre.Parent or left.wrist.Part1 ~= palm.Parent then
 		return nil
 	end
@@ -170,11 +282,29 @@ function ArmPose.read(frame: Model): Rig?
 	left.socket = montaje.CFrame:Inverse() * apoyo.CFrame
 	left.hold = palm.CFrame:Inverse()
 	left.slides = true
+	-- The torso's hitboxes (all but the arms' and the legs'), in each arm's mount space.
+	local hitbox = chassis:FindFirstChild("Hitbox")
+	if hitbox then
+		for _, part in hitbox:GetChildren() do
+			if part:IsA("BasePart") and string.sub(part.Name, 1, 3) ~= "Arm" and part.Name ~= "Legs" then
+				local inRoot = chassisRoot.CFrame:ToObjectSpace(part.CFrame)
+				for _, arm in { right, left } do
+					table.insert(arm.body, {
+						frame = arm.base:ToObjectSpace(inRoot),
+						half = part.Size / 2,
+						reach = part.Size.Magnitude / 2,
+					})
+				end
+			end
+		end
+	end
 	return {
 		chassisRoot = chassisRoot,
 		waist = waist,
 		shoulders = (right.rest.UpperArm.Position + left.rest.UpperArm.Position) / 2,
 		arms = { ArmR = right, ArmL = left },
+		remembers = false,
+		shoulderShift = Vector3.zero,
 	}
 end
 
@@ -226,6 +356,148 @@ function ArmPose.tilt(rig: Rig, pitch: number, body: CFrame?, run: CFrame?, twis
 	rig.waist.Transform = waistTurn(pitch, run, body, twist)
 end
 
+-- One arm reaching the Hand part frame `hand` (chassis space), and what that pose costs. The
+-- wrist goes to the hand's pivot (or stops short on the line to it, out of reach or too near
+-- for the hinged elbow); the elbow then lies on a circle around the shoulder-to-wrist line, and
+-- the point on it that costs least wins: joints past their limits (Logic/ArmJoints) first, then
+-- joints far from neutral, then an elbow off its preferred side (ArmLimits.ELBOW_POLE). The
+-- hand then stops at its wrist's limits, turning off the target a little: a foregrip hand lets
+-- its palm leave the foregrip, and the weapon, which hangs from the right hand, aims a few
+-- degrees less far down at the lowest aim (measured: up to 14° past -20° of weapon pitch).
+-- Arms also stay out of the torso (INTO_BODY). Given `last`, the swing chosen last frame, it
+-- keeps near it unless another is clearly cheaper. Returns the cost, then (except for a
+-- "Quick" search) the bones and the swing.
+--
+-- First the shoulder girdle follows the arm (ArmJoints.girdle, from the direction to the
+-- target), and the arm then reaches from the shoulder where the girdle carried it.
+local function solveArm(arm: Arm, hand: CFrame, search: Search, last: number?): (number, Bones?, number)
+	local side = arm.side
+	local girdleTurn = CFrame.identity
+	local body: { Box } = arm.body
+	if arm.girdle then
+		local reach = arm.base:PointToObjectSpace(hand.Position) - arm.pivot
+		local toward = if reach.Magnitude > 1e-6 then reach.Unit else -UP
+		local lift, swing =
+			ArmJoints.girdle(math.atan2(-toward.Z, side * toward.X), math.acos(math.clamp(-toward.Y, -1, 1)))
+		if lift ~= 0 or swing ~= 0 then
+			local pivot = arm.girdlePivot
+			girdleTurn = CFrame.new(pivot)
+				* CFrame.Angles(0, side * swing, 0)
+				* CFrame.Angles(0, 0, side * lift)
+				* CFrame.new(-pivot)
+			-- The torso stays put: its boxes, seen from the turned mount.
+			local back = girdleTurn:Inverse()
+			local turned: { Box } = {}
+			for _, box in arm.body do
+				table.insert(turned, { frame = back * box.frame, half = box.half, reach = box.reach })
+			end
+			body = turned
+		end
+	end
+	local base = arm.base * girdleTurn
+	local inMount = base:ToObjectSpace(hand)
+	local shoulder = arm.pivot
+	local grip = inMount.Rotation * arm.neutral.Hand:Inverse() -- the hand's joint frame
+	local upper, lower = arm.upperLength, arm.lowerLength
+	local toTarget = inMount.Position - shoulder
+	local distance = toTarget.Magnitude
+	local line = if distance > 1e-6 then toTarget / distance else -UP
+	local nearest, farthest = ArmJoints.elbowReach(upper, lower)
+	local d = math.clamp(distance, nearest + REACH_SLACK, farthest - REACH_SLACK)
+	local wrist = shoulder + line * d
+	-- Law of cosines: how far along the line the elbow's circle sits, and its radius.
+	local along = (upper * upper + d * d - lower * lower) / (2 * d)
+	local radius = math.sqrt(math.max(upper * upper - along * along, 0))
+	local center = shoulder + line * along
+	local pole = Vector3.new(side * POLE.outward, -POLE.down, POLE.back)
+	local first = pole - line * pole:Dot(line)
+	first = if first.Magnitude > 1e-6 then first.Unit else perpendicular(line)
+	local second = line:Cross(first)
+
+	-- The elbow swung `swing` radians off the pole around the line, and the upper arm's and
+	-- forearm's joint frames: Y along the bone toward its parent, X along the hinge.
+	local function frames(swing: number): (Vector3, CFrame, CFrame)
+		local bend = first * math.cos(swing) + second * math.sin(swing)
+		local elbow = center + bend * radius
+		local hinge = bend:Cross(line).Unit
+		return elbow,
+			CFrame.fromMatrix(Vector3.zero, hinge, (shoulder - elbow).Unit),
+			CFrame.fromMatrix(Vector3.zero, hinge, (elbow - wrist).Unit)
+	end
+
+	-- The shoulder's plane, elevation and internal rotation and the wrist's pronation, flexion
+	-- and radial deviation (Logic/ArmJoints signs), for these joint frames.
+	local function angles(upperFrame: CFrame, foreFrame: CFrame, handFrame: CFrame)
+		local bone = -upperFrame.YVector
+		local elevation = math.acos(math.clamp(-bone.Y, -1, 1))
+		local plane = math.atan2(-bone.Z, side * bone.X)
+		local internal = side * turnAboutY(swingTo(upperFrame.YVector):Inverse() * upperFrame)
+		-- The wrist: the collar's turn about the forearm, then the bend.
+		local wristTurn = foreFrame:Inverse() * handFrame
+		local axis = wristTurn.YVector
+		local turn = turnAboutY(swingTo(axis):Inverse() * wristTurn)
+		local bent = CFrame.Angles(0, -turn, 0):VectorToWorldSpace(axis)
+		return plane, elevation, internal, side * turn, math.atan2(side * bent.X, bent.Y), math.atan2(bent.Z, bent.Y)
+	end
+
+	local function cost(swing: number): number
+		local elbow, upperFrame, foreFrame = frames(swing)
+		local plane, elevation, internal, pronation, flexion, radial = angles(upperFrame, foreFrame, grip)
+		local over = ArmJoints.shoulderExcess(plane, elevation, internal)
+			+ ArmJoints.wristExcess(pronation, flexion, radial)
+		local strain = math.abs(internal) + math.abs(pronation) + math.abs(flexion) + math.abs(radial)
+		local into = sink(body, shoulder, elbow, UPPER_RADIUS, SHOULDER_SKIP) + sink(body, elbow, wrist, FORE_RADIUS, 0)
+		return OVER_LIMIT * over + COMFORT * strain + OFF_POLE * math.abs(wrap(swing)) + INTO_BODY * into
+	end
+
+	-- Coarse steps all the way around, then a golden-section search around the best, which
+	-- moves smoothly as the target does.
+	local step = 2 * math.pi / SWING_STEPS
+	local swing, best
+	if search == "Near" and last then
+		swing, best = minimize(cost, last - step, last + step, SWING_REFINE)
+	else
+		local bestI, coarse = 0, math.huge
+		for i = 0, SWING_STEPS - 1 do
+			local c = cost(i * step - math.pi)
+			if c < coarse then
+				bestI, coarse = i, c
+			end
+		end
+		if search == "Quick" then
+			return coarse, nil, 0
+		end
+		local around = bestI * step - math.pi
+		swing, best = minimize(cost, around - step, around + step, SWING_REFINE)
+		if last then
+			local near, nearCost = minimize(cost, last - step, last + step, SWING_REFINE)
+			if best >= nearCost - HOP_MARGIN then
+				swing, best = near, nearCost
+			end
+		end
+	end
+
+	local elbow, upperFrame, foreFrame = frames(swing)
+	local handFrame = grip
+	local _, _, _, pronation, flexion, radial = angles(upperFrame, foreFrame, grip)
+	local p, f, r = ArmJoints.clampWrist(pronation, flexion, radial)
+	if p ~= pronation or f ~= flexion or r ~= radial then
+		local bent = Vector3.new(side * math.tan(f), 1, math.tan(r)).Unit
+		handFrame = foreFrame * CFrame.Angles(0, side * p, 0) * swingTo(bent)
+	end
+	local function put(at: Vector3, frame: CFrame, neutral: CFrame): CFrame
+		return base * CFrame.new(at) * frame * neutral
+	end
+	return best,
+		{
+			Clavicle = base * arm.base:ToObjectSpace(arm.rest.Clavicle),
+			UpperArm = put(shoulder, upperFrame, arm.neutral.UpperArm),
+			Forearm = put(elbow, foreFrame, arm.neutral.Forearm),
+			Hand = put(wrist, handFrame, arm.neutral.Hand),
+		},
+		swing
+end
+
 -- The bones of one arm, in chassis Root space, for the blend `alpha` (0 Rest, 1 Fire) and the
 -- weapon's share of the vertical aim, `weaponPitch` radians (it only applies as far as the
 -- weapon is raised). Turning around the shoulder line keeps both hands' distance to their
@@ -249,95 +521,94 @@ function ArmPose.bones(
 	local unturn = if twist and twist ~= 0 then hip * CFrame.Angles(0, twist, 0) * hip:Inverse() else CFrame.identity
 	local shoulders = unturn:PointToObjectSpace(rig.shoulders)
 	local lift = CFrame.new(shoulders) * CFrame.Angles(weaponPitch * alpha, 0, 0) * CFrame.new(-shoulders)
-	local grip = unturn * lift * GRIP_REST:Lerp(fire or GRIP_FIRE, alpha)
-	if run and run > 0 then
-		grip = grip:Lerp(GRIP_RUN, math.clamp(run, 0, 1) * (1 - alpha))
+	local shift = CFrame.new(rig.shoulderShift)
+	local grip = unturn * lift * (shift * GRIP_REST):Lerp(fire or GRIP_FIRE, alpha)
+	local carry = if run then math.clamp(run, 0, 1) * (1 - alpha) else 0
+	if carry > 0 then
+		grip = grip:Lerp(shift * GRIP_RUN, carry)
 	end
-	local shoulder = arm.rest.UpperArm.Position
-	local pole = shoulder + arm.bend * POLE_REACH
+	-- Halfway through a blend the weapon swings off the straight line (WeaponPoses.BLEND_ARC),
+	-- so the hands arc in front of the hatch.
+	local a = math.clamp(alpha, 0, 1)
+	local arc = math.max(4 * a * (1 - a), 4 * carry * (1 - carry))
+	if arc > 0 then
+		grip = CFrame.new(BLEND_ARC * arc) * grip
+	end
 	local point = grip * arm.socket
 	local barrel = grip.LookVector
-
-	-- The arm for the hand turned `turn` radians around the barrel at its point: the bones, and
-	-- how far the wrist bends off the model's hold (its swing; a turn about the forearm's own
-	-- axis is the forearm's, as a real forearm turns).
-	local function reach(turn: number): (Bones, number)
+	-- The Hand for the hand turned `turn` radians around the barrel at its point.
+	local function target(turn: number): CFrame
 		local held = if turn == 0
 			then point
 			else CFrame.new(point.Position) * CFrame.fromAxisAngle(barrel, turn) * point.Rotation
-		local hand = held * arm.hold
-		local elbowV, wristV =
-			ArmIK.solve(toVec(shoulder), toVec(hand.Position), toVec(pole), arm.upperLength, arm.lowerLength)
-		local elbow, wrist = toVector3(elbowV), toVector3(wristV)
-		local normal = (elbow - shoulder):Cross(wrist - shoulder)
-		local forearm = CFrame.new(elbow)
-			* (basis(wrist - elbow, normal) * arm.foreBasis:Inverse())
-			* arm.rest.Forearm.Rotation
-		local handFrame = CFrame.new(wrist) * hand.Rotation
-		-- Where the hand's rest direction along the forearm points now, in the Forearm's space.
-		local wristNow = forearm:ToObjectSpace(handFrame)
-		local along = wristNow:VectorToWorldSpace(arm.wristRest:VectorToObjectSpace(arm.foreAxis))
-		local swing = math.acos(math.clamp(along:Dot(arm.foreAxis), -1, 1))
-		local swingAxis = along:Cross(arm.foreAxis)
-		local bend = swing
-		if arm.slides and swing > WRIST_MAX and swingAxis.Magnitude > 1e-6 then
-			-- A foregrip hand bends no further: it turns the rest at the wrist, toward the
-			-- forearm, and lets its palm leave the foregrip a little. (The weapon hangs from the
-			-- right hand, which must hold its pose.)
-			local excess = forearm:VectorToWorldSpace(swingAxis.Unit)
-			handFrame = CFrame.new(wrist) * CFrame.fromAxisAngle(excess, swing - WRIST_MAX) * hand.Rotation
-			wristNow = forearm:ToObjectSpace(handFrame)
-			swing = WRIST_MAX
-		end
-		-- The twist left once the swing is taken out goes to the forearm.
-		local unswing = if swingAxis.Magnitude > 1e-6
-			then CFrame.fromAxisAngle(swingAxis.Unit, swing)
-			else CFrame.identity
-		local twisted = unswing * wristNow.Rotation * arm.wristRest.Rotation:Inverse()
-		local twistAxis, twistAngle = twisted:ToAxisAngle()
-		local signed = if twistAxis:Dot(arm.foreAxis) >= 0 then twistAngle else -twistAngle
-		forearm *= CFrame.fromAxisAngle(arm.foreAxis, math.clamp(signed, -FOREARM_TWIST, FOREARM_TWIST))
-		return {
-			UpperArm = CFrame.new(shoulder)
-				* (basis(elbow - shoulder, normal) * arm.upperBasis:Inverse())
-				* arm.rest.UpperArm.Rotation,
-			Forearm = forearm,
-			Hand = handFrame,
-		},
-			bend
+		return held * arm.hold
 	end
 
-	if not arm.slides then
-		return (reach(0))
-	end
-	-- A foregrip hand turns around the barrel to where its wrist bends least: coarse steps,
-	-- then a parabola through the best three, so the turn moves smoothly between frames.
-	local bestI, best = 0, math.huge
-	local swings = {}
-	for i = -SLIDE_STEPS, SLIDE_STEPS do
-		local _, swing = reach(SLIDE_MAX * i / SLIDE_STEPS)
-		swings[i] = swing
-		if swing < best then
-			bestI, best = i, swing
+	local remembers = rig.remembers
+	local lastSwing = if remembers then arm.lastSwing else nil
+	local turn = 0
+	if arm.slides then
+		-- A foregrip hand turns around the barrel to where its joints sit most easily: coarse
+		-- steps, then a golden-section search around the best, so the turn moves smoothly. A
+		-- remembering hand searches around its last turn unless another is clearly cheaper.
+		local step = SLIDE_MAX / SLIDE_STEPS
+		local coarse = {}
+		local bestI = -SLIDE_STEPS
+		for i = -SLIDE_STEPS, SLIDE_STEPS do
+			coarse[i] = solveArm(arm, target(i * step), "Quick")
+			if coarse[i] < coarse[bestI] then
+				bestI = i
+			end
 		end
-	end
-	local step = SLIDE_MAX / SLIDE_STEPS
-	local turn = bestI * step
-	if bestI > -SLIDE_STEPS and bestI < SLIDE_STEPS then
-		local a, b, c = swings[bestI - 1], swings[bestI], swings[bestI + 1]
-		local curve = a - 2 * b + c
-		if curve > 1e-9 then
-			turn += step * math.clamp((a - c) / (2 * curve), -0.5, 0.5)
+		local lastTurn = if remembers then arm.lastTurn else nil
+		local center = bestI
+		if lastTurn then
+			local nearI = math.clamp(math.round(lastTurn / step), -SLIDE_STEPS, SLIDE_STEPS)
+			if coarse[bestI] >= coarse[nearI] - HOP_MARGIN then
+				center = nearI
+			end
 		end
+		local search: Search = if lastSwing then "Near" else "Full"
+		turn = minimize(function(t: number): number
+			return (solveArm(arm, target(t), search, lastSwing))
+		end, math.max(center - 1, -SLIDE_STEPS) * step, math.min(center + 1, SLIDE_STEPS) * step, SLIDE_REFINE)
 	end
-	return (reach(turn))
+	local _, bones, swing = solveArm(arm, target(turn), "Full", lastSwing)
+	if remembers then
+		arm.lastSwing, arm.lastTurn = swing, turn
+	end
+	return bones :: Bones
 end
 
--- Drives the arm's Shoulder, Elbow and Wrist joints (Motor6D.Transform) to `bones`.
+-- Makes `rig`'s arms start each solve from the last one (the client, which draws them frame
+-- after frame), so an elbow never jumps between two poses that cost about the same. The server
+-- solves poses out of order (the rewind) and does not.
+function ArmPose.remember(rig: Rig)
+	rig.remembers = true
+end
+
+-- For a copy whose shoulder joints were moved `offset` studs (chassis space, the average of both
+-- sides) off the model's, as the cockpit viewmodel's are (WeaponPoses.VIEW_SHOULDERS): the Rest
+-- and Run grips move with them, so the hands reach them as they do on the real Frame.
+function ArmPose.shiftShoulders(rig: Rig, offset: Vector3)
+	rig.shoulderShift = offset
+end
+
+-- One bone of an arm as the model is saved (the neutral pose), in chassis Root space: what the
+-- arm's hitboxes are placed around, on the server and in each client's welds alike.
+function ArmPose.restBone(rig: Rig, name: ArmName, bone: BoneName): CFrame
+	return rig.arms[name].rest[bone]
+end
+
+-- Drives the arm's Girdle, Shoulder, Elbow and Wrist joints (Motor6D.Transform) to `bones`.
 function ArmPose.apply(rig: Rig, name: ArmName, bones: Bones)
 	local arm = rig.arms[name]
 	-- Part1 = Part0 * C0 * Transform * C1:Inverse()
-	arm.shoulder.Transform = (arm.base * arm.shoulder.C0):Inverse() * bones.UpperArm * arm.shoulder.C1
+	local girdle = arm.girdle
+	if girdle then
+		girdle.Transform = (arm.base * girdle.C0):Inverse() * bones.Clavicle * girdle.C1
+	end
+	arm.shoulder.Transform = (bones.Clavicle * arm.shoulder.C0):Inverse() * bones.UpperArm * arm.shoulder.C1
 	arm.elbow.Transform = (bones.UpperArm * arm.elbow.C0):Inverse() * bones.Forearm * arm.elbow.C1
 	arm.wrist.Transform = (bones.Forearm * arm.wrist.C0):Inverse() * bones.Hand * arm.wrist.C1
 end

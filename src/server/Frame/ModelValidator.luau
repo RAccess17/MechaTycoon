@@ -108,6 +108,27 @@ function ModelValidator.validate(model: Model, kind: Kind): { string }
 			table.insert(required, "Apoyo")
 		end
 	end
+	-- Arms are saved in the neutral pose ArmPose measures joint angles from (Data/ArmLimits):
+	-- shoulder, elbow and wrist pivots hanging straight down from the arm's Root, in that order.
+	local rigFolder = model:FindFirstChild("Rig")
+	if kind == "Arms" and rigFolder and model.PrimaryPart then
+		local mount = (model.PrimaryPart :: BasePart).CFrame
+		local pivots: { Vector3 } = {}
+		for _, boneName in { "UpperArm", "Forearm", "Hand" } do
+			local bone = rigFolder:FindFirstChild(boneName)
+			if bone and bone:IsA("BasePart") then
+				table.insert(pivots, (mount:PointToObjectSpace(bone.Position)))
+			end
+		end
+		for i = 2, #pivots do
+			local step = pivots[i] - pivots[i - 1]
+			if math.abs(step.X) > 0.05 or math.abs(step.Z) > 0.05 or step.Y >= 0 then
+				fail("arm bones must hang straight down from the Root (the neutral pose)")
+				break
+			end
+		end
+	end
+
 	for _, name in required do
 		if attachments[name] == nil then
 			fail(`missing Attachment {name}`)

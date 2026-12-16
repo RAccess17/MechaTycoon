@@ -192,6 +192,13 @@ local function update()
 			if rig == nil then
 				return
 			end
+			ArmPose.remember(rig)
+			if eye then
+				-- The viewmodel's shoulders sit ahead and down (ViewmodelController): its Rest grip,
+				-- the weapon lowered while running, goes with them.
+				local shift = WeaponPoses.VIEW_SHOULDERS
+				ArmPose.shiftShoulders(rig, Vector3.new(0, shift.y, shift.z))
+			end
 			entry = {
 				root = root,
 				source = source,
