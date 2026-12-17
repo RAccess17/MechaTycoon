@@ -29,6 +29,8 @@ local AirPose = require(ReplicatedStorage.Shared.Logic.AirPose)
 local ArmIK = require(ReplicatedStorage.Shared.Logic.ArmIK)
 local ArmPose = require(ReplicatedStorage.Shared.Simulation.ArmPose)
 local BodySway = require(ReplicatedStorage.Shared.Logic.BodySway)
+local Destruction = require(ReplicatedStorage.Shared.Data.Destruction)
+local DestructionFxController = require(script.Parent.DestructionFxController)
 local FrameBudget = require(script.Parent.Parent.FrameBudget)
 local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
 local Gait = require(ReplicatedStorage.Shared.Logic.Gait)
@@ -348,7 +350,7 @@ local function sway(entry: Tracked, frame: CFrame, struck: number?, dt: number)
 		* CFrame.Angles(body.torsoPitch, body.torsoYaw, body.torsoRoll)
 end
 
-local function step(entry: Tracked, dt: number)
+local function step(entry: Tracked, dt: number, collapse: number)
 	local legsRoot = entry.legsRoot
 	local frame = legsRoot.CFrame
 	local position = frame.Position
@@ -408,7 +410,16 @@ local function step(entry: Tracked, dt: number)
 		Gait.reset(entry.gait, homes)
 	end
 
-	local struck = Gait.step(entry.gait, homes, entry.motion.vx, entry.motion.vz, dt, entry.params, not dashing)
+	-- Collapsing, the feet stay where they stand: no new steps (the sinking hip pulled the feet
+	-- past their limits, which read as steps and marched the legs, RAccess17's 2026-12-17 note).
+	local struck: number? = nil
+	if collapse > 0 then
+		for _, foot in entry.gait.feet do
+			foot.swing = nil
+		end
+	else
+		struck = Gait.step(entry.gait, homes, entry.motion.vx, entry.motion.vz, dt, entry.params, not dashing)
+	end
 	if dashing then
 		-- Both feet skid along a little behind the hips instead of one staying planted. The ease
 		-- works on each foot's offset from its hip, which moves with the body: eased in the world,
@@ -432,6 +443,15 @@ local function step(entry: Tracked, dt: number)
 		entry.pelvis.Transform = CFrame.new(0, drop, 0) * entry.pelvis.Transform
 		entry.torso = CFrame.new(0, drop * GameFeel.AIR_TORSO_SHARE, 0) * entry.torso
 	end
+	if collapse > 0 then
+		-- Destroyed (DestructionFxController.collapse): the hip sinks with the feet planted, so the
+		-- knees fold, and the torso goes down with it and pitches forward at the hip.
+		local sink = Destruction.COLLAPSE_DROP * collapse
+		local slump = CFrame.new(0, -sink, 0) * CFrame.Angles(-math.rad(Destruction.COLLAPSE_PITCH) * collapse, 0, 0)
+		entry.pelvis.Transform = CFrame.new(0, -sink, 0) * entry.pelvis.Transform
+		-- The own Frame's torso has no sway to add to (sway leaves it alone).
+		entry.torso = if entry.sways then slump * entry.torso else slump
+	end
 
 	-- From the legs Root's space to the space of the pelvis at rest (see pose).
 	local moved = entry.pelvisRest * entry.pelvis.Transform * entry.pelvisRest:Inverse()
@@ -443,7 +463,7 @@ local function step(entry: Tracked, dt: number)
 		local wanted = moved:PointToObjectSpace(frame:PointToObjectSpace(Vector3.new(foot.x, height, foot.z)))
 		local limited, clamped = LegIK.limitFoot(toVec(leg.thighRest.Position), toVec(wanted), leg.side, leg.limits)
 		local target = fromVec(limited)
-		if clamped and foot.swing == nil then
+		if clamped and foot.swing == nil and collapse <= 0 then
 			-- A planted foot the body pulled past its limits drags along with it.
 			local world = frame:PointToWorldSpace(moved:PointToWorldSpace(target))
 			foot.x, foot.z = world.X, world.Z
@@ -520,7 +540,7 @@ local function update(dt: number)
 			rest(current)
 			continue
 		end
-		step(current, dt)
+		step(current, dt, DestructionFxController.collapse(character))
 	end
 	for character in tracked do
 		if not seen[character] then

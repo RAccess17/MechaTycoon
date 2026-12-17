@@ -230,7 +230,9 @@ local function stepFrame(player: Player, frame: FrameParts, dt: number)
 	local triggerHeld = not down and CombatInputs.isDown(context, "Fire")
 	local dashDown = not down and CombatInputs.isDown(context, "Dash")
 	local jumpDown = not down and CombatInputs.isDown(context, "Jump")
-	local look = player:GetCameraState().CFrame
+	-- Down, it keeps facing where it fell: the destruction camera orbits the wreck with the
+	-- mouse, and the Frame turning and aiming after it spun the wreck around.
+	local look = if down then root.CFrame else player:GetCameraState().CFrame
 	local forward = flat(look.LookVector)
 	if forward == Vector3.zero then
 		forward = flat(root.CFrame.LookVector)
