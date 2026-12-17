@@ -95,6 +95,8 @@ end)
 test("both arm boxes ride on a bone", function()
 	equal(HitZones.ARM_BONE.Superior, "UpperArm")
 	equal(HitZones.ARM_BONE.Inferior, "Forearm")
+	equal(HitZones.ARM_BONE.Hombro, "Clavicle")
+	equal(HitZones.zoneOf("ArmL_Hombro"), "ArmL")
 	equal(HitZones.zoneOf("ArmR_Inferior"), "ArmR")
 end)
 

@@ -22,6 +22,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local ArmJoints = require(ReplicatedStorage.Shared.Logic.ArmJoints)
 local ArmLimits = require(ReplicatedStorage.Shared.Data.ArmLimits)
+local HitZones = require(ReplicatedStorage.Shared.Data.HitZones)
 local ViewmodelFraming = require(ReplicatedStorage.Shared.Logic.ViewmodelFraming)
 local WeaponPoses = require(ReplicatedStorage.Shared.Data.WeaponPoses)
 
@@ -286,7 +287,8 @@ function ArmPose.read(frame: Model): Rig?
 	local hitbox = chassis:FindFirstChild("Hitbox")
 	if hitbox then
 		for _, part in hitbox:GetChildren() do
-			if part:IsA("BasePart") and string.sub(part.Name, 1, 3) ~= "Arm" and part.Name ~= "Legs" then
+			local zone = HitZones.zoneOf(part.Name)
+			if part:IsA("BasePart") and zone ~= "ArmR" and zone ~= "ArmL" and zone ~= "Legs" then
 				local inRoot = chassisRoot.CFrame:ToObjectSpace(part.CFrame)
 				for _, arm in { right, left } do
 					table.insert(arm.body, {

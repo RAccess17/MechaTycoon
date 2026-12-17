@@ -29,19 +29,41 @@ local SEGMENT_WIDTH = 12
 local SEGMENT_HEIGHT = 24
 local GAP = Tokens.space.s4
 local BAR_WIDTH = SEGMENTS * SEGMENT_WIDTH + (SEGMENTS - 1) * GAP
-local SILHOUETTE_WIDTH, SILHOUETTE_HEIGHT = 72, 104
+local SILHOUETTE_WIDTH, SILHOUETTE_HEIGHT = 80, 104
 
 -- The silhouette, seen from behind like the player's own Frame (its left arm on the left): one
--- block per piece, and the zones that light it. Front and Core share the torso.
+-- block per piece, and the zones that light it. Drawn from RAccess17's sketch (2026-12-17):
+-- no head, the Cockpit as a window inside the chest (Front and Core share the chest), a waist
+-- band, the pelvis, and each limb in segments 3 px apart (the 1 px outlines never close the
+-- gap), so a flash reads which piece it is. Shoulder, upper arm, forearm and hand are arm;
+-- pelvis to foot are legs.
+-- Phase 0 has one chassis; one silhouette per chassis comes later.
 type Piece = { name: string, zones: { HitZones.Zone }, x: number, y: number, w: number, h: number }
 local PIECES: { Piece } = {
-	{ name = "Cockpit", zones = { "Cockpit" }, x = 24, y = 4, w = 24, h = 16 },
-	{ name = "Torso", zones = { "Front", "Core" }, x = 16, y = 22, w = 40, h = 40 },
-	{ name = "ArmL", zones = { "ArmL" }, x = 2, y = 24, w = 12, h = 36 },
-	{ name = "ArmR", zones = { "ArmR" }, x = 58, y = 24, w = 12, h = 36 },
-	{ name = "LegL", zones = { "Legs" }, x = 18, y = 64, w = 14, h = 40 },
-	{ name = "LegR", zones = { "Legs" }, x = 40, y = 64, w = 14, h = 40 },
+	{ name = "Chest", zones = { "Front", "Core" }, x = 22, y = 2, w = 36, h = 29 },
+	{ name = "Cockpit", zones = { "Cockpit" }, x = 28, y = 6, w = 24, h = 19 },
+	{ name = "Waist", zones = { "Front", "Core" }, x = 27, y = 34, w = 26, h = 6 },
+	{ name = "Pelvis", zones = { "Legs" }, x = 32, y = 43, w = 16, h = 10 },
+	{ name = "ShoulderL", zones = { "ArmL" }, x = 1, y = 2, w = 16, h = 14 },
+	{ name = "ShoulderR", zones = { "ArmR" }, x = 63, y = 2, w = 16, h = 14 },
+	{ name = "UpperArmL", zones = { "ArmL" }, x = 3, y = 19, w = 12, h = 11 },
+	{ name = "UpperArmR", zones = { "ArmR" }, x = 65, y = 19, w = 12, h = 11 },
+	{ name = "ForearmL", zones = { "ArmL" }, x = 3, y = 33, w = 12, h = 12 },
+	{ name = "ForearmR", zones = { "ArmR" }, x = 65, y = 33, w = 12, h = 12 },
+	{ name = "HandL", zones = { "ArmL" }, x = 6, y = 48, w = 10, h = 7 },
+	{ name = "HandR", zones = { "ArmR" }, x = 64, y = 48, w = 10, h = 7 },
+	{ name = "ThighL", zones = { "Legs" }, x = 19, y = 44, w = 10, h = 27 },
+	{ name = "ThighR", zones = { "Legs" }, x = 51, y = 44, w = 10, h = 27 },
+	{ name = "KneeL", zones = { "Legs" }, x = 20, y = 74, w = 8, h = 5 },
+	{ name = "KneeR", zones = { "Legs" }, x = 52, y = 74, w = 8, h = 5 },
+	{ name = "ShinL", zones = { "Legs" }, x = 20, y = 82, w = 8, h = 14 },
+	{ name = "ShinR", zones = { "Legs" }, x = 52, y = 82, w = 8, h = 14 },
+	{ name = "FootL", zones = { "Legs" }, x = 18, y = 99, w = 12, h = 5 },
+	{ name = "FootR", zones = { "Legs" }, x = 50, y = 99, w = 12, h = 5 },
 }
+-- Pieces drawn over the others (the Cockpit inside the torso). Layers: pieces 1, insets 2, fill
+-- and level 3, flash 4 (inset 5), inset edge 6; never 0, which a Global ScreenGui puts behind.
+local INSET = table.freeze({ Cockpit = true } :: { [string]: boolean })
 
 -- The recent-damage mark: where it started, when, and the value it drains to.
 type Trail = { last: number, from: number, at: number }
@@ -98,20 +120,34 @@ local function IntegrityPanel(props: Props)
 	local fill: { [string]: any } = {}
 	for _, piece in PIECES do
 		local struck = hit ~= nil and table.find(piece.zones, hit.zone) ~= nil
+		local inset = INSET[piece.name] == true
 		silhouette[piece.name] = e("Frame", {
 			Position = UDim2.fromOffset(piece.x, piece.y),
 			Size = UDim2.fromOffset(piece.w, piece.h),
 			BackgroundColor3 = color.hudVacio,
 			BorderSizePixel = 0,
+			ZIndex = if inset then 2 else 1,
 		}, {
 			Outline = e("UIStroke", { Color = color.hudContorno, Thickness = 1 }),
 		})
+		if inset then
+			-- Its outline stays visible over the fill and the torso's flash.
+			silhouette[piece.name .. "Edge"] = e("Frame", {
+				Position = UDim2.fromOffset(piece.x, piece.y),
+				Size = UDim2.fromOffset(piece.w, piece.h),
+				BackgroundTransparency = 1,
+				ZIndex = 6,
+			}, {
+				Outline = e("UIStroke", { Color = color.hudContorno, Thickness = 1 }),
+			})
+		end
 		-- Placed from the bottom, so they stay put while the clipping frame shrinks.
 		fill[piece.name] = e("Frame", {
 			Position = UDim2.new(0, piece.x, 1, piece.y - SILHOUETTE_HEIGHT),
 			Size = UDim2.fromOffset(piece.w, piece.h),
 			BackgroundColor3 = color.luzCabina,
 			BorderSizePixel = 0,
+			ZIndex = 3,
 		})
 		if struck and hit then
 			silhouette[piece.name .. "Hit"] = e("Frame", {
@@ -119,7 +155,7 @@ local function IntegrityPanel(props: Props)
 				Size = UDim2.fromOffset(piece.w, piece.h),
 				BackgroundColor3 = color.alarma,
 				BorderSizePixel = 0,
-				ZIndex = 3,
+				ZIndex = if inset then 5 else 4,
 				BackgroundTransparency = props.clock:map(function(now: number)
 					return 0.3 + 0.7 * math.clamp((now - hit.at) / GameFeel.ZONE_FLASH_TIME, 0, 1)
 				end),
@@ -141,7 +177,7 @@ local function IntegrityPanel(props: Props)
 		Size = UDim2.fromOffset(SILHOUETTE_WIDTH, fillHeight),
 		BackgroundTransparency = 1,
 		ClipsDescendants = true,
-		ZIndex = 2,
+		ZIndex = 3,
 	}, fill)
 	if fraction > 0 and fraction < 1 then
 		silhouette.Level = e("Frame", {
@@ -149,7 +185,7 @@ local function IntegrityPanel(props: Props)
 			Size = UDim2.fromOffset(SILHOUETTE_WIDTH, 2),
 			BackgroundColor3 = color.hudDanoReciente,
 			BorderSizePixel = 0,
-			ZIndex = 2,
+			ZIndex = 3,
 		})
 	end
 

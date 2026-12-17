@@ -46,14 +46,11 @@ local STICK_RATE = math.rad(220) -- radians per second at full stick
 local touchLook = Vector2.zero -- HUD pixels of touch drag since the last frame
 local PITCH_LIMIT = math.rad(80)
 local STABILIZE_FACTOR = 0.5 -- camera turn rate during stabilization (C7)
--- The Frame moves in fixed 60 Hz simulation steps, out of phase with rendering, so some
--- frames see no step and the next sees two. The eye is pushed ahead by the time since the
--- last step (capped at two steps) so it advances evenly without adding latency.
-local MAX_EXTRAPOLATION = 2 / 60
-
 local player = Players.LocalPlayer
 local yaw, pitch = 0, 0
-local lastStepAt = os.clock()
+local smoothEye: Vector3? = nil -- the eye the camera draws from (CockpitCamera.EYE_FOLLOW)
+local lastTarget: Vector3? = nil -- where the Root put the eye last frame
+local eyeVelocity = Vector3.zero -- the Root's measured velocity, studs/s
 local zoom = CockpitZoom.new()
 local steps = CameraFeel.newSteps()
 local shake = CameraFeel.newShake()
@@ -164,7 +161,10 @@ local function feel(character: Model, root: BasePart, dt: number): (Vector3, num
 	weaponSway = CFrame.identity
 	if legs and legs.legsType and stats then
 		local stride = GameFeel.STRIDE[legs.legsType]
-		local speed = Vector3.new(velocity.X, 0, velocity.Z).Magnitude
+		local vx, vz = root:GetAttribute(FrameSimulation.Attr.VelX), root:GetAttribute(FrameSimulation.Attr.VelZ)
+		local planned = if type(vx) == "number" and type(vz) == "number" then math.sqrt(vx * vx + vz * vz) else 0
+		local measured = Vector3.new(eyeVelocity.X, 0, eyeVelocity.Z).Magnitude
+		local speed = math.min(planned, measured * CockpitCamera.STEP_SPEED_SLACK)
 		local pace = speed / stats.runSpeed
 		-- During a dash or a jump the steps hold their place: no strikes, the sway fades out.
 		local struck
@@ -289,9 +289,23 @@ local function update(dt: number)
 	pitch -= (mouse.Y * MOUSE_SENSITIVITY - stick.Y * STICK_RATE * dt + touch.Y) * factor
 	pitch = math.clamp(pitch, -PITCH_LIMIT, PITCH_LIMIT)
 
-	-- Led by the velocity since the last step, then kept out of walls (FrameSimulation.eye).
-	local ahead = math.clamp(os.clock() - lastStepAt, 0, MAX_EXTRAPOLATION)
-	local eye = FrameSimulation.eye(root, FrameSimulation.eye(root) + root.AssemblyLinearVelocity * ahead)
+	-- The eye moves with the Root's velocity every frame and closes the gap to where the Root
+	-- puts it, so the physics steps never show (CockpitCamera.EYE_FOLLOW); then it is kept out of
+	-- walls (FrameSimulation.eye).
+	local target = FrameSimulation.eye(root)
+	local eased = smoothEye
+	if eased == nil or lastTarget == nil or dt <= 0 or (target - eased).Magnitude > CockpitCamera.EYE_SNAP then
+		eased = target
+		eyeVelocity = Vector3.zero
+	else
+		local measured = (target - lastTarget :: Vector3) / dt
+		eyeVelocity += (measured - eyeVelocity) * (1 - math.exp(-CockpitCamera.EYE_VELOCITY_EASE * dt))
+		eased += eyeVelocity * dt
+		eased += (target - eased) * (1 - math.exp(-CockpitCamera.EYE_FOLLOW * dt))
+	end
+	smoothEye = eased
+	lastTarget = target
+	local eye = FrameSimulation.eye(root, eased)
 	local offset, roll, sway = feel(character :: Model, root, dt)
 	local look = CFrame.new(eye + Vector3.new(0, sway, 0)) * CFrame.fromOrientation(pitch, yaw, 0)
 	camera.CFrame = look * CFrame.new(offset) * CFrame.Angles(0, 0, roll)
@@ -322,9 +336,6 @@ function CameraController.Start()
 	if player.Character then
 		trackOwnFrame(player.Character)
 	end
-	RunService.PostSimulation:Connect(function()
-		lastStepAt = os.clock()
-	end)
 	RunService:BindToRenderStep("CockpitCamera", Enum.RenderPriority.Camera.Value + 1, update)
 end
 

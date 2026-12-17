@@ -34,6 +34,10 @@ local ACCENT = Color3.fromHex("D9A43A")
 -- the Root and the ground controller lifts the Frame.
 local ROOT_SIZE = Vector3.new(8, 18, 7)
 local ROOT_HEIGHT = 13 -- center of the movement Root above the ground
+-- The Body box (ShotGroups.BODY), around the Root at its height: about as wide as the shoulders
+-- (the medium chassis spans ±10 studs) and as deep as the torso and the held weapon, so Frames
+-- that meet stop before their models sink into each other.
+local BODY_SIZE = Vector3.new(18, 18, 10)
 FrameBuilder.ROOT_HEIGHT = ROOT_HEIGHT
 local GROUND_OFFSET = 4 -- tuned in the Phase 0 playtest
 local SENSOR_REACH = 15 -- from the Root's center to 2 studs below the ground
@@ -188,6 +192,18 @@ function FrameBuilder.build(spec: Spec): (Model?, string?)
 	root.CFrame = base * CFrame.new(0, ROOT_HEIGHT, 0)
 	root.Parent = frame
 	frame.PrimaryPart = root
+
+	local body = Instance.new("Part")
+	body.Name = "Body"
+	body.Size = BODY_SIZE
+	body.Transparency = 1
+	body.Massless = true
+	body.CanQuery = false
+	body.CanTouch = false
+	body.CollisionGroup = ShotGroups.BODY
+	body.CFrame = root.CFrame
+	body.Parent = frame
+	weld(root, body)
 
 	local legs, legsProblem = clonePart(legsData.model, "Legs", frame)
 	local chassis, chassisProblem = clonePart(chassisData.model, "Chassis", frame)

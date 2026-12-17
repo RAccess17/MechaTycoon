@@ -10,8 +10,12 @@
 -- of the eye, where the pilot sees its side and its magazine, and no forearm crosses the view. Every other client and the server keep seeing (and hitting) the real
 -- Frame in Fire; its shadow is the only part of it the pilot sees.
 --
--- The copy is local: never replicated, never simulated (its Root is anchored and moved here
--- each frame, before MechaFx poses it), and it neither casts shadows nor takes hits or rays.
+-- The copy is local: never replicated, never simulated, and it neither casts shadows nor takes
+-- hits or rays. All of it is anchored: its Root moves onto the camera each frame before MechaFx
+-- poses it, and `place` then puts every other part where its joints say. Left to the joints,
+-- Roblox moved the parts only about 60 times a second, so at 240 FPS the arms and weapon held
+-- still for three frames and jumped on the fourth: the cockpit jitter of RAccess17's 2PT on
+-- 2026-12-17 (measured: the Transforms changed every frame, the drawn parts every ~4th).
 -- A shot's tracer starts at the copy's Boca (RocketController.muzzleOf), where the pilot sees it.
 
 local Players = game:GetService("Players")
@@ -35,12 +39,25 @@ local HIDDEN_SHELLS = { "UpperArmShell", "ShoulderShell" }
 -- (Humanoid, controllers, sensors, constraints) would move or simulate it.
 local KEPT = { "BasePart", "Model", "Folder", "JointInstance", "WeldConstraint", "Attachment", "DataModelMesh" }
 
+-- One part placed from another: through a joint (C0 * Transform * C1:Inverse(), read each
+-- frame) or a fixed offset (a WeldConstraint's, taken when the copy is built).
+type Link = {
+	from: BasePart,
+	to: BasePart,
+	joint: JointInstance?,
+	reverse: boolean, -- the joint's Part1 is `from`: invert it
+	offset: CFrame,
+}
+
 type View = {
 	source: Model, -- the own Frame it copies
 	weapon: Instance?, -- the Frame's weapon model when copied: a new one rebuilds the copy
 	model: Model,
 	root: BasePart,
 	eye: Vector3, -- the Vista in the copy Root's space
+	links: { Link }, -- every part but the Root, each after the part it hangs from
+	parts: { BasePart }, -- the links' `to`, for BulkMoveTo
+	cframes: { CFrame },
 }
 
 local current: View? = nil
@@ -52,6 +69,47 @@ local function kept(instance: Instance): boolean
 		end
 	end
 	return false
+end
+
+-- Orders the copy's parts outward from its Root, each with the joint or weld that places it.
+local function linksOf(model: Model, root: BasePart): { Link }
+	local edges: { [BasePart]: { Link } } = {}
+	local function add(link: Link)
+		local list = edges[link.from]
+		if list == nil then
+			list = {}
+			edges[link.from] = list
+		end
+		table.insert(list, link)
+	end
+	for _, d in model:GetDescendants() do
+		if d:IsA("JointInstance") and d.Part0 and d.Part1 then
+			local a, b = d.Part0 :: BasePart, d.Part1 :: BasePart
+			add({ from = a, to = b, joint = d, reverse = false, offset = CFrame.identity })
+			add({ from = b, to = a, joint = d, reverse = true, offset = CFrame.identity })
+		elseif d:IsA("WeldConstraint") and d.Part0 and d.Part1 then
+			local a, b = d.Part0 :: BasePart, d.Part1 :: BasePart
+			local offset = a.CFrame:ToObjectSpace(b.CFrame)
+			add({ from = a, to = b, joint = nil, reverse = false, offset = offset })
+			add({ from = b, to = a, joint = nil, reverse = false, offset = offset:Inverse() })
+		end
+	end
+	local ordered: { Link } = {}
+	local placed: { [BasePart]: boolean } = { [root] = true }
+	local queue = { root }
+	local head = 1
+	while queue[head] do
+		local part = queue[head]
+		head += 1
+		for _, link in edges[part] or {} do
+			if not placed[link.to] then
+				placed[link.to] = true
+				table.insert(ordered, link)
+				table.insert(queue, link.to)
+			end
+		end
+	end
+	return ordered
 end
 
 local function clear()
@@ -89,7 +147,7 @@ local function build(character: Model): View?
 	end
 	for _, descendant in copy:GetDescendants() do
 		if descendant:IsA("BasePart") then
-			descendant.Anchored = false
+			descendant.Anchored = true
 			descendant.CanCollide = false
 			descendant.CanQuery = false
 			descendant.CanTouch = false
@@ -120,7 +178,12 @@ local function build(character: Model): View?
 			joint.C0 += Vector3.new(shift.inward * (side[3] :: number), shift.y, shift.z)
 		end
 	end
-	root.Anchored = true
+	local links = linksOf(copy, root)
+	local parts, cframes = {}, {}
+	for i, link in links do
+		parts[i] = link.to
+		cframes[i] = link.to.CFrame
+	end
 	copy.Parent = Workspace.CurrentCamera
 	return {
 		source = character,
@@ -128,6 +191,9 @@ local function build(character: Model): View?
 		model = copy,
 		root = root,
 		eye = vista.Position,
+		links = links,
+		parts = parts,
+		cframes = cframes,
 	}
 end
 
@@ -160,6 +226,32 @@ function ViewmodelController.step(): (Model?, Vector3?)
 	end
 	view.root.CFrame = camera.CFrame * CFrame.new(-view.eye)
 	return view.model, view.eye
+end
+
+-- Puts every part of the copy where its joints say, from the Root out; MechaFxController calls
+-- this each frame after posing it.
+function ViewmodelController.place()
+	local view = current
+	if view == nil then
+		return
+	end
+	local at: { [BasePart]: CFrame } = { [view.root] = view.root.CFrame }
+	for i, link in view.links do
+		local base = at[link.from]
+		local joint = link.joint
+		local step = link.offset
+		if joint then
+			local transform = if joint:IsA("Motor6D") then joint.Transform else CFrame.identity
+			step = joint.C0 * transform * joint.C1:Inverse()
+			if link.reverse then
+				step = step:Inverse()
+			end
+		end
+		local cframe = base * step
+		at[link.to] = cframe
+		view.cframes[i] = cframe
+	end
+	Workspace:BulkMoveTo(view.parts, view.cframes, Enum.BulkMoveMode.FireCFrameChanged)
 end
 
 -- The copy's muzzle in the world, where the pilot sees their shots leave; nil without a copy.

@@ -12,11 +12,11 @@
 -- Mechanical joints: the knee is a hinge that only bends forward (thigh and shin turn about one
 -- shared axis), the hip never twists the leg about itself, and the ankle keeps the foot flat
 -- only up to GameFeel.LEG_ANKLE_MAX before the foot tilts with the shin. During a dash no foot
--- lifts off: the planted feet drag behind at the edge of their reach.
+-- lifts off: both feet skid along together a little behind the hips (GameFeel.DASH_FOOT_BACK).
 --
 -- Drawing only: Motor6D.Transform is never simulated nor replicated. No Animator either: one in
 -- the Humanoid would reset every Transform each frame, the arms' aim pose included. The Legs
--- hitbox rides on the legs Root (FrameBuilder), which neither the steps nor the pelvis move.
+-- hitboxes ride on the legs Root (FrameBuilder), which neither the steps nor the pelvis move.
 -- The own Frame keeps a still body: its cockpit has its own step sway (CameraController).
 
 local CollectionService = game:GetService("CollectionService")
@@ -90,6 +90,7 @@ type Tracked = {
 }
 
 local tracked: { [Model]: Tracked } = {}
+local lastSpot: { [Model]: Vector3 } = {} -- each Frame's Root last frame (GameFeel.LEGS_TELEPORT)
 local rayParams = RaycastParams.new()
 rayParams.FilterType = Enum.RaycastFilterType.Exclude
 
@@ -407,6 +408,22 @@ local function step(entry: Tracked, dt: number)
 	end
 
 	local struck = Gait.step(entry.gait, homes, entry.motion.vx, entry.motion.vz, dt, entry.params, not dashing)
+	if dashing then
+		-- Both feet skid along a little behind the hips instead of one staying planted. The ease
+		-- works on each foot's offset from its hip, which moves with the body: eased in the world,
+		-- a foot would trail far behind at dash speed. A step in the air comes down at once.
+		local vx, vz = entry.motion.vx, entry.motion.vz
+		local speed = math.sqrt(vx * vx + vz * vz)
+		local backX = if speed > 1e-6 then -vx / speed * GameFeel.DASH_FOOT_BACK else 0
+		local backZ = if speed > 1e-6 then -vz / speed * GameFeel.DASH_FOOT_BACK else 0
+		local k = 1 - math.exp(-GameFeel.DASH_FOOT_EASE * dt)
+		for i, foot in entry.gait.feet do
+			foot.swing = nil
+			local offX, offZ = foot.x - homes[i][1], foot.z - homes[i][2]
+			foot.x = homes[i][1] + offX + (backX - offX) * k
+			foot.z = homes[i][2] + offZ + (backZ - offZ) * k
+		end
+	end
 	sway(entry, frame, struck, dt)
 	if drop ~= 0 then
 		-- The landing's (or dash end's) give: the pelvis drops with the feet planted, so the knees
@@ -465,6 +482,11 @@ local function update(dt: number)
 		if entry and not entry.legsRoot:IsDescendantOf(character) then
 			entry = nil
 		end
+		local spot = lastSpot[character]
+		if entry and spot and (root.Position - spot).Magnitude > GameFeel.LEGS_TELEPORT then
+			entry = nil -- moved, not walked: start over
+		end
+		lastSpot[character] = root.Position
 		if entry == nil then
 			entry = build(character, root)
 			if entry == nil then
@@ -502,6 +524,11 @@ local function update(dt: number)
 	for character in tracked do
 		if not seen[character] then
 			tracked[character] = nil
+		end
+	end
+	for character in lastSpot do
+		if not seen[character] then
+			lastSpot[character] = nil
 		end
 	end
 end
