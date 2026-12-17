@@ -96,6 +96,18 @@ event FrameExploded {
 	},
 }
 
+-- A Frame reached 0 (Data/Destruction), to everyone: the victim's destruction camera and line,
+-- the killer's kill marker and line. `By` is the Victim itself for a self-destruction or a fall.
+event FrameDestroyed {
+	From: Server,
+	Type: Reliable,
+	Call: SingleSync,
+	Data: struct {
+		Victim: Instance(Player),
+		By: Instance(Player),
+	},
+}
+
 -- The Roblox Reset button: the player asks to destroy its own Frame. The server ignores it while
 -- the Frame is already down.
 event SelfDestruct {

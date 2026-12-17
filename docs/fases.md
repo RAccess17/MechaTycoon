@@ -40,8 +40,9 @@ Objetivo: un Armazón gris que camina, corre, hace dash y dispara con Server Aut
   - **Recinto de prueba** (`Workspace/ArenaPrueba`, en el place, fuera de Rojo): ver [dirección de arte](direccion-arte.md#arena-pvp-escala-de-armazón). El Armazón aparece en el `SpawnLocation` más lejano de los demás Armazones, mirando hacia donde mira el punto.
   - **2PT de RAccess17 el 17 de diciembre de 2026.** Pendientes:
     - ~~**Bug importante:** muy pegado a una pared (por ejemplo, los pilares que tapan todo el Armazón), la vista de la cabina la atraviesa y se puede ver y disparar a través de ella.~~ Corregido el 17 de diciembre de 2026: el ojo de cabina se queda 1 stud antes de la pared, y el servidor comprueba la línea de vista desde su propio ojo (ver [combate](combate-controles.md)).
-    - Casi toda la cobertura no sirve porque el Armazón no se agacha: tiene que ser más alta y más grande.
-    - Hay que dejar más claro cuándo muere un jugador, tanto para el que murió como para el que lo mató.
+    - ~~Casi toda la cobertura no sirve porque el Armazón no se agacha: tiene que ser más alta y más grande.~~ Hecho el 17 de diciembre de 2026: coberturas de 30 studs de alto, que tapan al Armazón entero (ver [dirección de arte](direccion-arte.md#arena-pvp-escala-de-armazón)).
+    - ~~Hay que dejar más claro cuándo muere un jugador, tanto para el que murió como para el que lo mató.~~ Hecho el 17 de diciembre de 2026: cámara de destrucción, líneas ALERTA/SYS y marcador de derribo (`docs/combate-controles.md`, "Despliegue y destrucción"). En su 2PT a RAccess17 le gustó mucho la killcam.
+    - Para después (2PT del 17 de diciembre de 2026): para el que mata, el derribo aún no se nota mucho al ver el Armazón destruido en tercera persona.
 - [ ] Lógica pura en `src/shared/Logic` con pruebas Lune: CR, peso/velocidad, daño por zona, validación de build. Hecho: CR, peso/velocidad, movimiento, validación de build, armas (cadencia, cargador, recarga, caída de daño, zonas, dispersión) y geometría de impactos.
 
 **Arte** ([dirección de arte](direccion-arte.md))

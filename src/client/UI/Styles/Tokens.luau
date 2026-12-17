@@ -29,6 +29,7 @@ Tokens.font = table.freeze({
 Tokens.text = table.freeze({
 	etiquetaHud = 11, -- HUD tags on the world view, as in docs/mockups/hud-cabina.html
 	tEtiqueta = 13, -- upper-case labels with wide spacing
+	tCuerpo = 16, -- general text; the HUD's system lines
 	tNumeroHud = 44, -- the magazine count in the Armament panel (docs/mockups/hud-cabina.html)
 })
 

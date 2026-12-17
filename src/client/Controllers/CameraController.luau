@@ -27,13 +27,16 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local CameraFeel = require(ReplicatedStorage.Shared.Logic.CameraFeel)
+local CockpitCamera = require(ReplicatedStorage.Shared.Data.CockpitCamera)
 local CockpitZoom = require(ReplicatedStorage.Shared.Logic.CockpitZoom)
 local CombatInputs = require(ReplicatedStorage.Shared.Simulation.CombatInputs)
+local Destruction = require(ReplicatedStorage.Shared.Data.Destruction)
 local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
 local GameFeel = require(ReplicatedStorage.Shared.Data.GameFeel)
 local InputTuning = require(ReplicatedStorage.Shared.Data.InputTuning)
 local MechaParts = require(ReplicatedStorage.Shared.Data.MechaParts)
 local Recoil = require(ReplicatedStorage.Shared.Logic.Recoil)
+local ShotGroups = require(ReplicatedStorage.Shared.Simulation.ShotGroups)
 local Weapons = require(ReplicatedStorage.Shared.Data.Weapons)
 
 local CameraController = {}
@@ -63,6 +66,8 @@ local landedAt = -math.huge
 local jumpedAt = -math.huge
 local rising = false
 local stepBlend = 1 -- 0 during a dash or a jump, 1 walking
+local downSince: number? = nil -- os.clock() when the own Frame was destroyed
+local destructionView: (camera: Camera, character: Model, root: BasePart) -> ()
 local runBlend = 0 -- 0 not running, 1 running
 local weaponSway = CFrame.identity
 
@@ -212,6 +217,42 @@ local function feel(character: Model, root: BasePart, dt: number): (Vector3, num
 	return offset, r * GameFeel.SHAKE_ROLL * scale + roll, sway
 end
 
+-- While the own Frame is destroyed (Data/Destruction): the camera leaves the cockpit and pulls
+-- back behind and above the wreck, looking at it, so the death reads from outside. The mouse,
+-- stick and touch still turn it around the wreck; it stops short of walls.
+local sightParams = ShotGroups.params(ShotGroups.SIGHT)
+function destructionView(camera: Camera, character: Model, root: BasePart)
+	local now = os.clock()
+	if downSince == nil then
+		downSince = now
+	end
+	for _, part in ownParts do
+		part.LocalTransparencyModifier = 0
+	end
+	camera.CameraType = Enum.CameraType.Scriptable
+	camera.FieldOfView = CockpitZoom.fieldOfView(0)
+	local mouse = UserInputService:GetMouseDelta()
+	local touch = touchLook * InputTuning.TOUCH_LOOK_SENSITIVITY
+	touchLook = Vector2.zero
+	yaw -= mouse.X * MOUSE_SENSITIVITY + touch.X
+
+	local chassis = character:FindFirstChild("Chassis")
+	local center = if chassis and chassis:IsA("Model") then chassis:GetPivot().Position else root.Position
+	local t = math.clamp((now - (downSince :: number)) / Destruction.CAMERA_PULL_TIME, 0, 1)
+	local pull = 1 - (1 - t) * (1 - t) -- Quad out
+	local back = CFrame.fromOrientation(0, yaw, 0)
+	local want = center
+		+ back:VectorToWorldSpace(Vector3.new(0, Destruction.CAMERA_HEIGHT, Destruction.CAMERA_DISTANCE))
+	local reach = want - center
+	local hit = Workspace:Raycast(center, reach, sightParams)
+	if hit then
+		want = center + reach.Unit * math.max(hit.Distance - CockpitCamera.EYE_CLEARANCE, 0)
+	end
+	local eye = FrameSimulation.eye(root)
+	local ahead = eye + CFrame.fromOrientation(pitch, yaw, 0).LookVector * 50
+	camera.CFrame = CFrame.lookAt(eye:Lerp(want, pull), ahead:Lerp(center, pull))
+end
+
 local function update(dt: number)
 	local camera = Workspace.CurrentCamera
 	local character = player.Character
@@ -221,6 +262,11 @@ local function update(dt: number)
 		return
 	end
 
+	if player:GetAttribute(Destruction.DOWN) == true then
+		destructionView(camera, character :: Model, root)
+		return
+	end
+	downSince = nil
 	for _, part in ownParts do
 		part.LocalTransparencyModifier = 1
 	end

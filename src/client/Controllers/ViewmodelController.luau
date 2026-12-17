@@ -19,6 +19,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local ArmPose = require(ReplicatedStorage.Shared.Simulation.ArmPose)
+local Destruction = require(ReplicatedStorage.Shared.Data.Destruction)
 local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
 local WeaponPoses = require(ReplicatedStorage.Shared.Data.WeaponPoses)
 
@@ -136,7 +137,15 @@ function ViewmodelController.step(): (Model?, Vector3?)
 	local character = Players.LocalPlayer.Character
 	local root = character and character.PrimaryPart
 	local camera = Workspace.CurrentCamera
-	if character == nil or root == nil or camera == nil or root:GetAttribute(FrameSimulation.Attr.Weapon) == nil then
+	-- Destroyed: the camera is outside the cockpit (CameraController), so no copy.
+	local down = Players.LocalPlayer:GetAttribute(Destruction.DOWN) == true
+	if
+		character == nil
+		or root == nil
+		or camera == nil
+		or root:GetAttribute(FrameSimulation.Attr.Weapon) == nil
+		or down
+	then
 		clear()
 		return nil, nil
 	end

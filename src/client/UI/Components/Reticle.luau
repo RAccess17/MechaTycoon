@@ -18,6 +18,7 @@ export type HitConfirm = { at: number, weakSpot: boolean }
 export type Props = {
 	clock: any, -- binding of os.clock() (Hooks/useClock)
 	hit: HitConfirm?,
+	kill: number?, -- os.clock() of the last kill the server confirmed
 }
 
 local TICK_GAP = Tokens.space.s8 -- from the center to the first pixel of a tick
@@ -25,6 +26,8 @@ local TICK_LENGTH = Tokens.space.s8
 local MARK_RADIUS = Tokens.space.s16
 local MARK_LENGTH = 10
 local MARK_LENGTH_WEAK = 14
+local KILL_RADIUS = Tokens.space.s24
+local KILL_LENGTH = Tokens.space.s24
 
 local function bar(x: number, y: number, w: number, h: number, props: { [string]: any }?)
 	local element = {
@@ -59,6 +62,21 @@ local function Reticle(props: Props)
 			children["Mark" .. i] = bar(corner[1] * d, corner[2] * d, 2, length, {
 				Rotation = if corner[1] * corner[2] > 0 then -45 else 45,
 				BackgroundColor3 = if hit.weakSpot then color.alarma else color.luzCabina,
+				BackgroundTransparency = fade,
+			})
+		end
+	end
+	-- A kill: four long marks further out, in `alarma`, that fade over GameFeel.KILL_MARKER_TIME.
+	local kill = props.kill
+	if kill then
+		local fade = props.clock:map(function(now: number)
+			return math.clamp((now - kill) / GameFeel.KILL_MARKER_TIME, 0, 1)
+		end)
+		local d = (KILL_RADIUS + KILL_LENGTH / 2) / math.sqrt(2)
+		for i, corner in { { 1, -1 }, { 1, 1 }, { -1, 1 }, { -1, -1 } } do
+			children["Kill" .. i] = bar(corner[1] * d, corner[2] * d, 3, KILL_LENGTH, {
+				Rotation = if corner[1] * corner[2] > 0 then -45 else 45,
+				BackgroundColor3 = color.alarma,
 				BackgroundTransparency = fade,
 			})
 		end

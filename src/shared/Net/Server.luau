@@ -162,7 +162,7 @@ local Queue: any = {
 local SerdesEvent = "?"
 local SerdesThread: thread?
 Queue.Reliable[0] = table.create(256)
-Queue.Reliable[4] = table.create(256)
+Queue.Reliable[5] = table.create(256)
 export type Zone = ("Cockpit" | "Front" | "Core" | "ArmR" | "ArmL" | "Legs")
 function SerdesFunctions.ReadEVENT_ShotReport(): ({ Shot: number, Origin: Vector3, Direction: Vector3, Target: Player, Seen: Vector3, Zone: ("Cockpit" | "Front" | "Core" | "ArmR" | "ArmL" | "Legs") })
 	-- Read BLOCK: 39 bytes
@@ -288,6 +288,14 @@ function SerdesFunctions.WriteEVENT_FrameExploded(Value: { Player: Player, At: V
 	buffer.writef32(SendBuffer, BLOCK_START + 13, Value.Radius)
 end
 
+function SerdesFunctions.WriteEVENT_FrameDestroyed(Value: { Victim: Player, By: Player }): ()
+	-- Allocate BLOCK: 1 bytes
+	local BLOCK_START = Allocate(1)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 4)
+	table.insert(SendInstances, Value.Victim or Null)
+	table.insert(SendInstances, Value.By or Null)
+end
+
 function SerdesFunctions.ReadEVENT_SelfDestruct(): (number)
 	-- Read BLOCK: 1 bytes
 	local BLOCK_START = Read(1)
@@ -298,7 +306,7 @@ end
 function SerdesFunctions.WriteEVENT_DevStats(Value: { ServerHz: number, ServerWorstMs: number }): ()
 	-- Allocate BLOCK: 9 bytes
 	local BLOCK_START = Allocate(9)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 5)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 6)
 	buffer.writef32(SendBuffer, BLOCK_START + 1, Value.ServerHz)
 	buffer.writef32(SendBuffer, BLOCK_START + 5, Value.ServerWorstMs)
 end
@@ -334,6 +342,12 @@ if not RunService:IsRunning() then
 		FireExcept = NOOP
 	},
 	FrameExploded = {
+		Fire = NOOP,
+		FireAll = NOOP,
+		FireList = NOOP,
+		FireExcept = NOOP
+	},
+	FrameDestroyed = {
 		Fire = NOOP,
 		FireAll = NOOP,
 		FireList = NOOP,
@@ -421,16 +435,16 @@ Reliable.OnServerEvent:Connect(function(Player: Player, Buffer: buffer, Instance
 				end
 				table.insert(Queue.Reliable[0], {Player, Value} :: {any})
 			end
-		elseif Index == 4 then
+		elseif Index == 5 then
 			local Value: number = SerdesFunctions.ReadEVENT_SelfDestruct()
-			if Events.Reliable[4] ~= nil then
+			if Events.Reliable[5] ~= nil then
 				SerdesEvent = "SelfDestruct"
-				Events.Reliable[4](Player, Value)
+				Events.Reliable[5](Player, Value)
 			else
-				if #Queue.Reliable[4] > 256 then
+				if #Queue.Reliable[5] > 256 then
 					warn("[Blink]: Event queue of \"SelfDestruct\" exceeded 256, did you forget to implement a listener?")
 				end
-				table.insert(Queue.Reliable[4], {Player, Value} :: {any})
+				table.insert(Queue.Reliable[5], {Player, Value} :: {any})
 			end
 		end
 	end
@@ -683,16 +697,62 @@ local Returns = table.freeze({
 			end
 		end,
 	},
+	FrameDestroyed = {
+		Fire = function(Player: Player, Value: { Victim: Player, By: Player }): ()
+			Load(PlayersMap[Player])
+			SerdesFunctions.WriteEVENT_FrameDestroyed(Value)
+			PlayersMap[Player] = Save()
+		end,
+		FireAll = function(Value: { Victim: Player, By: Player }): ()
+			Load()
+			SerdesFunctions.WriteEVENT_FrameDestroyed(Value)
+			local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
+			for _, Player in Players:GetPlayers() do
+				Load(PlayersMap[Player])
+				local Position = Allocate(Size)
+				buffer.copy(SendBuffer, Position, Buffer, 0, Size)
+				table.move(Instances, 1, #Instances, #SendInstances + 1, SendInstances)
+				PlayersMap[Player] = Save()
+			end
+		end,
+		FireList = function(List: {Player}, Value: { Victim: Player, By: Player }): ()
+			Load()
+			SerdesFunctions.WriteEVENT_FrameDestroyed(Value)
+			local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
+			for _, Player in List do
+				Load(PlayersMap[Player])
+				local Position = Allocate(Size)
+				buffer.copy(SendBuffer, Position, Buffer, 0, Size)
+				table.move(Instances, 1, #Instances, #SendInstances + 1, SendInstances)
+				PlayersMap[Player] = Save()
+			end
+		end,
+		FireExcept = function(Except: Player, Value: { Victim: Player, By: Player }): ()
+			Load()
+			SerdesFunctions.WriteEVENT_FrameDestroyed(Value)
+			local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
+			for _, Player in Players:GetPlayers() do
+				if Player == Except then
+					continue
+				end
+				Load(PlayersMap[Player])
+				local Position = Allocate(Size)
+				buffer.copy(SendBuffer, Position, Buffer, 0, Size)
+				table.move(Instances, 1, #Instances, #SendInstances + 1, SendInstances)
+				PlayersMap[Player] = Save()
+			end
+		end,
+	},
 	SelfDestruct = {
 		On = function(Listener: (Player: Player, Value: number) -> ()): () -> ()
-			Events.Reliable[4] = Listener
-			for Index, Arguments in Queue.Reliable[4] do
+			Events.Reliable[5] = Listener
+			for Index, Arguments in Queue.Reliable[5] do
 				Listener(table.unpack(Arguments))
 			end
-			Queue.Reliable[4] = {}
+			Queue.Reliable[5] = {}
 			return function (): ()
-				if Events.Reliable[4] == Listener then
-					Events.Reliable[4] = nil
+				if Events.Reliable[5] == Listener then
+					Events.Reliable[5] = nil
 				end
 			end
 		end

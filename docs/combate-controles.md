@@ -201,7 +201,11 @@ Reglas:
     - Explosión: 400 de daño en el centro, radio de 10 studs, con la misma caída lineal y bloqueo por paredes que los cohetes. No daña al Armazón que explota.
     - Reaparición a los 6 s en el punto de inicio, con la Integridad llena y la misma build.
     - El botón Reset de Roblox autodestruye el Armazón por la misma vía. Antes solo vaciaba la salud del Humanoid y el Armazón seguía andando y disparando.
-    - La llegada desde el cielo y la cámara exterior se quedan en la Fase 1.
+    - Aviso de derribo (decidido por RAccess17 el 17 de diciembre de 2026). El servidor envía `FrameDestroyed { Victim, By }` a todos.
+      - El que muere: la cámara sale de la cabina y se aleja en 0,6 s a 44 studs detrás y 18 arriba del Armazón, mirándolo hasta que reaparece. El ratón la gira alrededor y se detiene antes de las paredes. El HUD se oculta salvo las líneas de sistema: "ALERTA · ARMAZÓN DESTRUIDO POR <nombre>" (o "ARMAZÓN DESTRUIDO" si fue autodestrucción o caída) y "SYS · REDESPLIEGUE EN <s>".
+      - El que mata: un marcador de derribo en la retícula (cuatro marcas largas en diagonal, en `alarma`, 0,6 s) y "SYS · OBJETIVO DESTRUIDO: <nombre>".
+      - Las líneas de sistema van bajo la retícula, máximo 3, y se desvanecen a los 4 s (`Data/GameFeel`).
+    - La llegada desde el cielo queda para la Fase 1.
 - **Sin piloto a pie.** No hay eyección; el Operador nunca sale del Armazón en combate.
 
 ### Ajustes sidegrade: rangos seguros en PvP
