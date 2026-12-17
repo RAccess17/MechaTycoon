@@ -205,6 +205,11 @@ Reglas:
       - El que muere: la cámara sale de la cabina y se aleja en 0,6 s a 44 studs detrás y 18 arriba del Armazón, mirándolo hasta que reaparece. El ratón la gira alrededor y se detiene antes de las paredes. El HUD se oculta salvo las líneas de sistema: "ALERTA · ARMAZÓN DESTRUIDO POR <nombre>" (o "ARMAZÓN DESTRUIDO" si fue autodestrucción o caída) y "SYS · REDESPLIEGUE EN <s>".
       - El que mata: un marcador de derribo en la retícula (cuatro marcas largas en diagonal, en `alarma`, 0,6 s) y "SYS · OBJETIVO DESTRUIDO: <nombre>".
       - Las líneas de sistema van bajo la retícula, máximo 3, y se desvanecen a los 4 s (`Data/GameFeel`).
+    - Cómo se ve desde fuera (decidido por RAccess17 el 17 de diciembre de 2026: "colapso + chatarra"; antes el Armazón seguía de pie e intacto hasta reaparecer). Lo dibuja cada cliente; números en `Data/Destruction`.
+      - Colapso, durante el apagado de 1,5 s, cada vez más rápido: la cadera baja 5 studs con los pies plantados y quietos (las rodillas se doblan; no da pasos), el torso se vence 32° hacia delante y los brazos cuelgan 35° hacia abajo y se abren 22° hacia fuera desde los hombros con el arma, sin meterse en el cuerpo (ajustado tras la nota de RAccess17 del mismo día: las piernas rebotaban como marchando y los brazos se metían en el cuerpo).
+      - Explosión en dos tiempos: el destello del tamaño de un cohete y, 0,12 s después, otro 1,7 veces más ancho que lanza 8 bloques de escombro.
+      - Chatarra hasta reaparecer: todas las piezas se oscurecen, el Neon se apaga y sube humo en bloques opacos que se encogen.
+      - Derribado, el Armazón conserva su orientación: antes giraba siguiendo la cámara de destrucción de la víctima.
     - La llegada desde el cielo queda para la Fase 1.
 - **Sin piloto a pie.** No hay eyección; el Operador nunca sale del Armazón en combate.
 

@@ -30,6 +30,42 @@ Destruction.CAMERA_DISTANCE = 44
 Destruction.CAMERA_HEIGHT = 18
 Destruction.CAMERA_PULL_TIME = 0.6
 
+-- How a destroyed Frame reads from outside (asked by RAccess17 on 2026-12-17: standing intact
+-- until it deployed again, a kill hardly showed in third person; he chose "collapse + wreck").
+-- Every client draws it; nothing here is simulated or replicated.
+-- The collapse: over SHUTDOWN_TIME the Frame sinks COLLAPSE_DROP studs at the hip (knees bend,
+-- feet planted), the torso pitches COLLAPSE_PITCH degrees forward at the hip and the arms hang
+-- ARM_HANG degrees down and swing ARM_SPREAD degrees out at the shoulders, so the arms and the
+-- weapon fall clear of the torso and legs (straight down they sank into them). It falls faster
+-- and faster (ease in), as a dead weight.
+Destruction.COLLAPSE_DROP = 5
+Destruction.COLLAPSE_PITCH = 32
+Destruction.ARM_HANG = 35
+Destruction.ARM_SPREAD = 22
+-- The blast comes in two beats: the rocket-sized flash, then a wider one BLAST_SECOND_DELAY
+-- later, BLAST_SECOND_SCALE times as wide, and DEBRIS blocks thrown out of it.
+Destruction.BLAST_SECOND_DELAY = 0.12
+Destruction.BLAST_SECOND_SCALE = 1.7
+Destruction.DEBRIS = table.freeze({
+	count = 8,
+	size = { min = 0.8, max = 2 },
+	speed = { min = 25, max = 50 }, -- studs/s, thrown up and out
+	time = 1.4, -- seconds before they vanish
+})
+-- Then the wreck: every visible part darkens toward WRECK_COLOR (by WRECK_SHADE) and Neon goes
+-- dull, and blocks of smoke rise from it until the Frame deploys again. Smoke is opaque blocks
+-- (art direction: transparency only 0 or 1) that rise and shrink.
+Destruction.WRECK_COLOR = Color3.fromHex("1C1D1F")
+Destruction.WRECK_SHADE = 0.8
+Destruction.SMOKE = table.freeze({
+	every = 0.18, -- seconds between blocks
+	size = 2.4,
+	rise = 12, -- studs over its life
+	drift = 3, -- studs sideways at most, a random way per block
+	time = 1.6,
+	color = Color3.fromHex("3A3D41"),
+})
+
 -- Player attribute set while the Frame is destroyed: the simulation ignores its inputs.
 Destruction.DOWN = "Down"
 
