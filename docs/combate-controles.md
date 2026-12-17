@@ -246,7 +246,7 @@ El servidor es la única fuente de verdad del daño; el cliente solo pide y dibu
 1. El cliente dispara: dibuja el trazo, el fogonazo y el sonido al instante, sin esperar al servidor.
 2. El cliente envía al servidor: arma, origen, dirección, objetivo alcanzado, hitbox y el momento del disparo.
 3. El servidor rebobina las posiciones de los Armazones a ese momento con un historial de 1 s (una muestra por frame de simulación). El rebobinado máximo es de 250 ms; con más ping, el jugador apunta adelantado.
-4. El servidor comprueba cadencia, calor o munición, distancia máxima, que el origen esté cerca del Armazón del tirador, y línea de visión con un rayo propio.
+4. El servidor comprueba cadencia, calor o munición, distancia máxima, que el origen esté cerca del Armazón del tirador, y línea de visión con un rayo propio. Ese rayo sale de su propio ojo de cabina, no del origen que reporta el cliente. El ojo (`FrameSimulation.eye`) nunca entra en una pared: el punto `Vista` está delante del cuerpo sólido del Armazón, así que, pegado a un muro, el ojo se detiene 1 stud antes (`CockpitCamera.EYE_CLEARANCE`). La cámara de cabina y el disparo salen de ese mismo ojo. Corregido el 17 de diciembre de 2026, después de que RAccess17 viera y disparara a través de un pilar en la prueba de 2 jugadores.
 5. Si todo cuadra aplica el daño y avisa a todos; el tirador ve el marcador de acierto con la confirmación del servidor, no antes.
 6. Si algo no cuadra, el disparo se descarta en silencio y se suma a un contador de sospecha por jugador.
 

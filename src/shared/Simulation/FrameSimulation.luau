@@ -10,11 +10,13 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
+local CockpitCamera = require("../Data/CockpitCamera")
 local CombatInputs = require("./CombatInputs")
 local Destruction = require("../Data/Destruction")
 local Locomotion = require("../Data/Locomotion")
 local MechaParts = require("../Data/MechaParts")
 local Movement = require("../Logic/Movement")
+local ShotGroups = require("./ShotGroups")
 local Weapon = require("../Logic/Weapon")
 local WeaponPoses = require("../Data/WeaponPoses")
 local Weapons = require("../Data/Weapons")
@@ -126,12 +128,40 @@ local function flat(vector: Vector3): Vector3
 	return if v.Magnitude > 1e-4 then v.Unit else Vector3.zero
 end
 
--- Where a shot starts and where it goes: from the cockpit camera point (the crosshair is at
--- the center of the screen), along the camera's aim plus this shot's spread. The Rifle's
--- muzzle converges on that line, so validation only needs this ray.
-function FrameSimulation.shotRay(root: BasePart, look: CFrame, shot: number, spread: number): (Vector3, Vector3)
+-- Line of sight sees the world only, never a Frame (ShotGroups).
+local sightParams = ShotGroups.params(ShotGroups.SIGHT)
+
+-- The cockpit eye: the Vista on the Root, or `wanted` near it (the camera leads it by the
+-- velocity), pulled back so it never enters a wall. The Vista sits ahead of the solid Root, so
+-- pressed against a wall it would be inside it; the ray comes from the middle of the Root at the
+-- eye's height, which collides with the world and so is never inside a wall, and the eye stops
+-- CockpitCamera.EYE_CLEARANCE short of whatever it meets. The camera and the shot ray both
+-- start here, on the client and on the server.
+function FrameSimulation.eye(root: BasePart, wanted: Vector3?): Vector3
 	local vista = root:FindFirstChild("Vista")
-	local origin = if vista and vista:IsA("Attachment") then vista.WorldPosition else root.Position
+	if not (vista and vista:IsA("Attachment")) then
+		return root.Position
+	end
+	local target = wanted or vista.WorldPosition
+	local anchor = root.CFrame:PointToWorldSpace(Vector3.new(0, vista.Position.Y, 0))
+	local reach = target - anchor
+	local length = reach.Magnitude
+	if length < 1e-4 then
+		return target
+	end
+	local clearance = CockpitCamera.EYE_CLEARANCE
+	local hit = Workspace:Raycast(anchor, reach * ((length + clearance) / length), sightParams)
+	if hit == nil then
+		return target
+	end
+	return anchor + reach * (math.max(hit.Distance - clearance, 0) / length)
+end
+
+-- Where a shot starts and where it goes: from the cockpit eye (the crosshair is at the center
+-- of the screen), along the camera's aim plus this shot's spread. The Rifle's muzzle converges
+-- on that line, so validation only needs this ray.
+function FrameSimulation.shotRay(root: BasePart, look: CFrame, shot: number, spread: number): (Vector3, Vector3)
+	local origin = FrameSimulation.eye(root)
 	local yaw, pitch = Weapon.spreadOffset(shot, spread)
 	local direction = (look.Rotation * CFrame.Angles(pitch, yaw, 0)).LookVector
 	return origin, direction
