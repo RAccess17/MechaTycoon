@@ -116,4 +116,27 @@ function StressTest.line(frames: number, server: Summary, client: Summary): stri
 	)
 end
 
+-- The client's Luau cost per Controller (FrameBudget), costliest first: "SYS CPU Legs 4.1 ·
+-- MechaFx 3.0 · ... ms". Names under 0.05 ms are left out.
+function StressTest.budgetLine(costs: { [string]: number }): string
+	local names = {}
+	for name, ms in costs do
+		if ms >= 0.05 then
+			table.insert(names, name)
+		end
+	end
+	table.sort(names, function(a, b)
+		return costs[a] > costs[b]
+	end)
+	local parts = {}
+	local total = 0
+	for _, ms in costs do
+		total += ms
+	end
+	for _, name in names do
+		table.insert(parts, string.format("%s %.1f", name, costs[name]))
+	end
+	return string.format("SYS CPU %.1f ms · %s", total, table.concat(parts, " · "))
+end
+
 return table.freeze(StressTest)

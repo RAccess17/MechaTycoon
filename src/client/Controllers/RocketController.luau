@@ -17,6 +17,7 @@ local Workspace = game:GetService("Workspace")
 
 local Blast = require(ReplicatedStorage.Shared.Logic.Blast)
 local CameraController = require(script.Parent.CameraController)
+local FrameBudget = require(script.Parent.Parent.FrameBudget)
 local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
 local Net = require(ReplicatedStorage.Shared.Net.Client)
 local ShotGroups = require(ReplicatedStorage.Shared.Simulation.ShotGroups)
@@ -241,7 +242,7 @@ function RocketController.Init() end
 function RocketController.Start()
 	Net.RocketLaunched.On(onLaunched)
 	Net.RocketExploded.On(onExploded)
-	RunService:BindToRenderStep("RocketFx", Enum.RenderPriority.Camera.Value + 4, update)
+	RunService:BindToRenderStep("RocketFx", Enum.RenderPriority.Camera.Value + 4, FrameBudget.wrap("RocketFx", update))
 end
 
 return RocketController

@@ -25,6 +25,7 @@ local RunService = game:GetService("RunService")
 
 local ArmPose = require(ReplicatedStorage.Shared.Simulation.ArmPose)
 local CameraController = require(script.Parent.CameraController)
+local FrameBudget = require(script.Parent.Parent.FrameBudget)
 local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
 local GameFeel = require(ReplicatedStorage.Shared.Data.GameFeel)
 local LegsController = require(script.Parent.LegsController)
@@ -54,6 +55,13 @@ type Tracked = {
 	appliedBody: CFrame?,
 	appliedStance: CFrame?,
 	appliedRun: number?,
+	-- What the arms were last solved for: the same again needs no solve.
+	solvedAlpha: number?,
+	solvedPitch: number?,
+	solvedFire: CFrame?,
+	solvedRun: number?,
+	solvedTwist: number?,
+	solvedAt: number,
 }
 
 local tracked: { [Model]: Tracked } = {}
@@ -160,6 +168,26 @@ local function step(entry: Tracked, now: number)
 			* CFrame.new(0, 0, recoil.kickBack * kick)
 			* CFrame.Angles(math.rad(recoil.kickPitch) * kick, 0, 0)
 	end
+	-- The arms keep their joints until solved again: only when their pose changed, and for a
+	-- Frame far from the camera at most ARM_SOLVE_FAR_RATE times a second.
+	if
+		entry.solvedAlpha == alpha
+		and entry.solvedPitch == weaponPitch
+		and entry.solvedFire == fire
+		and entry.solvedRun == run
+		and entry.solvedTwist == twist
+	then
+		return
+	end
+	if entry.eye == nil and entry.solvedAlpha ~= nil then
+		local camera = workspace.CurrentCamera
+		local far = camera and (camera.CFrame.Position - entry.root.Position).Magnitude > GameFeel.ARM_SOLVE_RANGE
+		if far and now - entry.solvedAt < 1 / GameFeel.ARM_SOLVE_FAR_RATE then
+			return
+		end
+	end
+	entry.solvedAlpha, entry.solvedPitch, entry.solvedFire = alpha, weaponPitch, fire
+	entry.solvedRun, entry.solvedTwist, entry.solvedAt = run, twist, now
 	for _, name in ArmPose.ARMS do
 		ArmPose.apply(entry.rig, name, ArmPose.bones(entry.rig, name, alpha, weaponPitch, fire, run, twist))
 	end
@@ -213,6 +241,7 @@ local function update()
 				appliedBody = nil,
 				appliedStance = nil,
 				appliedRun = nil,
+				solvedAt = 0,
 			} :: Tracked
 			tracked[character] = entry
 		end
@@ -243,7 +272,7 @@ function MechaFxController.Start()
 	-- After the cockpit camera (Camera + 1), which the viewmodel rides; before WeaponFx (Camera +
 	-- 3), so a tracer starts at the muzzle where it is drawn and the shot's raycast meets the arm
 	-- hitboxes where the arms are drawn.
-	RunService:BindToRenderStep("MechaFx", Enum.RenderPriority.Camera.Value + 2, update)
+	RunService:BindToRenderStep("MechaFx", Enum.RenderPriority.Camera.Value + 2, FrameBudget.wrap("MechaFx", update))
 end
 
 return MechaFxController

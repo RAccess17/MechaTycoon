@@ -91,4 +91,9 @@ test("the SYS line rounds every number", function()
 	equal(line, "SYS PRUEBA 8 ARM · SRV 60 Hz 18 ms · CLI 47 FPS 32 ms")
 end)
 
+test("the CPU line lists the costliest Controllers first and skips the idle ones", function()
+	local line = StressTest.budgetLine({ Legs = 4.12, Hud = 0.3, MechaFx = 6.05, Input = 0.01 })
+	equal(line, "SYS CPU 10.5 ms · MechaFx 6.0 · Legs 4.1 · Hud 0.3")
+end)
+
 TestKit.finish()
