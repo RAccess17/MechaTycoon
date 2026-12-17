@@ -120,9 +120,8 @@ local function step(entry: Tracked, now: number)
 	local stance = if entry.eye then nil else LegsController.stance(entry.root.Parent :: Model)
 	-- and carry the weapon across the chest (WeaponPoses Run); the own cockpit keeps its view.
 	local run = if entry.eye then 0 else LegsController.run(entry.root.Parent :: Model)
-	-- The joints keep their Transform until it changes, except on the viewmodel: parts under the
-	-- camera are not simulated, so the renderer only moves them on a frame their Transform is
-	-- written (measured in Studio: left alone, the copy stayed drawn where it was built).
+	-- The joints keep their Transform until it changes, except on the viewmodel: it is anchored
+	-- and ViewmodelController.place puts its parts from the Transforms written here each frame.
 	if
 		entry.eye == nil
 		and entry.applied == alpha
@@ -229,6 +228,7 @@ local function update()
 	local own = Players.LocalPlayer.Character
 	if view and eye and own and own.PrimaryPart then
 		track(view, own.PrimaryPart, eye)
+		ViewmodelController.place()
 	end
 	for character in tracked do
 		if not seen[character] then

@@ -117,6 +117,15 @@ GameFeel.LEG_FOOT_GAP = 2.6 -- studs from the middle line: half a foot plate (2.
 GameFeel.LEG_LATERAL = 2.5 -- studs a foot may go out past its hip
 -- Higher than this above the ground (studs) the legs hang in their rest pose instead of stepping.
 GameFeel.GAIT_AIRBORNE = 2.5
+-- In a dash no foot lifts: both skid along, each a little behind its hip (studs), catching up
+-- at DASH_FOOT_EASE (1/s). Without it the trailing foot stayed planted far behind, stretched
+-- at the edge of its reach (RAccess17's 2PT, 2026-12-17).
+GameFeel.DASH_FOOT_BACK = 2.5
+GameFeel.DASH_FOOT_EASE = 14
+-- A legs Root that jumps further than this in one frame (studs) was moved, not walked: its
+-- steps and body sway start over instead of reading it as a huge acceleration that folds the
+-- body (a teleport in RAccess17's 2PT on 2026-12-17). A dash covers under 3 studs a frame.
+GameFeel.LEGS_TELEPORT = 20
 -- Frames farther than this from the camera keep their rest pose (studs).
 GameFeel.GAIT_RANGE = 400
 -- How fast the drawn body speed follows the real one, per second (remote Frames move in steps).
