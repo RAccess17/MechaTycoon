@@ -31,6 +31,7 @@ local CockpitCamera = require(ReplicatedStorage.Shared.Data.CockpitCamera)
 local CockpitZoom = require(ReplicatedStorage.Shared.Logic.CockpitZoom)
 local CombatInputs = require(ReplicatedStorage.Shared.Simulation.CombatInputs)
 local Destruction = require(ReplicatedStorage.Shared.Data.Destruction)
+local FrameBudget = require(script.Parent.Parent.FrameBudget)
 local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
 local GameFeel = require(ReplicatedStorage.Shared.Data.GameFeel)
 local InputTuning = require(ReplicatedStorage.Shared.Data.InputTuning)
@@ -336,7 +337,11 @@ function CameraController.Start()
 	if player.Character then
 		trackOwnFrame(player.Character)
 	end
-	RunService:BindToRenderStep("CockpitCamera", Enum.RenderPriority.Camera.Value + 1, update)
+	RunService:BindToRenderStep(
+		"CockpitCamera",
+		Enum.RenderPriority.Camera.Value + 1,
+		FrameBudget.wrap("Camera", update)
+	)
 end
 
 return CameraController

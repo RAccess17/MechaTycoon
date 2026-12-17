@@ -12,6 +12,7 @@ local Workspace = game:GetService("Workspace")
 
 local CombatFeedback = require(script.Parent.Parent.UI.State.CombatFeedback)
 local Destruction = require(ReplicatedStorage.Shared.Data.Destruction)
+local FrameBudget = require(script.Parent.Parent.FrameBudget)
 local Net = require(ReplicatedStorage.Shared.Net.Client)
 local RocketController = require(script.Parent.RocketController)
 
@@ -98,7 +99,7 @@ function DestructionFxController.Start()
 	Net.FrameExploded.On(function(value: { Player: Player, At: Vector3, Radius: number })
 		RocketController.blast(value.At, value.Radius)
 	end)
-	RunService.Heartbeat:Connect(update)
+	RunService.Heartbeat:Connect(FrameBudget.wrap("DestructionFx", update))
 end
 
 return DestructionFxController

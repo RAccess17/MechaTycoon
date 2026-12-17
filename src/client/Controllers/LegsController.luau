@@ -29,6 +29,7 @@ local AirPose = require(ReplicatedStorage.Shared.Logic.AirPose)
 local ArmIK = require(ReplicatedStorage.Shared.Logic.ArmIK)
 local ArmPose = require(ReplicatedStorage.Shared.Simulation.ArmPose)
 local BodySway = require(ReplicatedStorage.Shared.Logic.BodySway)
+local FrameBudget = require(script.Parent.Parent.FrameBudget)
 local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
 local Gait = require(ReplicatedStorage.Shared.Logic.Gait)
 local GameFeel = require(ReplicatedStorage.Shared.Data.GameFeel)
@@ -557,7 +558,7 @@ function LegsController.Init() end
 
 function LegsController.Start()
 	-- Before MechaFx (Camera + 2), which reads the torso's sway for the Waist.
-	RunService:BindToRenderStep("Legs", Enum.RenderPriority.Camera.Value, update)
+	RunService:BindToRenderStep("Legs", Enum.RenderPriority.Camera.Value, FrameBudget.wrap("Legs", update))
 end
 
 return LegsController

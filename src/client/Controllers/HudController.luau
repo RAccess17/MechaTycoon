@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local CameraController = require(script.Parent.CameraController)
+local FrameBudget = require(script.Parent.Parent.FrameBudget)
 local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
 local FrameStatus = require(script.Parent.Parent.UI.State.FrameStatus)
 local Hud = require(script.Parent.Parent.UI.Hud)
@@ -70,9 +71,13 @@ function HudController.Start()
 	gui.ResetOnSpawn = false
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
-	RunService:BindToRenderStep("HudStatus", Enum.RenderPriority.Last.Value, function()
-		FrameStatus.set(read())
-	end)
+	RunService:BindToRenderStep(
+		"HudStatus",
+		Enum.RenderPriority.Last.Value,
+		FrameBudget.wrap("Hud", function()
+			FrameStatus.set(read())
+		end)
+	)
 	ReactRoblox.createRoot(gui):render(React.createElement(Hud, {
 		bindButton = InputController.setButton,
 		onStick = InputController.setStick,

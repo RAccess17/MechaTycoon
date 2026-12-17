@@ -17,6 +17,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local CombatInputs = require(ReplicatedStorage.Shared.Simulation.CombatInputs)
+local FrameBudget = require(script.Parent.Parent.FrameBudget)
 local InputTuning = require(ReplicatedStorage.Shared.Data.InputTuning)
 
 local InputController = {}
@@ -186,7 +187,7 @@ function InputController.Start()
 			end
 		end)
 	end
-	RunService.Heartbeat:Connect(update)
+	RunService.Heartbeat:Connect(FrameBudget.wrap("Input", update))
 end
 
 return InputController

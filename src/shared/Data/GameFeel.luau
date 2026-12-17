@@ -128,6 +128,12 @@ GameFeel.DASH_FOOT_EASE = 14
 GameFeel.LEGS_TELEPORT = 20
 -- Frames farther than this from the camera keep their rest pose (studs).
 GameFeel.GAIT_RANGE = 400
+-- Other Frames' arms (MechaFxController): within ARM_SOLVE_RANGE studs of the camera they are
+-- solved every frame their pose changes; beyond it at most ARM_SOLVE_FAR_RATE times a second,
+-- where a few frames of lag cannot be seen. Solving every arm every frame cost most of a Tab S9
+-- FE's frame with 8 Frames (RAccess17's capture, 2026-12-17).
+GameFeel.ARM_SOLVE_RANGE = 120
+GameFeel.ARM_SOLVE_FAR_RATE = 20
 -- How fast the drawn body speed follows the real one, per second (remote Frames move in steps).
 GameFeel.GAIT_SPEED_EASE = 10
 -- How fast the step sway fades out during a dash or a jump and back in after, per second.

@@ -20,6 +20,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local CombatFeedback = require(script.Parent.Parent.UI.State.CombatFeedback)
+local FrameBudget = require(script.Parent.Parent.FrameBudget)
 local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
 local GameFeel = require(ReplicatedStorage.Shared.Data.GameFeel)
 local HitZones = require(ReplicatedStorage.Shared.Data.HitZones)
@@ -296,7 +297,7 @@ end
 function WeaponController.Init() end
 
 function WeaponController.Start()
-	RunService:BindToRenderStep("WeaponFx", Enum.RenderPriority.Camera.Value + 3, update)
+	RunService:BindToRenderStep("WeaponFx", Enum.RenderPriority.Camera.Value + 3, FrameBudget.wrap("WeaponFx", update))
 	Net.Hit.On(onHit)
 	Net.ShotFx.On(onShotFx)
 end

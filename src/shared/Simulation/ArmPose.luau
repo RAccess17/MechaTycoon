@@ -53,6 +53,8 @@ type Arm = {
 	-- turns up.
 	lastSwing: number?,
 	lastTurn: number?,
+	lastCost: number?, -- what that choice cost
+	solves: number, -- solves so far, from a random start: every FULL_EVERY-th one is full
 }
 
 type Box = { frame: CFrame, half: Vector3, reach: number } -- reach: center to a corner
@@ -93,6 +95,14 @@ local SHOULDER_SKIP = 0.4 -- of the upper arm's length, from the shoulder
 local BODY_SAMPLES = 4 -- points tried along each bone
 -- A remembering arm leaves its last choice only for one this much cheaper.
 local HOP_MARGIN = 0.2
+-- Between frames a remembering arm only searches near its last choice: the full search (every
+-- turn of the foregrip hand, every elbow swing; about 300 cost evaluations an arm pair) runs
+-- once every FULL_EVERY solves, or at once when the near one costs RESEARCH more than the last.
+-- The full search every frame took 10 ms with 8 Frames on a PC, far more on a Tab S9 FE
+-- (RAccess17's capture, 2026-12-17).
+local FULL_EVERY = 15
+local RESEARCH = 0.5
+local NEAR_SLIDE_REFINE = 4 -- golden-section steps for the turn, within half a coarse step
 local GOLDEN = (math.sqrt(5) - 1) / 2
 local REACH_SLACK = 1e-3 -- keeps the elbow a hair off fully straight or fully bent
 local UP = Vector3.yAxis
@@ -253,6 +263,7 @@ local function readArm(arm: Model, base: CFrame, side: number): Arm?
 		hold = CFrame.identity,
 		slides = false,
 		body = {},
+		solves = 0,
 	}
 end
 
@@ -548,6 +559,24 @@ function ArmPose.bones(
 
 	local remembers = rig.remembers
 	local lastSwing = if remembers then arm.lastSwing else nil
+	local lastTurn = if remembers then arm.lastTurn else nil
+	arm.solves += 1
+	local near = lastSwing ~= nil and arm.solves % FULL_EVERY ~= 0 and (not arm.slides or lastTurn ~= nil)
+	if near then
+		local turn = 0
+		if arm.slides then
+			local half = SLIDE_MAX / SLIDE_STEPS / 2
+			local around = lastTurn :: number
+			turn = minimize(function(t: number): number
+				return (solveArm(arm, target(t), "Near", lastSwing))
+			end, math.max(around - half, -SLIDE_MAX), math.min(around + half, SLIDE_MAX), NEAR_SLIDE_REFINE)
+		end
+		local cost, bones, swing = solveArm(arm, target(turn), "Near", lastSwing)
+		if bones and cost <= (arm.lastCost or math.huge) + RESEARCH then
+			arm.lastSwing, arm.lastTurn, arm.lastCost = swing, turn, cost
+			return bones
+		end
+	end
 	local turn = 0
 	if arm.slides then
 		-- A foregrip hand turns around the barrel to where its joints sit most easily: coarse
@@ -562,7 +591,6 @@ function ArmPose.bones(
 				bestI = i
 			end
 		end
-		local lastTurn = if remembers then arm.lastTurn else nil
 		local center = bestI
 		if lastTurn then
 			local nearI = math.clamp(math.round(lastTurn / step), -SLIDE_STEPS, SLIDE_STEPS)
@@ -575,9 +603,9 @@ function ArmPose.bones(
 			return (solveArm(arm, target(t), search, lastSwing))
 		end, math.max(center - 1, -SLIDE_STEPS) * step, math.min(center + 1, SLIDE_STEPS) * step, SLIDE_REFINE)
 	end
-	local _, bones, swing = solveArm(arm, target(turn), "Full", lastSwing)
+	local cost, bones, swing = solveArm(arm, target(turn), "Full", lastSwing)
 	if remembers then
-		arm.lastSwing, arm.lastTurn = swing, turn
+		arm.lastSwing, arm.lastTurn, arm.lastCost = swing, turn, cost
 	end
 	return bones :: Bones
 end
@@ -587,6 +615,11 @@ end
 -- solves poses out of order (the rewind) and does not.
 function ArmPose.remember(rig: Rig)
 	rig.remembers = true
+	-- Spread the full searches of many Frames over different frames.
+	local offset = math.random(0, FULL_EVERY - 1)
+	for _, arm in rig.arms do
+		arm.solves = offset
+	end
 end
 
 -- For a copy whose shoulder joints were moved `offset` studs (chassis space, the average of both
