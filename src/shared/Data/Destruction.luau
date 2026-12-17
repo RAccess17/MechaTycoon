@@ -22,6 +22,14 @@ Destruction.BLAST = table.freeze({
 -- engine deletes fallen parts), fell off the map: it is destroyed with no blast.
 Destruction.FALL_MARGIN = 50
 
+-- The destroyed player's camera (asked by RAccess17 on 2026-12-17: make a death read for the
+-- victim): it leaves the cockpit and pulls back over PULL_TIME to CAMERA_DISTANCE behind and
+-- CAMERA_HEIGHT above the wreck, looking at it, until the Frame deploys again. The mouse still
+-- turns it around the wreck; it stops short of walls like the cockpit eye.
+Destruction.CAMERA_DISTANCE = 44
+Destruction.CAMERA_HEIGHT = 18
+Destruction.CAMERA_PULL_TIME = 0.6
+
 -- Player attribute set while the Frame is destroyed: the simulation ignores its inputs.
 Destruction.DOWN = "Down"
 

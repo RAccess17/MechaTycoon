@@ -165,7 +165,8 @@ Queue.Unreliable[0] = table.create(256)
 Queue.Unreliable[1] = table.create(256)
 Queue.Reliable[2] = table.create(256)
 Queue.Reliable[3] = table.create(256)
-Queue.Reliable[5] = table.create(256)
+Queue.Reliable[4] = table.create(256)
+Queue.Reliable[6] = table.create(256)
 export type Zone = ("Cockpit" | "Front" | "Core" | "ArmR" | "ArmL" | "Legs")
 function SerdesFunctions.WriteEVENT_ShotReport(Value: { Shot: number, Origin: Vector3, Direction: Vector3, Target: Player, Seen: Vector3, Zone: ("Cockpit" | "Front" | "Core" | "ArmR" | "ArmL" | "Legs") }): ()
 	-- Allocate BLOCK: 40 bytes
@@ -310,10 +311,23 @@ function SerdesFunctions.ReadEVENT_FrameExploded(): ({ Player: Player, At: Vecto
 	return Value
 end
 
+function SerdesFunctions.ReadEVENT_FrameDestroyed(): ({ Victim: Player, By: Player })
+	local Value = {} :: any
+	RecieveInstanceCursor += 1
+	Value.Victim = RecieveInstances[RecieveInstanceCursor]
+	if typeof(Value.Victim) ~= "Instance" then error(`Expected an Instance, got {typeof(Value.Victim)} instead.`) end
+	if not Value.Victim:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value.Victim.ClassName}" instead.`) end
+	RecieveInstanceCursor += 1
+	Value.By = RecieveInstances[RecieveInstanceCursor]
+	if typeof(Value.By) ~= "Instance" then error(`Expected an Instance, got {typeof(Value.By)} instead.`) end
+	if not Value.By:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value.By.ClassName}" instead.`) end
+	return Value
+end
+
 function SerdesFunctions.WriteEVENT_SelfDestruct(Value: number): ()
 	-- Allocate BLOCK: 2 bytes
 	local BLOCK_START = Allocate(2)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 4)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 5)
 	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value)
 end
 
@@ -345,6 +359,9 @@ if not RunService:IsRunning() then
 		On = NOOP
 	},
 	FrameExploded = {
+		On = NOOP
+	},
+	FrameDestroyed = {
 		On = NOOP
 	},
 	SelfDestruct = {
@@ -428,16 +445,27 @@ Reliable.OnClientEvent:Connect(function(Buffer: buffer, Instances: {Instance})
 				end
 				table.insert(Queue.Reliable[3], {Value} :: {any})
 			end
-		elseif Index == 5 then
-			local Value: { ServerHz: number, ServerWorstMs: number } = SerdesFunctions.ReadEVENT_DevStats()
-			if Events.Reliable[5] ~= nil then
-				SerdesEvent = "DevStats"
-				Events.Reliable[5](Value)
+		elseif Index == 4 then
+			local Value: { Victim: Player, By: Player } = SerdesFunctions.ReadEVENT_FrameDestroyed()
+			if Events.Reliable[4] ~= nil then
+				SerdesEvent = "FrameDestroyed"
+				Events.Reliable[4](Value)
 			else
-				if #Queue.Reliable[5] > 256 then
+				if #Queue.Reliable[4] > 256 then
+					warn("[Blink]: Event queue of \"FrameDestroyed\" exceeded 256, did you forget to implement a listener?")
+				end
+				table.insert(Queue.Reliable[4], {Value} :: {any})
+			end
+		elseif Index == 6 then
+			local Value: { ServerHz: number, ServerWorstMs: number } = SerdesFunctions.ReadEVENT_DevStats()
+			if Events.Reliable[6] ~= nil then
+				SerdesEvent = "DevStats"
+				Events.Reliable[6](Value)
+			else
+				if #Queue.Reliable[6] > 256 then
 					warn("[Blink]: Event queue of \"DevStats\" exceeded 256, did you forget to implement a listener?")
 				end
-				table.insert(Queue.Reliable[5], {Value} :: {any})
+				table.insert(Queue.Reliable[6], {Value} :: {any})
 			end
 		end
 	end
@@ -544,6 +572,20 @@ local Returns = table.freeze({
 			end
 		end
 	},
+	FrameDestroyed = {
+		On = function(Listener: (Value: { Victim: Player, By: Player }) -> ()): () -> ()
+			Events.Reliable[4] = Listener
+			for Index, Arguments in Queue.Reliable[4] do
+				Listener(table.unpack(Arguments))
+			end
+			Queue.Reliable[4] = {}
+			return function (): ()
+				if Events.Reliable[4] == Listener then
+					Events.Reliable[4] = nil
+				end
+			end
+		end
+	},
 	SelfDestruct = {
 		Fire = function(Value: number): ()
 			SerdesFunctions.WriteEVENT_SelfDestruct(Value)
@@ -551,14 +593,14 @@ local Returns = table.freeze({
 	},
 	DevStats = {
 		On = function(Listener: (Value: { ServerHz: number, ServerWorstMs: number }) -> ()): () -> ()
-			Events.Reliable[5] = Listener
-			for Index, Arguments in Queue.Reliable[5] do
+			Events.Reliable[6] = Listener
+			for Index, Arguments in Queue.Reliable[6] do
 				Listener(table.unpack(Arguments))
 			end
-			Queue.Reliable[5] = {}
+			Queue.Reliable[6] = {}
 			return function (): ()
-				if Events.Reliable[5] == Listener then
-					Events.Reliable[5] = nil
+				if Events.Reliable[6] == Listener then
+					Events.Reliable[6] = nil
 				end
 			end
 		end

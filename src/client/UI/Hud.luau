@@ -16,6 +16,7 @@ local FrameStatus = require(script.Parent.State.FrameStatus)
 local IntegrityPanel = require(script.Parent.Components.IntegrityPanel)
 local React = require(ReplicatedStorage.Packages.React)
 local Reticle = require(script.Parent.Components.Reticle)
+local SystemLog = require(script.Parent.Components.SystemLog)
 local Tokens = require(script.Parent.Styles.Tokens)
 local TouchControls = require(script.Parent.Components.TouchControls)
 local useAtom = require(script.Parent.Hooks.useAtom)
@@ -75,7 +76,12 @@ local function Hud(props: Props)
 	local hit = useAtom(CombatFeedback.hitConfirm)
 	local marks = useAtom(CombatFeedback.damageMarks)
 	local zoneHit = useAtom(CombatFeedback.zoneHit)
-	local status = useAtom(FrameStatus.status)
+	local kill = useAtom(CombatFeedback.killConfirm)
+	local lines = useAtom(CombatFeedback.systemLines)
+	local down = useAtom(CombatFeedback.down)
+	-- While destroyed the camera is outside (CameraController): only the system lines stay.
+	local frameStatus = useAtom(FrameStatus.status)
+	local status = if down then nil else frameStatus
 	local viewport = useViewport()
 	local scale = viewport.Y / Tokens.REFERENCE_HEIGHT
 	local bottom = if input == Enum.PreferredInput.Touch then TOUCH_LIFT else EDGE
@@ -86,8 +92,11 @@ local function Hud(props: Props)
 		BackgroundTransparency = 1,
 	}, {
 		Scale = e("UIScale", { Scale = scale }),
-		DamageDirection = e(DamageDirection, { clock = clock, marks = marks, forward = cameraForward }),
-		Reticle = e(Reticle, { clock = clock, hit = hit }),
+		DamageDirection = if down
+			then nil
+			else e(DamageDirection, { clock = clock, marks = marks, forward = cameraForward }),
+		Reticle = if down then nil else e(Reticle, { clock = clock, hit = hit, kill = kill }),
+		SystemLog = e(SystemLog, { clock = clock, scale = scale, lines = lines, down = down }),
 		Integrity = status and e("Frame", {
 			AnchorPoint = Vector2.new(0, 1),
 			Position = UDim2.new(0, EDGE, 1, -bottom),
@@ -129,7 +138,7 @@ local function Hud(props: Props)
 				reloadTime = status.reloadTime,
 			}),
 		}),
-		Touch = if input == Enum.PreferredInput.Touch
+		Touch = if input == Enum.PreferredInput.Touch and not down
 			then e(TouchControls, {
 				scale = scale,
 				bindButton = props.bindButton,

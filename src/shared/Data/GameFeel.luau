@@ -191,5 +191,13 @@ GameFeel.DAMAGE_MARKS = 4 -- at most this many directions at once; a repeat refr
 GameFeel.INTEGRITY_TRAIL_HOLD = 0.5
 GameFeel.INTEGRITY_TRAIL_DRAIN = 0.6
 GameFeel.ZONE_FLASH_TIME = 0.6
+-- System lines (docs/ui-ux.md, RegistroSistema: SYS and ALERTA): each stays this long and fades
+-- out over the last SYSTEM_LINE_FADE; at most SYSTEM_LINES at once.
+GameFeel.SYSTEM_LINE_TIME = 4
+GameFeel.SYSTEM_LINE_FADE = 0.24
+GameFeel.SYSTEM_LINES = 3
+-- The kill marker: the reticle's marks, longer and in `alarma`, when the server says your shot
+-- destroyed a Frame (asked by RAccess17 on 2026-12-17: make a kill read for the killer).
+GameFeel.KILL_MARKER_TIME = 0.6
 
 return table.freeze(GameFeel)

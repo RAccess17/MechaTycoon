@@ -115,12 +115,13 @@ end
 
 -- The Frame reached 0: shut it down, blow it up, deploy again. Nothing happens if the player
 -- has been deployed again or left in the meantime.
-local function onDestroyed(player: Player, _by: Player)
+local function onDestroyed(player: Player, by: Player)
 	local frame = player.Character
 	if frame == nil or player:GetAttribute(Destruction.DOWN) == true then
 		return
 	end
 	player:SetAttribute(Destruction.DOWN, true)
+	Net.FrameDestroyed.FireAll({ Victim = player, By = by })
 	task.delay(Destruction.SHUTDOWN_TIME, function()
 		local chassis = frame:FindFirstChild("Chassis")
 		if player.Character ~= frame or player.Parent == nil or chassis == nil or not chassis:IsA("Model") then
