@@ -398,9 +398,15 @@ local function resolve(shooter: Player, shot: ShotRecord, report: Report)
 	if distance > weapon.maxRange then
 		return suspect(shooter, "out of range")
 	end
-	local sightLength = math.max(0, distance - SIGHT_MARGIN)
-	local sight = Workspace:Raycast(origin, direction * sightLength, ShotGroups.params(ShotGroups.SIGHT))
-	if sight then
+	-- Line of sight from the server's own eye, which never sits inside a wall
+	-- (FrameSimulation.eye), to the hit: the reported origin may be off by MAX_ORIGIN_DRIFT, far
+	-- enough to start on the far side of a wall the shooter is pressed against.
+	local toward = origin + direction * distance - shot.origin
+	local sightLength = math.max(0, toward.Magnitude - SIGHT_MARGIN)
+	if
+		sightLength > 0
+		and Workspace:Raycast(shot.origin, toward.Unit * sightLength, ShotGroups.params(ShotGroups.SIGHT))
+	then
 		return suspect(shooter, "no line of sight")
 	end
 

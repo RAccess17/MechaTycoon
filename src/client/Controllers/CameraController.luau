@@ -243,10 +243,9 @@ local function update(dt: number)
 	pitch -= (mouse.Y * MOUSE_SENSITIVITY - stick.Y * STICK_RATE * dt + touch.Y) * factor
 	pitch = math.clamp(pitch, -PITCH_LIMIT, PITCH_LIMIT)
 
-	local vista = root:FindFirstChild("Vista")
-	local eye = if vista and vista:IsA("Attachment") then vista.WorldPosition else root.Position
+	-- Led by the velocity since the last step, then kept out of walls (FrameSimulation.eye).
 	local ahead = math.clamp(os.clock() - lastStepAt, 0, MAX_EXTRAPOLATION)
-	eye += root.AssemblyLinearVelocity * ahead
+	local eye = FrameSimulation.eye(root, FrameSimulation.eye(root) + root.AssemblyLinearVelocity * ahead)
 	local offset, roll, sway = feel(character :: Model, root, dt)
 	local look = CFrame.new(eye + Vector3.new(0, sway, 0)) * CFrame.fromOrientation(pitch, yaw, 0)
 	camera.CFrame = look * CFrame.new(offset) * CFrame.Angles(0, 0, roll)
