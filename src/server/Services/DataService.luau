@@ -62,6 +62,16 @@ local function deepCopy(value: any): any
 	return copy
 end
 
+-- The wallet the base HUD shows, as read-only attributes on the Player. Milestone 3 replaces
+-- them with the profile synced to the client through Charm.
+local WALLET_CREDITS = "Credits"
+local WALLET_ISOTOPES = "Isotopes"
+
+local function publishWallet(player: Player, data: ProfileData)
+	player:SetAttribute(WALLET_CREDITS, data.credits)
+	player:SetAttribute(WALLET_ISOTOPES, data.isotopes)
+end
+
 local function loadProfile(player: Player)
 	local profile = store:StartSessionAsync(`Player_{player.UserId}`, {
 		Cancel = function()
@@ -98,6 +108,7 @@ local function loadProfile(player: Player)
 		return
 	end
 	profiles[player] = profile
+	publishWallet(player, profile.Data)
 	profileLoaded:Fire(player)
 end
 
@@ -140,6 +151,7 @@ function DataService.transact(player: Player, reason: string, change: Transactio
 	if not ok then
 		return false, problem
 	end
+	publishWallet(player, profile.Data)
 	changed:Fire(player, reason)
 	return true, nil
 end

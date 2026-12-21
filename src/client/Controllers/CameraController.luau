@@ -33,6 +33,7 @@ local CombatInputs = require(ReplicatedStorage.Shared.Simulation.CombatInputs)
 local Destruction = require(ReplicatedStorage.Shared.Data.Destruction)
 local FrameBudget = require(script.Parent.Parent.FrameBudget)
 local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
+local Frames = require(ReplicatedStorage.Shared.Frames)
 local GameFeel = require(ReplicatedStorage.Shared.Data.GameFeel)
 local InputTuning = require(ReplicatedStorage.Shared.Data.InputTuning)
 local MechaParts = require(ReplicatedStorage.Shared.Data.MechaParts)
@@ -49,6 +50,7 @@ local STICK_RATE = math.rad(220) -- radians per second at full stick
 local touchLook = Vector2.zero -- HUD pixels of touch drag since the last frame
 local PITCH_LIMIT = math.rad(80)
 local STABILIZE_FACTOR = 0.5 -- camera turn rate during stabilization (C7)
+local ON_FOOT_FIELD_OF_VIEW = 70 -- Roblox's default, for the avatar's own camera in the base
 local player = Players.LocalPlayer
 local yaw, pitch = 0, 0
 local smoothEye: Vector3? = nil -- the eye the camera draws from (CockpitCamera.EYE_FOLLOW)
@@ -279,7 +281,7 @@ end
 
 local function update(dt: number)
 	local camera = Workspace.CurrentCamera
-	local character = player.Character
+	local character = Frames.of(player)
 	local root = character and character.PrimaryPart
 	local context = player:FindFirstChild(CombatInputs.CONTEXT_NAME)
 	if camera == nil or root == nil or context == nil then
@@ -355,10 +357,41 @@ function CameraController.Init()
 	-- Nothing to prepare; everything waits for the Frame in Start().
 end
 
+-- On foot in the base (the Character is the avatar): hand the camera and the mouse back to
+-- Roblox's own camera, once.
+local function giveBackCamera(character: Model)
+	local camera = Workspace.CurrentCamera
+	local humanoid = character:FindFirstChildOfClass("Humanoid") or character:WaitForChild("Humanoid", 5)
+	if camera == nil or Frames.isFrame(player.Character) then
+		return
+	end
+	camera.CameraType = Enum.CameraType.Custom
+	if humanoid and humanoid:IsA("Humanoid") then
+		camera.CameraSubject = humanoid
+	end
+	camera.FieldOfView = ON_FOOT_FIELD_OF_VIEW
+	UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+	UserInputService.MouseIconEnabled = true
+	if partsConnection then
+		partsConnection:Disconnect()
+		partsConnection = nil
+	end
+	table.clear(ownParts)
+	smoothEye, lastTarget = nil, nil
+end
+
+local function onCharacter(character: Model)
+	if Frames.isFrame(character) then
+		trackOwnFrame(character)
+	else
+		giveBackCamera(character)
+	end
+end
+
 function CameraController.Start()
-	player.CharacterAdded:Connect(trackOwnFrame)
+	player.CharacterAdded:Connect(onCharacter)
 	if player.Character then
-		trackOwnFrame(player.Character)
+		task.spawn(onCharacter, player.Character)
 	end
 	RunService:BindToRenderStep(
 		"CockpitCamera",

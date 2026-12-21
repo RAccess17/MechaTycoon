@@ -227,9 +227,16 @@ No hay fábrica ni droppers: la base es un servidor compartido y zona segura don
 
 - **Distribución:** una nave industrial con 6 bahías de hangar alrededor de un patio central. En el patio están el Taller (visualmente una Fabricadora: impresoras de metal y polímero y un centro CNC a la vista), la tienda, el campo de tiro y la plataforma de despliegue, a menos de 15 segundos a pie desde cualquier bahía.
 - **Bahía propia:** el Armazón del Operador siempre de pie en su bahía, con focos, grúa puente y brazos de servicio. Es la vitrina: los demás jugadores ven tu build al pasar.
-- **Un solo modelo de bahía** repetido 6 veces como Package. La personalización de la bahía (pintura, carteles, luces) es cosmético vendible más adelante.
+- **Un solo modelo de bahía** repetido 6 veces: un modelo en `assets/Base/Bay.rbxm` que `BayService` clona sobre las 6 marcas del mapa (RAccess17 lo eligió el 21 de diciembre de 2026 en lugar de un Package, para que quede en Git). La personalización de la bahía (pintura, carteles, luces) es cosmético vendible más adelante.
 - **Plataforma de despliegue:** el punto focal del patio, con luces de aviso y compuerta. Es donde se ve la llegada del Armazón en tercera persona.
 - **Campo de tiro:** pegado a la nave y a escala de Armazón, con dianas de Parts simples.
+- **Blockout del hito 1 de la Fase 1** (21 de diciembre de 2026):
+  - **Mapa** (`Workspace.Base`, en el place y fuera de Rojo, como `ArenaPrueba`): patio de 140 × 200 studs con centro en (0, 0, 380), suelo de concreto `#33373C` y una línea amarilla delante de cada fila de bahías.
+  - **Plataforma de despliegue** (`Despliegue`): 36 × 36 en el centro del patio, con compuerta, bordes amarillos y 4 luces de aviso.
+  - **Marcas de bahía** (`Bahias/Bahia_01` a `06`): tres al oeste (x = -70) y tres al este (x = 70), separadas 52 studs y mirando al patio.
+  - **Estaciones aún vacías:** el Taller al norte y la tienda y el campo de tiro al sur, como bloques con su cartel ("TLR-01 · TALLER", "TND-01 · TIENDA" y "CDT-01 · CAMPO DE TIRO").
+  - **La bahía** (31 Parts): 48 de ancho, 56 de fondo y 48 de alto, abierta al patio. Tiene pilares con guardas amarillas, una placa con el número y el nombre del Operador sobre la entrada y el número estarcido en el suelo. Dentro, un pedestal para el Armazón, una grúa puente amarilla, dos brazos de servicio y dos focos que lo iluminan.
+  - Todo es blockout para que RAccess17 ponga el detalle.
 - Al ser un solo espacio fijo, la base puede llevar más detalle que las zonas de combate.
 
 ### Zona PvE (escala de Armazón)
@@ -383,7 +390,7 @@ Estos límites son metas iniciales para que el juego corra en un teléfono de ga
 | Piernas (par) | 60 | Sin luces |
 | Brazo cosmético (cada uno) | 25 | Partículas solo al disparar |
 | Armazón completo | 250, más 150 de cabina interior que solo ve su piloto | 2 luces, sin sombras propias |
-| Base común completa (6 bahías) | 5,000 | 20 luces; la bahía es un Package repetido |
+| Base común completa (6 bahías) | 5,000 | 20 luces; la bahía es un modelo repetido |
 | Enemigo dron | 40 | 1 luz |
 
 **Decidido (A6 = B):** 250 Parts por Armazón más 150 de cabina interior. Reemplaza los 150 del doc de mechas. Se valida en Fase 0 con 8 Armazones en pantalla en un móvil de gama baja.
@@ -393,7 +400,7 @@ Reglas que ayudan al motor:
 - Repetir tamaños, colores y materiales: Roblox agrupa al dibujar las Parts idénticas, así que 20 tornillos iguales cuestan menos que 20 distintos.
 - `StreamingEnabled` activo en todos los places, para que el móvil solo cargue lo cercano.
 - `CastShadow = false` en todo detalle menor de 1 stud.
-- La base usa el mismo modelo de bahía 6 veces, como Package, para compartir memoria.
+- La base usa el mismo modelo de bahía 6 veces (clonado de `assets/`), con tamaños, colores y materiales repetidos para que el motor los agrupe.
 - El validador de modelos rechaza cualquier parte que supere su límite.
 
 ## Terminología

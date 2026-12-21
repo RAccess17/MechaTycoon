@@ -12,6 +12,7 @@ local RunService = game:GetService("RunService")
 local TextChatService = game:GetService("TextChatService")
 
 local FrameBudget = require(script.Parent.Parent.FrameBudget)
+local Frames = require(ReplicatedStorage.Shared.Frames)
 local Net = require(ReplicatedStorage.Shared.Net.Client)
 local StressTest = require(ReplicatedStorage.Shared.Logic.StressTest)
 
@@ -25,7 +26,8 @@ local measuring = false
 local function countFrames(): number
 	local count = #CollectionService:GetTagged(DUMMY_TAG)
 	for _, player in Players:GetPlayers() do
-		if player.Character and player.Character.PrimaryPart then
+		local frame = Frames.of(player)
+		if frame and frame.PrimaryPart then
 			count += 1
 		end
 	end

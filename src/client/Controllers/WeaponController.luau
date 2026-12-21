@@ -22,6 +22,7 @@ local Workspace = game:GetService("Workspace")
 local CombatFeedback = require(script.Parent.Parent.UI.State.CombatFeedback)
 local FrameBudget = require(script.Parent.Parent.FrameBudget)
 local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
+local Frames = require(ReplicatedStorage.Shared.Frames)
 local GameFeel = require(ReplicatedStorage.Shared.Data.GameFeel)
 local HitZones = require(ReplicatedStorage.Shared.Data.HitZones)
 local Net = require(ReplicatedStorage.Shared.Net.Client)
@@ -119,11 +120,12 @@ local function fireShot(character: Model, root: BasePart, shot: number)
 	end
 	local target: Player? = nil
 	for _, other in Players:GetPlayers() do
-		if other ~= player and other.Character and hitbox:IsDescendantOf(other.Character) then
+		local otherFrame = Frames.of(other)
+		if other ~= player and otherFrame and hitbox:IsDescendantOf(otherFrame) then
 			target = other
 		end
 	end
-	local targetCharacter = target and target.Character
+	local targetCharacter = target and Frames.of(target)
 	local targetRoot = targetCharacter and targetCharacter.PrimaryPart
 	if target == nil or targetRoot == nil then
 		return
@@ -143,7 +145,7 @@ local function fireShot(character: Model, root: BasePart, shot: number)
 end
 
 local function update()
-	local character = player.Character
+	local character = Frames.of(player)
 	local root = character and character.PrimaryPart
 	if character == nil or root == nil then
 		return
@@ -209,7 +211,7 @@ end
 -- because Roblox limits how many Highlights draw at once.
 local tints: { [Player]: { highlight: Highlight, token: number } } = {}
 tint = function(victim: Player, zone: HitZones.Zone, weakSpot: boolean, at: Vector3)
-	local character = victim.Character
+	local character = Frames.of(victim)
 	local model = character and character:FindFirstChild(ZONE_MODEL[zone])
 	if model == nil then
 		return
@@ -246,7 +248,7 @@ end
 
 -- Another Frame fired: draw its tracer to whatever its ray meets on this screen.
 local function onShotFx(value: { Shooter: Player, Origin: Vector3, Direction: Vector3 })
-	local shooter = value.Shooter.Character
+	local shooter = Frames.of(value.Shooter)
 	local root = shooter and shooter.PrimaryPart
 	if shooter == nil or root == nil or value.Shooter == player then
 		return
@@ -266,9 +268,9 @@ local function onHit(value: { Shooter: Player, Victim: Player, Zone: HitZones.Zo
 	if value.Victim == player then
 		CombatFeedback.markZone(value.Zone)
 		-- Where it came from, frozen now: the shooter's Root at the moment of the hit.
-		local shooter = value.Shooter.Character
+		local shooter = Frames.of(value.Shooter)
 		local from = shooter and shooter.PrimaryPart
-		local me = player.Character
+		local me = Frames.of(player)
 		local root = me and me.PrimaryPart
 		if from and root then
 			local flat = Vector3.new(from.Position.X - root.Position.X, 0, from.Position.Z - root.Position.Z)
@@ -289,7 +291,7 @@ local function onHit(value: { Shooter: Player, Victim: Player, Zone: HitZones.Zo
 	)
 	CombatFeedback.confirmHit(weakSpot)
 	SoundController.play(Sounds.HIT, nil, if weakSpot then Sounds.WEAK_SPOT_PITCH else 1)
-	local me = player.Character
+	local me = Frames.of(player)
 	local myRoot = me and me.PrimaryPart
 	local weapon = myRoot and Weapons[myRoot:GetAttribute(Attr.Weapon) :: string]
 	if weapon and weapon.rocket then

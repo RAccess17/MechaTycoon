@@ -97,7 +97,29 @@ Perder en PvE nunca quita partes ni materiales. Fallar da el 30 % del botín ya 
 
 ### Enemigos
 
-Toda la IA corre en el servidor con máquinas de estado simples. Tope de 30 enemigos activos a la vez para cuidar móvil.
+Toda la IA corre en el servidor. Tope de 30 enemigos activos a la vez para cuidar móvil.
+
+**Cerebro de los enemigos** (decidido por RAccess17 el 21 de diciembre de 2026). RAccess17 quiere enemigos más listos y amenazantes, con redes neuronales a futuro. Se eligió la opción A:
+
+- Cada enemigo decide a través de un módulo de cerebro con entradas y salidas fijas: lo que percibe entra y una acción sale.
+- En la Fase 1 ese cerebro es IA por utilidad: cada enemigo puntúa opciones (atacar, flanquear, cubrirse, ir a por el Relé) y elige la mejor.
+- Desde la Fase 3 se puede cambiar el cerebro de un enemigo por una red neuronal entrenada fuera de Roblox, sin tocar el resto del código. Los candidatos son el Artillero y el jefe.
+- Las reglas de juego limpio de abajo se aplican fuera del cerebro, así que valen igual con utilidad o con red.
+
+Se descartaron:
+
+- una red solo para el mecha hostil en la Fase 1, porque necesita entrenamiento y datos que aún no existen;
+- redes para todos los enemigos desde el primer hito de misión, porque retrasaría el loop y un dron no gana nada con una red.
+
+**Juego limpio** (pedido por RAccess17 el mismo día: listo y amenazante, pero nunca injusto). Valores de partida para afinar en playtest; viven en `src/shared/Data/Enemies.luau`.
+
+| Regla | Qué hace | Valor inicial |
+| --- | --- | --- |
+| Tiempo de reacción | Desde que un enemigo ve a un Armazón hasta su primer ataque hay una espera | 0,7 s en amenaza I, 0,55 s en II, 0,4 s en III |
+| Turnos de ataque | Cada jugador tiene un número máximo de enemigos que pueden atacarlo a la vez. Los demás se reposicionan, lo rodean sin disparar o atacan al Relé | 2 atacantes a distancia y 3 drones lanzándose por jugador (más 1 de cada uno en amenaza III) |
+| Probabilidad de fallar | Ningún disparo enemigo acierta seguro. La puntería empieza baja y sube mientras sigue al mismo objetivo; el dash la reinicia | Del 30 % al 70 % de acierto en 2 s siguiéndolo; × 0,5 contra un Armazón en dash |
+| Fuera de la vista | Un enemigo que está detrás del jugador o fuera de su campo de visión espera más antes de su primer ataque | +0,5 s de reacción |
+| Aviso antes del golpe fuerte | Todo ataque fuerte se anuncia (ver "Avisos claros" abajo) | Láser de 0,5 s en torretas |
 
 | Enemigo | Fase | Rol | Qué le enseña al jugador |
 | --- | --- | --- | --- |
@@ -195,7 +217,7 @@ El PvP llega en la Fase 2. Vive en un place Arena aparte, en servidores reservad
 - De 2 a 8 jugadores en dos equipos. Si los equipos quedan impares, el equipo corto recibe más unidades IA.
 - Puntos: 1 por dron, 3 por mecha IA, 10 por derribar a un jugador. Gana el primer equipo en 150 puntos o el que más tenga a los 10 minutos.
 - Reaparición a los 6 s con una nueva caída del mecha en un punto seguro de tu equipo.
-- Las unidades IA son las mismas de PvE con menos vida, para que el jugador de PvE reconozca el terreno.
+- Las unidades IA son las mismas de PvE con menos vida, para que el jugador de PvE reconozca el terreno. Usan el mismo cerebro y las mismas reglas de juego limpio que en PvE (ver "Enemigos"), con los valores de la amenaza I. Los turnos de ataque cuentan por jugador sin importar el equipo, para que un enjambre no remate a un jugador que ya está peleando con otro (RAccess17 llama "PvPvE" a este modo, 21 de diciembre de 2026).
 - La partida empieza cuando hay al menos 2 jugadores listos; los que llegan después entran al equipo más corto.
 
 ### Todos contra todos (Fase 2)

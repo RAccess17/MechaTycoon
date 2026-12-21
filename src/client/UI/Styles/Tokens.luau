@@ -9,7 +9,10 @@ local Tokens = {}
 
 Tokens.color = table.freeze({
 	acero900 = Color3.fromHex("14171A"),
+	acero700 = Color3.fromHex("2A3036"),
 	acero500 = Color3.fromHex("4A4F55"),
+	acero200 = Color3.fromHex("C9CED2"), -- main text in the base
+	amarilloObra = Color3.fromHex("D9A43A"), -- the base's one accent: the primary action
 	luzCabina = Color3.fromHex("FF8A3D"),
 	luzCabinaTenue = Color3.fromHex("8A5530"),
 	alarma = Color3.fromHex("E5484D"),
@@ -23,6 +26,7 @@ Tokens.color = table.freeze({
 Tokens.font = table.freeze({
 	mono = Font.new("rbxasset://fonts/families/RobotoMono.json", Enum.FontWeight.Bold),
 	etiqueta = Font.new("rbxasset://fonts/families/RobotoCondensed.json", Enum.FontWeight.Medium),
+	titulo = Font.new("rbxasset://fonts/families/Sarpanch.json", Enum.FontWeight.Bold),
 })
 
 -- Type scale at the 1920 x 1080 reference; a root UIScale fits other screens.
@@ -31,6 +35,9 @@ Tokens.text = table.freeze({
 	tEtiqueta = 13, -- upper-case labels with wide spacing
 	tCuerpo = 16, -- general text; the HUD's system lines
 	tNumeroHud = 44, -- the magazine count in the Armament panel (docs/mockups/hud-cabina.html)
+	tDisplay = 32, -- screen titles, upper case and short (Sarpanch)
+	tNumero = 18, -- prices, stats
+	tNumeroGrande = 28, -- Credits, ammo, timers
 })
 
 Tokens.REFERENCE_HEIGHT = 1080

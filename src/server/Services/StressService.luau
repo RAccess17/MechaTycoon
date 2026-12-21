@@ -22,6 +22,7 @@ local Build = require(ReplicatedStorage.Shared.Logic.Build)
 local DevAccess = require(ReplicatedStorage.Shared.Data.DevAccess)
 local FrameBuilder = require(script.Parent.Parent.Frame.FrameBuilder)
 local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
+local Frames = require(ReplicatedStorage.Shared.Frames)
 local MechaParts = require(ReplicatedStorage.Shared.Data.MechaParts)
 local Net = require(ReplicatedStorage.Shared.Net.Server)
 local StressTest = require(ReplicatedStorage.Shared.Logic.StressTest)
@@ -66,7 +67,7 @@ local function spawnDummies(player: Player, count: number): string?
 	if count == 0 then
 		return nil
 	end
-	local character = player.Character
+	local character = Frames.of(player)
 	local root = character and character.PrimaryPart
 	if root == nil then
 		return "no Frame deployed"

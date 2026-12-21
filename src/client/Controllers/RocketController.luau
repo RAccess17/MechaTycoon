@@ -19,6 +19,7 @@ local Blast = require(ReplicatedStorage.Shared.Logic.Blast)
 local CameraController = require(script.Parent.CameraController)
 local FrameBudget = require(script.Parent.Parent.FrameBudget)
 local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
+local Frames = require(ReplicatedStorage.Shared.Frames)
 local Net = require(ReplicatedStorage.Shared.Net.Client)
 local ShotGroups = require(ReplicatedStorage.Shared.Simulation.ShotGroups)
 local ViewmodelController = require(script.Parent.ViewmodelController)
@@ -67,7 +68,7 @@ end
 -- Where a Frame's shots leave: its weapon's Boca, or `fallback` if it has none. The own Frame's
 -- leave the cockpit viewmodel's Boca, where its pilot sees the weapon.
 function RocketController.muzzleOf(character: Model, fallback: Vector3): Vector3
-	if character == Players.LocalPlayer.Character then
+	if character == Frames.of(Players.LocalPlayer) then
 		local seen = ViewmodelController.muzzle()
 		if seen then
 			return seen
@@ -104,7 +105,7 @@ end
 local function start(shooter: Player, shot: number, origin: Vector3, direction: Vector3, weaponId: string)
 	local weapon = Weapons[weaponId]
 	local rocket = weapon and weapon.rocket
-	local character = shooter.Character
+	local character = Frames.of(shooter)
 	if weapon == nil or rocket == nil or character == nil then
 		return
 	end
@@ -149,7 +150,7 @@ local function onLaunched(value: { Shooter: Player, Shot: number, Origin: Vector
 	if value.Shooter == player then
 		return -- already exploded here, or a correction took the shot back
 	end
-	local character = value.Shooter.Character
+	local character = Frames.of(value.Shooter)
 	local root = character and character.PrimaryPart
 	if root == nil then
 		return
@@ -189,7 +190,7 @@ local function onExploded(value: { Shooter: Player, Shot: number, At: Vector3 })
 	if predicted and predicted.blastAt and (predicted.blastAt - value.At).Magnitude <= SAME_BLAST then
 		return -- already drawn at the impact
 	end
-	local character = value.Shooter.Character
+	local character = Frames.of(value.Shooter)
 	local root = character and character.PrimaryPart
 	local weapon = root and Weapons[root:GetAttribute(Attr.Weapon) :: string]
 	local rocket = weapon and weapon.rocket
@@ -216,8 +217,9 @@ local function update()
 		local step = position - rocket.last
 		if step.Magnitude > 1e-3 then
 			local exclude = { rocket.body, rocket.flame } :: { Instance }
-			if rocket.shooter.Character then
-				table.insert(exclude, rocket.shooter.Character :: Model)
+			local shooterFrame = Frames.of(rocket.shooter)
+			if shooterFrame then
+				table.insert(exclude, shooterFrame)
 			end
 			local hit = Workspace:Raycast(rocket.last, step, ShotGroups.params(ShotGroups.SHOT, exclude))
 			if hit then

@@ -14,6 +14,10 @@
 -- Projectile weapons skip all that: their shots go to the projectile handler (RocketService),
 -- which flies them and asks here what they hit (castFrames) and what the blast does (explode),
 -- against the Frames as they are now.
+-- A Frame at 0 Integrity is destroyed here (Data/Destruction): it explodes at once, its pieces
+-- stop colliding and being hit, and the destroyed handler (DeployService) decides what comes
+-- next. The Roblox Reset button asks for the same (SelfDestruct), and so does falling off the
+-- map. None of this knows about the base: combat runs the same in any place.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -24,10 +28,13 @@ local AirPose = require(ReplicatedStorage.Shared.Logic.AirPose)
 local ArmPose = require(ReplicatedStorage.Shared.Simulation.ArmPose)
 local Blast = require(ReplicatedStorage.Shared.Logic.Blast)
 local BodySway = require(ReplicatedStorage.Shared.Logic.BodySway)
+local Destruction = require(ReplicatedStorage.Shared.Data.Destruction)
 local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
+local Frames = require(ReplicatedStorage.Shared.Frames)
 local GameFeel = require(ReplicatedStorage.Shared.Data.GameFeel)
 local HitZones = require(ReplicatedStorage.Shared.Data.HitZones)
 local Hitscan = require(ReplicatedStorage.Shared.Logic.Hitscan)
+local Landing = require(ReplicatedStorage.Shared.Logic.Landing)
 local Locomotion = require(ReplicatedStorage.Shared.Data.Locomotion)
 local MechaParts = require(ReplicatedStorage.Shared.Data.MechaParts)
 local Net = require(ReplicatedStorage.Shared.Net.Server)
@@ -133,9 +140,11 @@ export type ProjectileHandler = (
 	weapon: string
 ) -> ()
 local projectileHandler: ProjectileHandler? = nil
--- Told once when a Frame's Integrity reaches 0 (FrameService runs the destruction).
+-- Told once a Frame at 0 Integrity has been destroyed (DeployService redeploys it).
 export type DestroyedHandler = (player: Player, by: Player) -> ()
 local destroyedHandler: DestroyedHandler? = nil
+
+local shutDown: (player: Player, by: Player) -> ()
 
 local function suspect(player: Player, reason: string)
 	suspicion[player] = (suspicion[player] or 0) + 1
@@ -145,7 +154,7 @@ local function suspect(player: Player, reason: string)
 end
 
 local function rootOf(player: Player): BasePart?
-	local character = player.Character
+	local character = Frames.of(player)
 	return character and character.PrimaryPart
 end
 
@@ -353,8 +362,8 @@ local function applyDamage(shooter: Player, target: Player, zone: HitZones.Zone,
 		Damage = damage,
 		At = at,
 	})
-	if left <= 0 and destroyedHandler then
-		destroyedHandler(target, shooter)
+	if left <= 0 then
+		shutDown(target, shooter)
 	end
 end
 
@@ -636,6 +645,21 @@ function CombatService.blast(owner: Player, center: Vector3, damage: number, sha
 	end
 end
 
+-- A Frame dropping from the sky landed at `feet`: every other Frame right under it is destroyed
+-- at once, and the kill is `owner`'s (Data/Deploy, Logic/Landing).
+function CombatService.crush(owner: Player, feet: Vector3, radius: number, height: number)
+	for target in bodies do
+		local root = rootOf(target)
+		local integrity = target:GetAttribute(INTEGRITY)
+		if target == owner or root == nil or type(integrity) ~= "number" or integrity <= 0 then
+			continue
+		end
+		if Landing.crushes(feet, root.Position, radius, height) then
+			applyDamage(owner, target, "Front", integrity, root.Position)
+		end
+	end
+end
+
 -- A blast of `weaponId`'s rocket at `center`; the shooter takes the rocket's self share.
 function CombatService.explode(shooter: Player, center: Vector3, weaponId: string)
 	local weapon = Weapons[weaponId]
@@ -649,16 +673,71 @@ function CombatService.setDestroyedHandler(handler: DestroyedHandler)
 	destroyedHandler = handler
 end
 
+-- The Frame reached 0: shut it down and blow it up. Nothing happens twice for the same Frame.
+function shutDown(player: Player, by: Player)
+	local frame = Frames.of(player)
+	if frame == nil or player:GetAttribute(Destruction.DOWN) == true then
+		return
+	end
+	player:SetAttribute(Destruction.DOWN, true)
+	Net.FrameDestroyed.FireAll({ Victim = player, By = by })
+	local chassis = frame:FindFirstChild("Chassis")
+	local center = if chassis and chassis:IsA("Model") then chassis:GetPivot().Position else nil
+	-- Fell off the map: nothing to see. The explosion is only drawn, it hurts nobody.
+	if center and center.Y >= Workspace.FallenPartsDestroyHeight + Destruction.FALL_MARGIN then
+		Net.FrameExploded.FireAll({ Player = player, At = center, Radius = Destruction.BLAST.radius })
+	end
+	-- What is left is drawn as flying pieces on each client (DestructionFxController): the hidden
+	-- Frame holds still and stops colliding and taking shots, so it leaves no invisible wall.
+	local root = frame.PrimaryPart
+	if root then
+		root.Anchored = true
+	end
+	for _, part in frame:GetDescendants() do
+		if part:IsA("BasePart") then
+			part.CanCollide = false
+			part.CanQuery = false
+			part.CanTouch = false
+		end
+	end
+	if destroyedHandler then
+		destroyedHandler(player, by)
+	end
+end
+
 -- Takes a Frame to 0 at once: the Roblox Reset button (self-destruction) or a fall off the map,
 -- which may already have taken its parts.
 function CombatService.destroy(player: Player)
 	local integrity = player:GetAttribute(INTEGRITY)
-	if type(integrity) ~= "number" or integrity <= 0 or player.Character == nil then
+	if type(integrity) ~= "number" or integrity <= 0 or Frames.of(player) == nil then
 		return
 	end
 	player:SetAttribute(INTEGRITY, 0)
-	if destroyedHandler then
-		destroyedHandler(player, player)
+	shutDown(player, player)
+end
+
+-- The player left their Frame (back to the base): forget its hitboxes and Integrity.
+function CombatService.unregisterFrame(player: Player)
+	bodies[player] = nil
+	history[player] = nil
+	runs[player] = nil
+	inertias[player] = nil
+	poses[player] = nil
+	player:SetAttribute(INTEGRITY, nil)
+	player:SetAttribute(Destruction.DOWN, nil)
+end
+
+-- A Frame that fell off the map is destroyed like any other.
+local function checkFalls()
+	local limit = Workspace.FallenPartsDestroyHeight + Destruction.FALL_MARGIN
+	for _, player in Players:GetPlayers() do
+		local frame = Frames.of(player)
+		if frame and player:GetAttribute(Destruction.DOWN) ~= true then
+			local root = frame.PrimaryPart
+			if root == nil or root.Position.Y < limit then
+				CombatService.destroy(player)
+			end
+		end
 	end
 end
 
@@ -673,6 +752,10 @@ end
 function CombatService.Start()
 	FrameSimulation.setShotListener(onShot)
 	Net.ShotReport.On(onReport)
+	Net.SelfDestruct.On(function(player: Player)
+		CombatService.destroy(player)
+	end)
+	RunService.Heartbeat:Connect(checkFalls)
 	RunService.PostSimulation:Connect(function()
 		recordHistory()
 		sendShotFx()
