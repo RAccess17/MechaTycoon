@@ -20,6 +20,8 @@ local InputController = require(script.Parent.InputController)
 local MechaParts = require(ReplicatedStorage.Shared.Data.MechaParts)
 local React = require(ReplicatedStorage.Packages.React)
 local ReactRoblox = require(ReplicatedStorage.Packages.ReactRoblox)
+local Shield = require(ReplicatedStorage.Shared.Logic.Shield)
+local ShieldData = require(ReplicatedStorage.Shared.Data.Shield)
 local StationPromptController = require(script.Parent.StationPromptController)
 local Weapons = require(ReplicatedStorage.Shared.Data.Weapons)
 
@@ -51,9 +53,12 @@ local function read(): FrameStatus.Status?
 	if weapon == nil or weaponPart == nil or chassis == nil or stats == nil then
 		return nil
 	end
+	local shieldMax, hullMax = Shield.split(chassis.integrity or 0, ShieldData.SHARE)
 	return {
 		integrity = number(player, INTEGRITY),
-		integrityMax = chassis.integrity or 0,
+		integrityMax = hullMax,
+		shield = number(player, "Shield"), -- CombatService
+		shieldMax = shieldMax,
 		weaponName = weaponPart.displayName,
 		ammo = number(root, Attr.Ammo),
 		magazine = weapon.magazine,

@@ -11,6 +11,8 @@ local services: { Bootstrap.Entry } = {
 	{ name = "CombatService", module = require(script.Services.CombatService) },
 	{ name = "BayService", module = require(script.Services.BayService) },
 	{ name = "DeployService", module = require(script.Services.DeployService) },
+	{ name = "EnemyService", module = require(script.Services.EnemyService) },
+	{ name = "MissionService", module = require(script.Services.MissionService) },
 	{ name = "RocketService", module = require(script.Services.RocketService) },
 	{ name = "DevService", module = require(script.Services.DevService) },
 	{ name = "StressService", module = require(script.Services.StressService) },

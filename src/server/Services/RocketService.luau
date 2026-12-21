@@ -95,7 +95,12 @@ local function step()
 			local world = Workspace:Raycast(from, direction * length, sight)
 			local worldDistance = if world then (world.Position - from).Magnitude else math.huge
 			local victim, _, frameDistance = CombatService.castFrames(from, direction, length, rocket.shooter)
-			if victim and frameDistance <= worldDistance then
+			local enemy, enemyDistance = CombatService.castEnemies(from, direction, length)
+			if enemy and enemyDistance <= worldDistance and (victim == nil or enemyDistance < frameDistance) then
+				explode(rocket, from + direction * enemyDistance)
+				table.remove(rockets, i)
+				continue
+			elseif victim and frameDistance <= worldDistance then
 				explode(rocket, from + direction * frameDistance)
 				table.remove(rockets, i)
 				continue

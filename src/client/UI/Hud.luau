@@ -16,6 +16,8 @@ local DamageDirection = require(script.Parent.Components.DamageDirection)
 local DashCharges = require(script.Parent.Components.DashCharges)
 local FrameStatus = require(script.Parent.State.FrameStatus)
 local IntegrityPanel = require(script.Parent.Components.IntegrityPanel)
+local MissionPanel = require(script.Parent.Components.MissionPanel)
+local MissionStatus = require(script.Parent.State.MissionStatus)
 local React = require(ReplicatedStorage.Packages.React)
 local Reticle = require(script.Parent.Components.Reticle)
 local StationPrompt = require(script.Parent.Components.StationPrompt)
@@ -92,6 +94,7 @@ local function Hud(props: Props)
 	local onFoot = useAtom(BaseStatus.onFoot)
 	local wallet = useAtom(BaseStatus.wallet)
 	local prompt = useAtom(BaseStatus.prompt)
+	local mission = useAtom(MissionStatus.status)
 	local viewport = useViewport()
 	local scale = viewport.Y / Tokens.REFERENCE_HEIGHT
 	local bottom = if input == Enum.PreferredInput.Touch then TOUCH_LIFT else EDGE
@@ -117,6 +120,8 @@ local function Hud(props: Props)
 				clock = clock,
 				integrity = status.integrity,
 				max = status.integrityMax,
+				shield = status.shield,
+				shieldMax = status.shieldMax,
 				hit = zoneHit,
 			}),
 		}),
@@ -148,6 +153,26 @@ local function Hud(props: Props)
 				reloadTime = status.reloadTime,
 			}),
 		}),
+		Mission = if mission
+			then e("Frame", {
+				AnchorPoint = Vector2.new(0.5, 0),
+				Position = UDim2.new(0.5, 0, 0, EDGE),
+				AutomaticSize = Enum.AutomaticSize.XY,
+				BackgroundTransparency = 1,
+			}, {
+				Panel = e(MissionPanel, {
+					clock = clock,
+					state = mission.state,
+					wave = mission.wave,
+					waves = mission.waves,
+					relay = mission.relay,
+					relayMax = mission.relayMax,
+					deadline = mission.deadline,
+					respawns = mission.respawns,
+					result = mission.result,
+				}),
+			})
+			else nil,
 		Base = if onFoot
 			then e("Frame", {
 				Position = UDim2.fromOffset(EDGE, EDGE),

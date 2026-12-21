@@ -1,20 +1,19 @@
 --!strict
 -- Who is on foot and who is in a Frame (docs/fases.md, Phase 1; docs/pve-pvp.md, "Despliegue").
--- A player joins on foot, as their own Roblox avatar, in their bay (BayService). At the deploy
--- pad they deploy: their active loadout is validated and built here, on the server, becomes
--- their Character and drops from the sky into the deploy zone (Data/Deploy, the Arriving state of
--- Simulation/FrameSimulation). A destroyed Frame drops in again RESPAWN_TIME later. Going back to
--- the base gives them their avatar again in their bay.
+-- A player joins on foot, as their own Roblox avatar, in their bay (BayService). When they deploy
+-- (a mission, MissionService, or the /arma dev command) their active loadout is validated and
+-- built here, on the server, becomes their Character and drops from the sky into a zone
+-- (Data/Deploy, the Arriving state of Simulation/FrameSimulation). A destroyed Frame drops into
+-- the same zone again RESPAWN_TIME later, unless the respawn policy (the mission's) says no.
+-- Going back to the base gives them their avatar again in their bay.
 -- The combat inputs are on only while the player is in a Frame, so on foot Roblox's own controls
 -- and camera drive the avatar.
 
 local Players = game:GetService("Players")
-local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
-local Base = require(ReplicatedStorage.Shared.Data.Base)
 local BayService = require(script.Parent.BayService)
 local Build = require(ReplicatedStorage.Shared.Logic.Build)
 local CombatInputs = require(ReplicatedStorage.Shared.Simulation.CombatInputs)
@@ -36,6 +35,13 @@ local devParts: { [Player]: { [string]: string } } = {}
 local landings: { { player: Player, at: Vector3 } } = {}
 -- Players whose avatar is being loaded, so two requests never load two.
 local loading: { [Player]: boolean } = {}
+-- The zone each player deployed into last, where a respawn drops them again.
+local zones: { [Player]: string } = {}
+-- Whether a destroyed Frame drops in again (MissionService counts the respawns). Yes by default.
+export type RespawnPolicy = (player: Player) -> boolean
+local respawnPolicy: RespawnPolicy = function(_player: Player): boolean
+	return true
+end
 
 local function combatContext(player: Player): InputContext?
 	local found = player:FindFirstChild(CombatInputs.CONTEXT_NAME)
@@ -60,8 +66,8 @@ end
 -- Where `player`'s Frame lands: of the deploy zone's SpawnLocations, the one farthest from the
 -- other players' Frames, so two players never land on each other (the PvP test arena has one at
 -- each end). The Frame faces where the SpawnLocation faces, flattened.
-local function landingPoint(player: Player): CFrame?
-	local zone = Workspace:FindFirstChild(Deploy.ZONE)
+local function landingPoint(player: Player, zoneName: string): CFrame?
+	local zone = Workspace:FindFirstChild(zoneName)
 	if zone == nil then
 		return nil
 	end
@@ -94,10 +100,11 @@ local function landingPoint(player: Player): CFrame?
 	return if flat.Magnitude > 1e-3 then CFrame.lookAt(at, at + flat) else CFrame.new(at)
 end
 
--- Builds the player's active loadout and drops it into the deploy zone. Returns why it could
--- not, if it failed. `devSlots` (development commands only, DevService) swaps parts in for this
--- deploy without saving them or requiring them to be fabricated.
-function DeployService.deploy(player: Player, devSlots: { [string]: string }?): string?
+-- Builds the player's active loadout and drops it into `zoneName` (a Workspace folder with
+-- SpawnLocations; by default the zone they deployed into last, or Data/Deploy.ZONE). Returns why
+-- it could not, if it failed. `devSlots` (development commands only, DevService) swaps parts in
+-- for this deploy without saving them or requiring them to be fabricated.
+function DeployService.deploy(player: Player, devSlots: { [string]: string }?, zoneName: string?): string?
 	local profile = DataService.read(player)
 	if profile == nil then
 		return "profile not loaded"
@@ -120,10 +127,12 @@ function DeployService.deploy(player: Player, devSlots: { [string]: string }?): 
 	if problem then
 		return problem
 	end
-	local landing = landingPoint(player)
+	local zone = zoneName or zones[player] or Deploy.ZONE
+	local landing = landingPoint(player, zone)
 	if landing == nil then
-		return `no SpawnLocation in Workspace.{Deploy.ZONE}`
+		return `no SpawnLocation in Workspace.{zone}`
 	end
+	zones[player] = zone
 
 	local old = player.Character
 	local model, buildProblem = FrameBuilder.build({
@@ -159,6 +168,7 @@ function DeployService.toBase(player: Player)
 		CombatService.unregisterFrame(player)
 		devParts[player] = nil
 	end
+	zones[player] = nil
 	setCombatInputs(player, false)
 	local ok, problem = pcall(player.LoadCharacterAsync, player)
 	loading[player] = nil
@@ -185,10 +195,18 @@ function DeployService.toBase(player: Player)
 	end
 end
 
+-- Who decides whether a destroyed Frame drops in again (MissionService).
+function DeployService.setRespawnPolicy(policy: RespawnPolicy)
+	respawnPolicy = policy
+end
+
 -- The Frame was destroyed (CombatService): drop it in again later, unless the player has gone
--- back to the base or left in the meantime.
+-- back to the base or left in the meantime, or the respawn policy says no.
 local function onDestroyed(player: Player, _by: Player)
 	local frame = Frames.of(player)
+	if not respawnPolicy(player) then
+		return -- out of respawns: they watch their wreck until the mission ends
+	end
 	task.delay(Destruction.RESPAWN_TIME, function()
 		if frame == nil or player.Character ~= frame or player.Parent == nil then
 			return
@@ -211,37 +229,6 @@ local function applyLandings()
 	table.clear(landings)
 end
 
--- The deploy pad's prompt. Drawn by the client (Style Custom, StationPromptController).
-local function makeDeployPrompt()
-	local base = Workspace:FindFirstChild(Base.FOLDER)
-	local pad = base and base:FindFirstChild(Base.DEPLOY_PAD)
-	if not (pad and pad:IsA("BasePart")) then
-		warn(`[DeployService] no Workspace.{Base.FOLDER}.{Base.DEPLOY_PAD}: nobody can deploy`)
-		return
-	end
-	local prompt = Instance.new("ProximityPrompt")
-	prompt.Name = "DeployPrompt"
-	prompt.Style = Enum.ProximityPromptStyle.Custom
-	prompt.ObjectText = `{Base.DEPLOY_CODE} · {Base.DEPLOY_NAME}`
-	prompt.ActionText = Base.DEPLOY_ACTION
-	prompt.HoldDuration = Base.DEPLOY_HOLD
-	prompt.KeyboardKeyCode = Enum.KeyCode.E
-	prompt.GamepadKeyCode = Enum.KeyCode.ButtonX
-	prompt.MaxActivationDistance = 24 -- from anywhere on the 36-stud pad
-	prompt.RequiresLineOfSight = false
-	prompt.Parent = pad
-end
-
-local function onPrompt(prompt: ProximityPrompt, player: Player)
-	if prompt.Name ~= "DeployPrompt" or Frames.of(player) ~= nil then
-		return
-	end
-	local problem = DeployService.deploy(player)
-	if problem then
-		warn(`[DeployService] {player.Name} could not deploy: {problem}`)
-	end
-end
-
 -- Gameplay starts once the player's device has loaded (Player.Presence) and their profile is in.
 local function onProfileLoaded(player: Player)
 	giveInputs(player)
@@ -255,10 +242,9 @@ end
 
 function DeployService.Init()
 	Players.CharacterAutoLoads = false
-	-- The deploy zone's SpawnLocations only mark landing points: Roblox must never stand an
-	-- avatar on one.
-	local zone = Workspace:FindFirstChild(Deploy.ZONE)
-	for _, item in if zone then zone:GetDescendants() else {} do
+	-- SpawnLocations only mark landing points (the test arena, the mission arenas): Roblox must
+	-- never stand an avatar on one. Avatars appear in their bay.
+	for _, item in Workspace:GetDescendants() do
 		if item:IsA("SpawnLocation") then
 			item.Enabled = false
 		end
@@ -289,11 +275,10 @@ function DeployService.Start()
 	end)
 	RunService.PostSimulation:Connect(applyLandings)
 	CombatService.setDestroyedHandler(onDestroyed)
-	makeDeployPrompt()
-	ProximityPromptService.PromptTriggered:Connect(onPrompt)
 	Players.PlayerRemoving:Connect(function(player)
 		devParts[player] = nil
 		loading[player] = nil
+		zones[player] = nil
 	end)
 	Players.PlayerAdded:Connect(giveInputs)
 	DataService.ProfileLoaded:Connect(onProfileLoaded)

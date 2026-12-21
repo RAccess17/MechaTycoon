@@ -39,7 +39,10 @@ local Locomotion = require(ReplicatedStorage.Shared.Data.Locomotion)
 local MechaParts = require(ReplicatedStorage.Shared.Data.MechaParts)
 local Net = require(ReplicatedStorage.Shared.Net.Server)
 local RunPose = require(ReplicatedStorage.Shared.Logic.RunPose)
+local Shield = require(ReplicatedStorage.Shared.Logic.Shield)
+local ShieldData = require(ReplicatedStorage.Shared.Data.Shield)
 local ShotGroups = require(ReplicatedStorage.Shared.Simulation.ShotGroups)
+local Teams = require(ReplicatedStorage.Shared.Teams)
 local Weapon = require(ReplicatedStorage.Shared.Logic.Weapon)
 local WeaponPose = require(ReplicatedStorage.Shared.Logic.WeaponPose)
 local Weapons = require(ReplicatedStorage.Shared.Data.Weapons)
@@ -63,7 +66,11 @@ local MAX_ORIGIN_DRIFT = 4 -- studs from the cockpit camera point
 local SIGHT_MARGIN = 0.5
 -- A shot waits this long for its report (and a report for its shot) before it is dropped.
 local PAIRING_WINDOW = 0.5
-local INTEGRITY = "Integrity" -- attribute on the Player (not predicted, so writable here)
+local INTEGRITY = "Integrity" -- the hull, attribute on the Player (not predicted, so writable here)
+local SHIELD = "Shield" -- attribute on the Player (Data/Shield)
+-- Instant hits on enemies: their pivot as the shooter saw it may be farther from the server's
+-- path than a Frame's (small, fast, drawn from replicated positions).
+local ENEMY_SEEN_TOLERANCE = 4
 
 -- `pose` is the weapon pose blend (0 Rest, 1 Fire), `pitch` the pilot's vertical aim, `run`
 -- the blend into the run's stance (Logic/RunPose).
@@ -100,7 +107,8 @@ type Report = {
 	at: number,
 	origin: Vector3,
 	direction: Vector3,
-	target: Player,
+	target: Player?,
+	enemy: number?,
 	seen: Vector3,
 	claimed: HitZones.Zone,
 }
@@ -108,10 +116,26 @@ type ShotReport = {
 	Shot: number,
 	Origin: Vector3,
 	Direction: Vector3,
-	Target: Player,
+	Target: Player?,
+	Enemy: number?,
 	Seen: Vector3,
 	Zone: HitZones.Zone,
 }
+
+-- The enemies, as EnemyService answers for them: combat judges hits on them the same way as on
+-- Frames without knowing what they are.
+export type EnemyTargets = {
+	-- The enemy's box as the shooter saw it at `seen`, searching back from `shotTime` up to
+	-- `maxRewind` seconds, and how far from `seen` it passed.
+	rewind: (id: number, shotTime: number, seen: Vector3, maxRewind: number) -> (CFrame?, Vector3, number),
+	-- The first enemy the segment meets now, and the distance along it.
+	cast: (origin: Vector3, direction: Vector3, length: number) -> (number?, number),
+	-- Every enemy box point within `radius` of `center`: id, nearest point, distance.
+	near: (center: Vector3, radius: number) -> { { id: number, point: Vector3, distance: number } },
+	damage: (id: number, amount: number, by: Player, at: Vector3) -> (),
+}
+local enemyTargets: EnemyTargets? = nil
+local lastDamaged: { [Player]: number } = {}
 
 local history: { [Player]: { Sample } } = {}
 local shots: { [Player]: { [number]: ShotRecord } } = {}
@@ -346,15 +370,23 @@ local function currentBoxes(player: Player): ({ Placed }, boolean)
 	return placeBoxes(player, last), last.dashGuard
 end
 
--- Takes `damage` off `target`'s Integrity and tells everyone (the shooter's marker, the victim's
--- damage direction). Phase 0: one Integrity, no shield split or destruction yet (docs/fases.md).
+-- Takes `damage` off `target`'s shield, then its hull (Data/Shield), and tells everyone (the
+-- shooter's marker, the victim's damage direction). At 0 hull the Frame is destroyed.
 local function applyDamage(shooter: Player, target: Player, zone: HitZones.Zone, damage: number, at: Vector3)
+	-- Friendly fire is off (Shared/Teams): a squad member's shots, rockets and landing never hurt
+	-- another member. A Frame's own rocket still hurts itself (its self share).
+	if Teams.allies(shooter, target) then
+		return
+	end
 	local integrity = target:GetAttribute(INTEGRITY)
 	if type(integrity) ~= "number" or integrity <= 0 or damage <= 0 then
 		return
 	end
-	local left = math.max(0, integrity - damage)
+	local shield = target:GetAttribute(SHIELD)
+	local shieldLeft, left = Shield.absorb(if type(shield) == "number" then shield else 0, integrity, damage)
+	target:SetAttribute(SHIELD, shieldLeft)
 	target:SetAttribute(INTEGRITY, left)
+	lastDamaged[target] = time()
 	Net.Hit.FireAll({
 		Shooter = shooter,
 		Victim = target,
@@ -367,31 +399,84 @@ local function applyDamage(shooter: Player, target: Player, zone: HitZones.Zone,
 	end
 end
 
-local function resolve(shooter: Player, shot: ShotRecord, report: Report)
-	local target = report.target
-	if target == shooter then
-		return suspect(shooter, "hit itself")
-	end
-	local targetRoot = rootOf(target)
+-- Line of sight from the server's own eye, which never sits inside a wall
+-- (FrameSimulation.eye), to the hit at `distance` along the reported ray: the reported origin may
+-- be off by MAX_ORIGIN_DRIFT, far enough to start on the far side of a wall the shooter is
+-- pressed against.
+local function clearSight(shot: ShotRecord, report: Report, distance: number): boolean
+	local toward = report.origin + report.direction * distance - shot.origin
+	local sightLength = math.max(0, toward.Magnitude - SIGHT_MARGIN)
+	return sightLength <= 0
+		or Workspace:Raycast(shot.origin, toward.Unit * sightLength, ShotGroups.params(ShotGroups.SIGHT)) == nil
+end
+
+-- An instant hit on an enemy: the same checks as on a Frame, against the enemy's one box.
+local function resolveEnemy(shooter: Player, shot: ShotRecord, report: Report, id: number)
 	local weapon = Weapons[shot.weapon]
-	if targetRoot == nil or weapon == nil then
-		return -- the target left or was rebuilt; nothing to judge
+	local targets = enemyTargets
+	if weapon == nil or targets == nil then
+		return
+	end
+	local cframe, half, offset = targets.rewind(id, shot.t, report.seen, MAX_REWIND)
+	if cframe == nil then
+		return -- already destroyed: nothing to judge
+	end
+	if offset > ENEMY_SEEN_TOLERANCE then
+		return suspect(shooter, `enemy was never at the reported spot (off by {math.floor(offset * 10) / 10})`)
+	end
+	local zone, distance =
+		castBoxes({ { zone = "Front", cframe = cframe, half = half } }, report.origin, report.direction)
+	if zone == nil then
+		return suspect(shooter, "the shot's ray misses the rewound enemy")
+	end
+	if distance > weapon.maxRange then
+		return suspect(shooter, "out of range")
+	end
+	if not clearSight(shot, report, distance) then
+		return suspect(shooter, "no line of sight")
+	end
+	targets.damage(id, Weapon.damageAt(weapon, distance, 1), shooter, report.origin + report.direction * distance)
+end
+
+local function resolve(shooter: Player, shot: ShotRecord, report: Report)
+	local weapon = Weapons[shot.weapon]
+	if weapon == nil then
+		return
 	end
 	-- The reported ray must be the server's own shot, give or take a frame of aim motion.
-	local direction = report.direction
-	if math.abs(direction.Magnitude - 1) > 0.01 then
+	local reported = report.direction
+	if math.abs(reported.Magnitude - 1) > 0.01 then
 		return suspect(shooter, "direction is not a unit vector")
 	end
-	local drift = math.acos(math.clamp(direction:Dot(shot.direction), -1, 1))
-	if drift > MAX_AIM_DRIFT then
-		return suspect(shooter, `aim drift {math.floor(math.deg(drift) * 10) / 10} degrees`)
+	local aimDrift = math.acos(math.clamp(reported:Dot(shot.direction), -1, 1))
+	if aimDrift > MAX_AIM_DRIFT then
+		return suspect(shooter, `aim drift {math.floor(math.deg(aimDrift) * 10) / 10} degrees`)
 	end
 	if (report.origin - shot.origin).Magnitude > MAX_ORIGIN_DRIFT then
 		return suspect(shooter, "origin away from the cockpit")
 	end
+	local enemy = report.enemy
+	if enemy then
+		return resolveEnemy(shooter, shot, report, enemy)
+	end
+	local target = report.target
+	if target == nil then
+		return suspect(shooter, "reported no target")
+	end
+	if target == shooter then
+		return suspect(shooter, "hit itself")
+	end
+	if Teams.allies(shooter, target) then
+		return -- friendly fire is off; the client does not report allies, but a race may
+	end
+	local targetRoot = rootOf(target)
+	if targetRoot == nil then
+		return -- the target left or was rebuilt; nothing to judge
+	end
+	local direction = reported
 	if RunService:IsStudio() then
 		local most = shooter:GetAttribute("DebugAimDrift")
-		shooter:SetAttribute("DebugAimDrift", math.max(if type(most) == "number" then most else 0, math.deg(drift)))
+		shooter:SetAttribute("DebugAimDrift", math.max(if type(most) == "number" then most else 0, math.deg(aimDrift)))
 	end
 	local origin = report.origin
 
@@ -407,15 +492,7 @@ local function resolve(shooter: Player, shot: ShotRecord, report: Report)
 	if distance > weapon.maxRange then
 		return suspect(shooter, "out of range")
 	end
-	-- Line of sight from the server's own eye, which never sits inside a wall
-	-- (FrameSimulation.eye), to the hit: the reported origin may be off by MAX_ORIGIN_DRIFT, far
-	-- enough to start on the far side of a wall the shooter is pressed against.
-	local toward = origin + direction * distance - shot.origin
-	local sightLength = math.max(0, toward.Magnitude - SIGHT_MARGIN)
-	if
-		sightLength > 0
-		and Workspace:Raycast(shot.origin, toward.Unit * sightLength, ShotGroups.params(ShotGroups.SIGHT))
-	then
+	if not clearSight(shot, report, distance) then
 		return suspect(shooter, "no line of sight")
 	end
 
@@ -464,6 +541,7 @@ local function onReport(player: Player, value: ShotReport)
 		origin = value.Origin,
 		direction = value.Direction,
 		target = value.Target,
+		enemy = value.Enemy,
 		seen = value.Seen,
 		claimed = value.Zone,
 	}
@@ -558,7 +636,10 @@ function CombatService.registerFrame(player: Player, frame: Model, chassisId: st
 	inertias[player] = nil
 	poses[player] = nil
 	local chassis = MechaParts[chassisId]
-	player:SetAttribute(INTEGRITY, chassis and chassis.integrity or 0)
+	local shield, hull = Shield.split(chassis and chassis.integrity or 0, ShieldData.SHARE)
+	player:SetAttribute(SHIELD, shield)
+	player:SetAttribute(INTEGRITY, hull)
+	lastDamaged[player] = nil
 end
 
 -- Projectile weapons' shots go here instead of waiting for a client report (RocketService).
@@ -601,6 +682,20 @@ function CombatService.blast(owner: Player, center: Vector3, damage: number, sha
 		local toward = point - center
 		local length = toward.Magnitude - SIGHT_MARGIN
 		return length <= 0 or Workspace:Raycast(center, toward.Unit * length, sight) == nil
+	end
+	-- Enemies in the radius take it by the distance to their nearest point, unless walls hide it.
+	local targets = enemyTargets
+	if targets then
+		for _, candidate in targets.near(center, shape.radius) do
+			if visible(candidate.point) then
+				targets.damage(
+					candidate.id,
+					Blast.damageAt(damage, shape, candidate.distance, 1),
+					owner,
+					candidate.point
+				)
+			end
+		end
 	end
 	for target in bodies do
 		if rootOf(target) == nil then
@@ -655,7 +750,14 @@ function CombatService.crush(owner: Player, feet: Vector3, radius: number, heigh
 			continue
 		end
 		if Landing.crushes(feet, root.Position, radius, height) then
-			applyDamage(owner, target, "Front", integrity, root.Position)
+			local shield = target:GetAttribute(SHIELD)
+			applyDamage(
+				owner,
+				target,
+				"Front",
+				integrity + (if type(shield) == "number" then shield else 0),
+				root.Position
+			)
 		end
 	end
 end
@@ -666,6 +768,59 @@ function CombatService.explode(shooter: Player, center: Vector3, weaponId: strin
 	local rocket = weapon and weapon.rocket
 	if weapon and rocket then
 		CombatService.blast(shooter, center, weapon.damage, rocket, rocket.self)
+	end
+end
+
+-- EnemyService answers for the enemies (EnemyTargets).
+function CombatService.setEnemyTargets(targets: EnemyTargets)
+	enemyTargets = targets
+end
+
+-- The first enemy a projectile's segment meets now (RocketService), and the distance.
+function CombatService.castEnemies(origin: Vector3, direction: Vector3, length: number): (number?, number)
+	if enemyTargets == nil then
+		return nil, math.huge
+	end
+	return enemyTargets.cast(origin, direction, length)
+end
+
+-- An enemy hit `victim`'s Frame for `damage` from `from` (EnemyService): shield, then hull, the
+-- pilot's damage direction, and the destruction at 0 hull. Enemies' explosions only ever hurt
+-- the Frame they strike.
+function CombatService.strike(victim: Player, damage: number, from: Vector3)
+	local integrity = victim:GetAttribute(INTEGRITY)
+	if type(integrity) ~= "number" or integrity <= 0 or damage <= 0 or rootOf(victim) == nil then
+		return
+	end
+	local shield = victim:GetAttribute(SHIELD)
+	local shieldLeft, left = Shield.absorb(if type(shield) == "number" then shield else 0, integrity, damage)
+	victim:SetAttribute(SHIELD, shieldLeft)
+	victim:SetAttribute(INTEGRITY, left)
+	lastDamaged[victim] = time()
+	Net.EnemyStrike.Fire(victim, { Zone = "Front", Damage = math.min(damage, 65535), From = from })
+	if left <= 0 then
+		shutDown(victim, victim)
+	end
+end
+
+-- Shields come back DELAY seconds after the last damage (Data/Shield).
+local function regenerateShields(dt: number)
+	local now = time()
+	for player in bodies do
+		local shield = player:GetAttribute(SHIELD)
+		local hull = player:GetAttribute(INTEGRITY)
+		local root = rootOf(player)
+		if type(shield) ~= "number" or type(hull) ~= "number" or hull <= 0 or root == nil then
+			continue
+		end
+		local chassis = MechaParts[root:GetAttribute(Attr.Chassis) :: string]
+		local max = Shield.split(chassis and chassis.integrity or 0, ShieldData.SHARE)
+		local since = now - (lastDamaged[player] or -math.huge)
+		local next = Shield.regen(shield, max, since, dt, ShieldData.DELAY, ShieldData.REGEN_TIME)
+		local rounded = math.floor(next + 0.5)
+		if rounded ~= shield then
+			player:SetAttribute(SHIELD, rounded)
+		end
 	end
 end
 
@@ -724,7 +879,9 @@ function CombatService.unregisterFrame(player: Player)
 	inertias[player] = nil
 	poses[player] = nil
 	player:SetAttribute(INTEGRITY, nil)
+	player:SetAttribute(SHIELD, nil)
 	player:SetAttribute(Destruction.DOWN, nil)
+	lastDamaged[player] = nil
 end
 
 -- A Frame that fell off the map is destroyed like any other.
@@ -756,6 +913,7 @@ function CombatService.Start()
 		CombatService.destroy(player)
 	end)
 	RunService.Heartbeat:Connect(checkFalls)
+	RunService.Heartbeat:Connect(regenerateShields)
 	RunService.PostSimulation:Connect(function()
 		recordHistory()
 		sendShotFx()
@@ -770,6 +928,7 @@ function CombatService.Start()
 		suspicion[player] = nil
 		bodies[player] = nil
 		poses[player] = nil
+		lastDamaged[player] = nil
 	end)
 end
 

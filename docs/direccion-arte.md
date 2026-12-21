@@ -241,6 +241,15 @@ No hay fábrica ni droppers: la base es un servidor compartido y zona segura don
 
 ### Zona PvE (escala de Armazón)
 
+- **Arena provisional del hito 2 de la Fase 1** (`Workspace.ArenaRele`, en el place y fuera de Rojo; 37 Parts):
+  - **Recinto:** 500 × 500 studs con centro en (720, 0, 0), suelo `#3B3D3F` y muros de 40 de alto.
+  - **Coberturas:** 8 bloques de 30 de alto con franja amarilla, con pasos de 30 studs o más entre ellos.
+  - **Relé** (`Rele`, con un `Root` invisible de 10 × 24 × 10): en el centro, con base, columna con tres bandas amarillas y un emisor naranja de Neon.
+  - **Puntos de aterrizaje:** 4 `Llegada_*`, a 45 studs del Relé y mirando hacia fuera.
+  - **Entradas de enemigos:** 4 `Entrada_*` en los bordes.
+  - Es una herramienta de prueba: las ruinas industriales llegan con la arena final (hito 5).
+- **Dron de enjambre** (`assets/Enemies/drone_swarm.rbxm`, 13 Parts): cuerpo oscuro con banda roja hostil `#B8322A`, ojo de Neon rojo, carga debajo y cuatro rotores. Tiene una sola caja de impacto de 5 × 5 × 5.
+
 - Ruinas industriales: refinerías, puertos, canteras. Todo construido para que un Armazón de 24 studs quepa: pasos de **30 studs de ancho mínimo** y coberturas de 10 a 15 studs de alto.
 - Enemigos (drones, torretas, Armazones enemigos) con la misma paleta pero un color de acento propio (por ejemplo rojo `#B8322A`) que nunca usan los jugadores.
 - Terreno de Roblox (Terrain) para el suelo, con Parts encima para estructuras. Brushtool para esparcir rocas, chatarra y escombros.

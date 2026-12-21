@@ -164,9 +164,9 @@ local SerdesThread: thread?
 Queue.Reliable[0] = table.create(256)
 Queue.Reliable[5] = table.create(256)
 export type Zone = ("Cockpit" | "Front" | "Core" | "ArmR" | "ArmL" | "Legs")
-function SerdesFunctions.ReadEVENT_ShotReport(): ({ Shot: number, Origin: Vector3, Direction: Vector3, Target: Player, Seen: Vector3, Zone: ("Cockpit" | "Front" | "Core" | "ArmR" | "ArmL" | "Legs") })
-	-- Read BLOCK: 39 bytes
-	local BLOCK_START = Read(39)
+function SerdesFunctions.ReadEVENT_ShotReport(): ({ Shot: number, Origin: Vector3, Direction: Vector3, Target: Player?, Enemy: number?, Seen: Vector3, Zone: ("Cockpit" | "Front" | "Core" | "ArmR" | "ArmL" | "Legs") })
+	-- Read BLOCK: 40 bytes
+	local BLOCK_START = Read(40)
 	local Value = {} :: any
 	Value.Shot = buffer.readu16(RecieveBuffer, BLOCK_START + 0)
 	local X = buffer.readf32(RecieveBuffer, BLOCK_START + 2)
@@ -178,15 +178,24 @@ function SerdesFunctions.ReadEVENT_ShotReport(): ({ Shot: number, Origin: Vector
 	Z = buffer.readf32(RecieveBuffer, BLOCK_START + 22)
 	Value.Direction = Vector3.new(X, Y, Z)
 	RecieveInstanceCursor += 1
-	Value.Target = RecieveInstances[RecieveInstanceCursor]
-	if typeof(Value.Target) ~= "Instance" then error(`Expected an Instance, got {typeof(Value.Target)} instead.`) end
-	if not Value.Target:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value.Target.ClassName}" instead.`) end
-	X = buffer.readf32(RecieveBuffer, BLOCK_START + 26)
-	Y = buffer.readf32(RecieveBuffer, BLOCK_START + 30)
-	Z = buffer.readf32(RecieveBuffer, BLOCK_START + 34)
+	if typeof(RecieveInstances[RecieveInstanceCursor]) == "Instance" then
+		RecieveInstanceCursor -= 1
+		RecieveInstanceCursor += 1
+		Value.Target = RecieveInstances[RecieveInstanceCursor]
+		if typeof(Value.Target) ~= "Instance" then error(`Expected an Instance, got {typeof(Value.Target)} instead.`) end
+		if not Value.Target:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value.Target.ClassName}" instead.`) end
+	end
+	if buffer.readu8(RecieveBuffer, BLOCK_START + 26) == 1 then
+		-- Read BLOCK: 2 bytes
+		local BLOCK_START = Read(2)
+		Value.Enemy = buffer.readu16(RecieveBuffer, BLOCK_START + 0)
+	end
+	X = buffer.readf32(RecieveBuffer, BLOCK_START + 27)
+	Y = buffer.readf32(RecieveBuffer, BLOCK_START + 31)
+	Z = buffer.readf32(RecieveBuffer, BLOCK_START + 35)
 	Value.Seen = Vector3.new(X, Y, Z)
 	Value.Zone = true :: any
-	local Index = buffer.readu8(RecieveBuffer, BLOCK_START + 38)
+	local Index = buffer.readu8(RecieveBuffer, BLOCK_START + 39)
 	if Index == 0 then
 		Value.Zone = "Cockpit"
 	elseif Index == 1 then
@@ -311,6 +320,72 @@ function SerdesFunctions.WriteEVENT_DevStats(Value: { ServerHz: number, ServerWo
 	buffer.writef32(SendBuffer, BLOCK_START + 5, Value.ServerWorstMs)
 end
 
+function SerdesFunctions.WriteEVENT_EnemyHit(Value: { Shooter: Player, Enemy: number, Damage: number, At: Vector3, Killed: boolean }): ()
+	-- Allocate BLOCK: 18 bytes
+	local BLOCK_START = Allocate(18)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 7)
+	table.insert(SendInstances, Value.Shooter or Null)
+	buffer.writeu16(SendBuffer, BLOCK_START + 1, Value.Enemy)
+	buffer.writeu16(SendBuffer, BLOCK_START + 3, Value.Damage)
+	local Vector = Value.At
+	buffer.writef32(SendBuffer, BLOCK_START + 5, Vector.X)
+	buffer.writef32(SendBuffer, BLOCK_START + 9, Vector.Y)
+	buffer.writef32(SendBuffer, BLOCK_START + 13, Vector.Z)
+	buffer.writeu8(SendBuffer, BLOCK_START + 17, Value.Killed and 1 or 0)
+end
+
+function SerdesFunctions.WriteEVENT_EnemyStrike(Value: { Zone: ("Cockpit" | "Front" | "Core" | "ArmR" | "ArmL" | "Legs"), Damage: number, From: Vector3 }): ()
+	-- Allocate BLOCK: 16 bytes
+	local BLOCK_START = Allocate(16)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 8)
+	if Value.Zone == "Cockpit" then
+		buffer.writeu8(SendBuffer, BLOCK_START + 1, 0)
+	elseif Value.Zone == "Front" then
+		buffer.writeu8(SendBuffer, BLOCK_START + 1, 1)
+	elseif Value.Zone == "Core" then
+		buffer.writeu8(SendBuffer, BLOCK_START + 1, 2)
+	elseif Value.Zone == "ArmR" then
+		buffer.writeu8(SendBuffer, BLOCK_START + 1, 3)
+	elseif Value.Zone == "ArmL" then
+		buffer.writeu8(SendBuffer, BLOCK_START + 1, 4)
+	elseif Value.Zone == "Legs" then
+		buffer.writeu8(SendBuffer, BLOCK_START + 1, 5)
+	else
+		error(`Unexpected enum: {Value.Zone}, expected one of "Cockpit" or "Front" or "Core" or "ArmR" or "ArmL" or "Legs".`)
+	end
+	buffer.writeu16(SendBuffer, BLOCK_START + 2, Value.Damage)
+	local Vector = Value.From
+	buffer.writef32(SendBuffer, BLOCK_START + 4, Vector.X)
+	buffer.writef32(SendBuffer, BLOCK_START + 8, Vector.Y)
+	buffer.writef32(SendBuffer, BLOCK_START + 12, Vector.Z)
+end
+
+function SerdesFunctions.WriteEVENT_EnemyExploded(Value: { At: Vector3, Radius: number }): ()
+	-- Allocate BLOCK: 17 bytes
+	local BLOCK_START = Allocate(17)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 2)
+	local Vector = Value.At
+	buffer.writef32(SendBuffer, BLOCK_START + 1, Vector.X)
+	buffer.writef32(SendBuffer, BLOCK_START + 5, Vector.Y)
+	buffer.writef32(SendBuffer, BLOCK_START + 9, Vector.Z)
+	buffer.writef32(SendBuffer, BLOCK_START + 13, Value.Radius)
+end
+
+function SerdesFunctions.WriteEVENT_MissionLine(Value: { Prefix: string, Text: string, Alarm: boolean }): ()
+	-- Allocate BLOCK: 6 bytes
+	local BLOCK_START = Allocate(6)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 9)
+	local Length = #Value.Prefix
+	buffer.writeu16(SendBuffer, BLOCK_START + 1, Length)
+	Allocate(Length)
+	buffer.writestring(SendBuffer, SendOffset, Value.Prefix, Length)
+	local Length = #Value.Text
+	buffer.writeu16(SendBuffer, BLOCK_START + 3, Length)
+	Allocate(Length)
+	buffer.writestring(SendBuffer, SendOffset, Value.Text, Length)
+	buffer.writeu8(SendBuffer, BLOCK_START + 5, Value.Alarm and 1 or 0)
+end
+
 if not RunService:IsRunning() then
 	local NOOP = function() end
 	local Returns = table.freeze({
@@ -357,6 +432,30 @@ if not RunService:IsRunning() then
 		On = NOOP
 	},
 	DevStats = {
+		Fire = NOOP,
+		FireAll = NOOP,
+		FireList = NOOP,
+		FireExcept = NOOP
+	},
+	EnemyHit = {
+		Fire = NOOP,
+		FireAll = NOOP,
+		FireList = NOOP,
+		FireExcept = NOOP
+	},
+	EnemyStrike = {
+		Fire = NOOP,
+		FireAll = NOOP,
+		FireList = NOOP,
+		FireExcept = NOOP
+	},
+	EnemyExploded = {
+		Fire = NOOP,
+		FireAll = NOOP,
+		FireList = NOOP,
+		FireExcept = NOOP
+	},
+	MissionLine = {
 		Fire = NOOP,
 		FireAll = NOOP,
 		FireList = NOOP,
@@ -425,7 +524,7 @@ Reliable.OnServerEvent:Connect(function(Player: Player, Buffer: buffer, Instance
 		local BLOCK_START = Read(1)
 		local Index = buffer.readu8(RecieveBuffer, BLOCK_START + 0)
 		if Index == 0 then
-			local Value: { Shot: number, Origin: Vector3, Direction: Vector3, Target: Player, Seen: Vector3, Zone: ("Cockpit" | "Front" | "Core" | "ArmR" | "ArmL" | "Legs") } = SerdesFunctions.ReadEVENT_ShotReport()
+			local Value: { Shot: number, Origin: Vector3, Direction: Vector3, Target: Player?, Enemy: number?, Seen: Vector3, Zone: ("Cockpit" | "Front" | "Core" | "ArmR" | "ArmL" | "Legs") } = SerdesFunctions.ReadEVENT_ShotReport()
 			if Events.Reliable[0] ~= nil then
 				SerdesEvent = "ShotReport"
 				Events.Reliable[0](Player, Value)
@@ -472,7 +571,7 @@ local Returns = table.freeze({
 	StepReplication = StepReplication,
 
 	ShotReport = {
-		On = function(Listener: (Player: Player, Value: { Shot: number, Origin: Vector3, Direction: Vector3, Target: Player, Seen: Vector3, Zone: ("Cockpit" | "Front" | "Core" | "ArmR" | "ArmL" | "Legs") }) -> ()): () -> ()
+		On = function(Listener: (Player: Player, Value: { Shot: number, Origin: Vector3, Direction: Vector3, Target: Player?, Enemy: number?, Seen: Vector3, Zone: ("Cockpit" | "Front" | "Core" | "ArmR" | "ArmL" | "Legs") }) -> ()): () -> ()
 			Events.Reliable[0] = Listener
 			for Index, Arguments in Queue.Reliable[0] do
 				Listener(table.unpack(Arguments))
@@ -790,6 +889,181 @@ local Returns = table.freeze({
 		FireExcept = function(Except: Player, Value: { ServerHz: number, ServerWorstMs: number }): ()
 			Load()
 			SerdesFunctions.WriteEVENT_DevStats(Value)
+			local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
+			for _, Player in Players:GetPlayers() do
+				if Player == Except then
+					continue
+				end
+				Load(PlayersMap[Player])
+				local Position = Allocate(Size)
+				buffer.copy(SendBuffer, Position, Buffer, 0, Size)
+				table.move(Instances, 1, #Instances, #SendInstances + 1, SendInstances)
+				PlayersMap[Player] = Save()
+			end
+		end,
+	},
+	EnemyHit = {
+		Fire = function(Player: Player, Value: { Shooter: Player, Enemy: number, Damage: number, At: Vector3, Killed: boolean }): ()
+			Load(PlayersMap[Player])
+			SerdesFunctions.WriteEVENT_EnemyHit(Value)
+			PlayersMap[Player] = Save()
+		end,
+		FireAll = function(Value: { Shooter: Player, Enemy: number, Damage: number, At: Vector3, Killed: boolean }): ()
+			Load()
+			SerdesFunctions.WriteEVENT_EnemyHit(Value)
+			local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
+			for _, Player in Players:GetPlayers() do
+				Load(PlayersMap[Player])
+				local Position = Allocate(Size)
+				buffer.copy(SendBuffer, Position, Buffer, 0, Size)
+				table.move(Instances, 1, #Instances, #SendInstances + 1, SendInstances)
+				PlayersMap[Player] = Save()
+			end
+		end,
+		FireList = function(List: {Player}, Value: { Shooter: Player, Enemy: number, Damage: number, At: Vector3, Killed: boolean }): ()
+			Load()
+			SerdesFunctions.WriteEVENT_EnemyHit(Value)
+			local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
+			for _, Player in List do
+				Load(PlayersMap[Player])
+				local Position = Allocate(Size)
+				buffer.copy(SendBuffer, Position, Buffer, 0, Size)
+				table.move(Instances, 1, #Instances, #SendInstances + 1, SendInstances)
+				PlayersMap[Player] = Save()
+			end
+		end,
+		FireExcept = function(Except: Player, Value: { Shooter: Player, Enemy: number, Damage: number, At: Vector3, Killed: boolean }): ()
+			Load()
+			SerdesFunctions.WriteEVENT_EnemyHit(Value)
+			local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
+			for _, Player in Players:GetPlayers() do
+				if Player == Except then
+					continue
+				end
+				Load(PlayersMap[Player])
+				local Position = Allocate(Size)
+				buffer.copy(SendBuffer, Position, Buffer, 0, Size)
+				table.move(Instances, 1, #Instances, #SendInstances + 1, SendInstances)
+				PlayersMap[Player] = Save()
+			end
+		end,
+	},
+	EnemyStrike = {
+		Fire = function(Player: Player, Value: { Zone: ("Cockpit" | "Front" | "Core" | "ArmR" | "ArmL" | "Legs"), Damage: number, From: Vector3 }): ()
+			Load(PlayersMap[Player])
+			SerdesFunctions.WriteEVENT_EnemyStrike(Value)
+			PlayersMap[Player] = Save()
+		end,
+		FireAll = function(Value: { Zone: ("Cockpit" | "Front" | "Core" | "ArmR" | "ArmL" | "Legs"), Damage: number, From: Vector3 }): ()
+			Load()
+			SerdesFunctions.WriteEVENT_EnemyStrike(Value)
+			local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
+			for _, Player in Players:GetPlayers() do
+				Load(PlayersMap[Player])
+				local Position = Allocate(Size)
+				buffer.copy(SendBuffer, Position, Buffer, 0, Size)
+				table.move(Instances, 1, #Instances, #SendInstances + 1, SendInstances)
+				PlayersMap[Player] = Save()
+			end
+		end,
+		FireList = function(List: {Player}, Value: { Zone: ("Cockpit" | "Front" | "Core" | "ArmR" | "ArmL" | "Legs"), Damage: number, From: Vector3 }): ()
+			Load()
+			SerdesFunctions.WriteEVENT_EnemyStrike(Value)
+			local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
+			for _, Player in List do
+				Load(PlayersMap[Player])
+				local Position = Allocate(Size)
+				buffer.copy(SendBuffer, Position, Buffer, 0, Size)
+				table.move(Instances, 1, #Instances, #SendInstances + 1, SendInstances)
+				PlayersMap[Player] = Save()
+			end
+		end,
+		FireExcept = function(Except: Player, Value: { Zone: ("Cockpit" | "Front" | "Core" | "ArmR" | "ArmL" | "Legs"), Damage: number, From: Vector3 }): ()
+			Load()
+			SerdesFunctions.WriteEVENT_EnemyStrike(Value)
+			local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
+			for _, Player in Players:GetPlayers() do
+				if Player == Except then
+					continue
+				end
+				Load(PlayersMap[Player])
+				local Position = Allocate(Size)
+				buffer.copy(SendBuffer, Position, Buffer, 0, Size)
+				table.move(Instances, 1, #Instances, #SendInstances + 1, SendInstances)
+				PlayersMap[Player] = Save()
+			end
+		end,
+	},
+	EnemyExploded = {
+		Fire = function(Player: Player, Value: { At: Vector3, Radius: number }): ()
+			Load()
+			SerdesFunctions.WriteEVENT_EnemyExploded(Value)
+			local Buffer = buffer.create(SendCursor)
+			buffer.copy(Buffer, 0, SendBuffer, 0, SendCursor)
+			Unreliable:FireClient(Player, Buffer, SendInstances)
+		end,
+		FireAll = function(Value: { At: Vector3, Radius: number }): ()
+			Load()
+			SerdesFunctions.WriteEVENT_EnemyExploded(Value)
+			local Buffer = buffer.create(SendCursor)
+			buffer.copy(Buffer, 0, SendBuffer, 0, SendCursor)
+			Unreliable:FireAllClients(Buffer, SendInstances)
+		end,
+		FireList = function(List: {Player}, Value: { At: Vector3, Radius: number }): ()
+			Load()
+			SerdesFunctions.WriteEVENT_EnemyExploded(Value)
+			local Buffer = buffer.create(SendCursor)
+			buffer.copy(Buffer, 0, SendBuffer, 0, SendCursor)
+			for _, Player in List do
+				Unreliable:FireClient(Player, Buffer, SendInstances)
+			end
+		end,
+		FireExcept = function(Except: Player, Value: { At: Vector3, Radius: number }): ()
+			Load()
+			SerdesFunctions.WriteEVENT_EnemyExploded(Value)
+			local Buffer = buffer.create(SendCursor)
+			buffer.copy(Buffer, 0, SendBuffer, 0, SendCursor)
+			for _, Player in Players:GetPlayers() do
+				if Player == Except then
+					continue
+				end
+				Unreliable:FireClient(Player, Buffer, SendInstances)
+			end
+		end,
+	},
+	MissionLine = {
+		Fire = function(Player: Player, Value: { Prefix: string, Text: string, Alarm: boolean }): ()
+			Load(PlayersMap[Player])
+			SerdesFunctions.WriteEVENT_MissionLine(Value)
+			PlayersMap[Player] = Save()
+		end,
+		FireAll = function(Value: { Prefix: string, Text: string, Alarm: boolean }): ()
+			Load()
+			SerdesFunctions.WriteEVENT_MissionLine(Value)
+			local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
+			for _, Player in Players:GetPlayers() do
+				Load(PlayersMap[Player])
+				local Position = Allocate(Size)
+				buffer.copy(SendBuffer, Position, Buffer, 0, Size)
+				table.move(Instances, 1, #Instances, #SendInstances + 1, SendInstances)
+				PlayersMap[Player] = Save()
+			end
+		end,
+		FireList = function(List: {Player}, Value: { Prefix: string, Text: string, Alarm: boolean }): ()
+			Load()
+			SerdesFunctions.WriteEVENT_MissionLine(Value)
+			local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
+			for _, Player in List do
+				Load(PlayersMap[Player])
+				local Position = Allocate(Size)
+				buffer.copy(SendBuffer, Position, Buffer, 0, Size)
+				table.move(Instances, 1, #Instances, #SendInstances + 1, SendInstances)
+				PlayersMap[Player] = Save()
+			end
+		end,
+		FireExcept = function(Except: Player, Value: { Prefix: string, Text: string, Alarm: boolean }): ()
+			Load()
+			SerdesFunctions.WriteEVENT_MissionLine(Value)
 			local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
 			for _, Player in Players:GetPlayers() do
 				if Player == Except then

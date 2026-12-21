@@ -30,6 +30,7 @@ local RocketController = require(script.Parent.RocketController)
 local ShotGroups = require(ReplicatedStorage.Shared.Simulation.ShotGroups)
 local SoundController = require(script.Parent.SoundController)
 local Sounds = require(ReplicatedStorage.Shared.Data.Sounds)
+local Teams = require(ReplicatedStorage.Shared.Teams)
 local Weapons = require(ReplicatedStorage.Shared.Data.Weapons)
 
 local WeaponController = {}
@@ -118,6 +119,23 @@ local function fireShot(character: Model, root: BasePart, shot: number)
 	if folder == nil or folder.Name ~= "Hitbox" or zone == nil then
 		return
 	end
+	-- An enemy (EnemyService): its hitbox names it.
+	local enemyId = hitbox:GetAttribute("EnemyId")
+	if type(enemyId) == "number" then
+		local enemy = folder.Parent
+		if enemy and enemy:IsA("Model") then
+			Net.ShotReport.Fire({
+				Shot = shot,
+				Origin = origin,
+				Direction = direction,
+				Target = nil,
+				Enemy = enemyId,
+				Seen = enemy:GetPivot().Position,
+				Zone = zone,
+			})
+		end
+		return
+	end
 	local target: Player? = nil
 	for _, other in Players:GetPlayers() do
 		local otherFrame = Frames.of(other)
@@ -130,6 +148,10 @@ local function fireShot(character: Model, root: BasePart, shot: number)
 	if target == nil or targetRoot == nil then
 		return
 	end
+	-- Friendly fire is off (Shared/Teams): an ally takes no damage, so no tint and no report.
+	if Teams.allies(player, target) then
+		return
+	end
 	local integrity = target:GetAttribute("Integrity")
 	if type(integrity) == "number" and integrity > 0 then
 		tint(target, zone, zone == "Cockpit" or zone == "Core", result.Position)
@@ -139,6 +161,7 @@ local function fireShot(character: Model, root: BasePart, shot: number)
 		Origin = origin,
 		Direction = direction,
 		Target = target,
+		Enemy = nil,
 		Seen = targetRoot.Position,
 		Zone = zone,
 	})
@@ -299,12 +322,27 @@ local function onHit(value: { Shooter: Player, Victim: Player, Zone: HitZones.Zo
 	end
 end
 
+-- This player's shot or rocket hit an enemy (EnemyService): the same marker and sound as on a
+-- Frame, and the kill marker when it went down.
+local function onEnemyHit(value: { Shooter: Player, Enemy: number, Damage: number, At: Vector3, Killed: boolean })
+	if value.Shooter ~= player then
+		return
+	end
+	flash(CFrame.new(value.At), Vector3.one * 0.8, SPARK_COLOR, SPARK_TIME)
+	CombatFeedback.confirmHit(false)
+	SoundController.play(Sounds.HIT, nil, 1)
+	if value.Killed then
+		CombatFeedback.confirmKill()
+	end
+end
+
 function WeaponController.Init() end
 
 function WeaponController.Start()
 	RunService:BindToRenderStep("WeaponFx", Enum.RenderPriority.Camera.Value + 3, FrameBudget.wrap("WeaponFx", update))
 	Net.Hit.On(onHit)
 	Net.ShotFx.On(onShotFx)
+	Net.EnemyHit.On(onEnemyHit)
 end
 
 return WeaponController
