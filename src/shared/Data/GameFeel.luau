@@ -155,8 +155,13 @@ GameFeel.WALK_SWAY_SHARE = 0.45
 -- the eye as the Frame speeds up and swing ahead as it brakes, ACCEL_LAG studs per studs/s² of
 -- forward acceleration (eased at ACCEL_LAG_EASE, 1/s), at most ACCEL_LAG_MAX studs. Never turns
 -- them: the aim is untouched.
+-- The acceleration comes from the simulation's planned velocity eased at ACCEL_VELOCITY_EASE
+-- (1/s), not from the measured one: that arrives in 1/240 s physics steps, and its rate of change
+-- was noise that shook the weapon walking, most visibly on a diagonal (RAccess17's 2PT,
+-- 2026-12-21; measured: frame-to-frame weapon jitter 6.6 studs/s rms, 1.3 without the lag).
 GameFeel.ACCEL_LAG = 0.008
 GameFeel.ACCEL_LAG_EASE = 10
+GameFeel.ACCEL_VELOCITY_EASE = 8
 GameFeel.ACCEL_LAG_MAX = 0.5
 -- Shake added by each step at full run speed, by chassis class ("el Pesado pasos lentos con más
 -- sacudida").

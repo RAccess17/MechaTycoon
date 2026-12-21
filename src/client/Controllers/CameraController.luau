@@ -54,7 +54,7 @@ local yaw, pitch = 0, 0
 local smoothEye: Vector3? = nil -- the eye the camera draws from (CockpitCamera.EYE_FOLLOW)
 local lastTarget: Vector3? = nil -- where the Root put the eye last frame
 local eyeVelocity = Vector3.zero -- the Root's measured velocity, studs/s
-local lastEyeVelocity = Vector3.zero
+local lagVelocity = Vector3.zero -- the planned velocity, eased (GameFeel.ACCEL_VELOCITY_EASE)
 local accelLag = 0 -- studs the arms and weapon trail back by (GameFeel.ACCEL_LAG)
 local zoom = CockpitZoom.new()
 local steps = CameraFeel.newSteps()
@@ -191,13 +191,16 @@ local function feel(character: Model, root: BasePart, dt: number): (Vector3, num
 
 	-- Speeding up, the arms and weapon trail back toward the eye; braking, they swing ahead.
 	if dt > 0 then
-		local accel = (eyeVelocity - lastEyeVelocity) / dt
+		local vx, vz = root:GetAttribute(FrameSimulation.Attr.VelX), root:GetAttribute(FrameSimulation.Attr.VelZ)
+		local planned = Vector3.new(if type(vx) == "number" then vx else 0, 0, if type(vz) == "number" then vz else 0)
+		local eased = lagVelocity + (planned - lagVelocity) * (1 - math.exp(-GameFeel.ACCEL_VELOCITY_EASE * dt))
+		local accel = (eased - lagVelocity) / dt
+		lagVelocity = eased
 		local forward = Vector3.new(math.sin(-yaw), 0, -math.cos(yaw)) -- the view's flat forward
 		local wanted =
 			math.clamp(accel:Dot(forward) * GameFeel.ACCEL_LAG, -GameFeel.ACCEL_LAG_MAX, GameFeel.ACCEL_LAG_MAX)
 		accelLag += (wanted - accelLag) * (1 - math.exp(-GameFeel.ACCEL_LAG_EASE * dt))
 	end
-	lastEyeVelocity = eyeVelocity
 	weaponSway = CFrame.new(0, 0, accelLag) * weaponSway
 
 	local shots = root:GetAttribute(FrameSimulation.Attr.Shots)
