@@ -38,7 +38,13 @@ end
 
 local function Still(props: { integrity: number })
 	local clock = useClock()
-	return e(IntegrityPanel, { clock = clock, integrity = props.integrity, max = MAX })
+	return e(IntegrityPanel, {
+		clock = clock,
+		integrity = props.integrity,
+		max = MAX,
+		shield = if props.integrity >= MAX then 1200 else 500,
+		shieldMax = 1200,
+	})
 end
 
 local function row(y: number, child: any)

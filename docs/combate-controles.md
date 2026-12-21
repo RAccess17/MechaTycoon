@@ -157,11 +157,11 @@ Cada ranura aporta algo distinto al combate. La mano derecha lleva el Arma, el a
 
 ### Daño
 
-- **Escudo + Blindaje.** La Integridad del chasis se reparte en escudo (azul en el HUD) y casco o blindaje (naranja); la proporción se fija en la Fase 0. El escudo absorbe primero y se regenera tras 5 s sin recibir daño. El blindaje no se regenera durante la partida en PvP; en PvE hay estaciones de reparación.
+- **Escudo + Blindaje.** La Integridad del chasis se reparte en escudo (azul en el HUD) y casco o blindaje (naranja); 30 % de escudo y 70 % de casco (decidido por RAccess17 el 21 de diciembre de 2026; en un Medio, 1200 y 2800). El escudo absorbe primero y se regenera tras 5 s sin recibir daño; se llena entero en 4 s (`Data/Shield`). El blindaje no se regenera durante la partida en PvP; en PvE hay estaciones de reparación.
 - **Punto débil.** Una sola Integridad, pero cada zona del Armazón multiplica el daño de forma distinta (ver Zonas de impacto). El núcleo trasero es el punto débil y premia el flanqueo.
 - **Daño visible.** Al 50 % y 25 % de blindaje salen chispas y humo del Armazón, para que todos lean su estado sin barras.
 - **Tiempo para destruir (TTK) objetivo en PvP.** Unos 8 s (entre 7 y 9) con el Arma disparando sin parar al torso frontal. Las peleas de mechas deben durar lo suficiente para que el dash y el posicionamiento cuenten.
-- **Fuego amigo:** desactivado.
+- **Fuego amigo:** desactivado. En PvE, los del mismo escuadrón no se hacen daño entre sí con disparos, cohetes ni al caer encima, y tampoco ven marcador de impacto ni tinte (`Shared/Teams`; lo notó RAccess17 en el 2PT del hito 2, el 21 de diciembre de 2026). El cohete propio sí daña a quien lo dispara (su parte de autodaño). Fuera de una misión, como en `ArenaPrueba`, todos son enemigos.
 
 ### Zonas de impacto
 

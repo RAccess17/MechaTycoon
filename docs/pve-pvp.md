@@ -147,6 +147,16 @@ Reglas para los enemigos, alineadas con la spec de combate:
 - Escalado por jugadores: +60 % de vida y +40 % de enemigos por cada jugador extra del escuadrón.
 - Tres niveles de amenaza (I, II, III). Cada nivel sube vida, daño y número de enemigos, y mejora el botín. El nivel II se desbloquea al completar el I, y así sucesivamente.
 - Duración objetivo: de 8 a 12 minutos por partida.
+- **Versión del hito 2 de la Fase 1** (21 de diciembre de 2026; números en `Data/Missions` y `Data/Enemies`):
+  - **Contenido:** 3 oleadas de solo drones (6, 10 y 14) en amenaza I, para jugar la misión entera antes de ampliarla a 10 oleadas en el hito 5.
+  - **Escuadrón:** el primero que mantiene DESPLEGAR en la plataforma de la base abre el escuadrón. Los demás tienen 20 s para unirse, hasta 4. Hay una sola misión a la vez por servidor; con una en curso, la plataforma lo avisa.
+  - **Despliegue:** todos caen en la arena. La primera oleada llega a los 6 s, y entre oleadas hay 20 s de pausa.
+  - **Relé:** 6000 de Integridad.
+  - **Reapariciones:** 2 por jugador. Sin ellas, mira su chatarra hasta el final.
+  - **Final:** la misión falla si el Relé cae o si nadie del escuadrón puede seguir peleando. A los 8 s del resultado todos vuelven a su bahía a pie. El botín llega en el hito 3.
+  - **Dron de enjambre:** 200 de vida (eran 300; RAccess17 la bajó tras su 2PT del 21 de diciembre de 2026, porque ni un cohete lo destruía de un impacto), 40 studs/s en crucero y 70 en picada, vuela a 16 studs del suelo. Se lanza contra un Armazón desde 90 studs y explota a 8 de su centro: 350 a ese Armazón y a nadie más, o 250 al Relé. En picada solo gira 100°/s, así que un dash lo esquiva. Si falla, se rinde a los 2,5 s y espera 2 s.
+  - **Juego limpio aplicado:** tiempo de reacción de 0,7 s (+0,5 s si viene por detrás del piloto) y 3 drones a la vez como máximo por jugador. Los demás rodean al jugador a 55 studs o van a por el Relé, según una preferencia distinta para cada dron.
+  - **Arena provisional** (`Workspace.ArenaRele`, en el place): ver [dirección de arte](direccion-arte.md).
 
 ### Módulos de misión
 

@@ -21,6 +21,9 @@ Tokens.color = table.freeze({
 	hudVacio = Color3.fromHex("2A2017"),
 	hudDanoReciente = Color3.fromHex("FFE3CF"),
 	hudContorno = Color3.fromHex("C98A5E"),
+	-- The shield's bar, as in the mock-up: lit and empty.
+	hudEscudo = Color3.fromHex("9FD3EE"),
+	hudEscudoVacio = Color3.fromHex("1F3A47"),
 })
 
 Tokens.font = table.freeze({

@@ -3,7 +3,9 @@
 -- docs/mockups/hud-cabina.html). Floating over the view, with no box, title or numbers: the
 -- Frame's silhouette, which empties from the bottom up with Integrity and flashes red where the
 -- last hit struck, and to its right the hull bar in segments with a recent-damage mark that
--- drains late. Phase 0 has no shield yet (docs/fases.md), so its bar and contour are left out.
+-- drains late. Above it, the shield's thinner bar (Data/Shield), whose last segment is a tall
+-- block at the end of both bars that lights only with the shield full. The silhouette's blue
+-- shield contour is still to come.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -19,8 +21,10 @@ export type ZoneHit = { zone: HitZones.Zone, at: number }
 
 export type Props = {
 	clock: any, -- binding of os.clock() (Hooks/useClock)
-	integrity: number,
+	integrity: number, -- the hull
 	max: number,
+	shield: number?,
+	shieldMax: number?,
 	hit: ZoneHit?,
 }
 
@@ -30,6 +34,10 @@ local SEGMENT_HEIGHT = 24
 local GAP = Tokens.space.s4
 local BAR_WIDTH = SEGMENTS * SEGMENT_WIDTH + (SEGMENTS - 1) * GAP
 local SILHOUETTE_WIDTH, SILHOUETTE_HEIGHT = 80, 104
+local SHIELD_SEGMENTS = 19
+local SHIELD_HEIGHT = 12
+local SHIELD_BLOCK = 14 -- the tall last block, lit only with the shield full
+local SHIELD_SEGMENT_WIDTH = (BAR_WIDTH - SHIELD_BLOCK - SHIELD_SEGMENTS * GAP) / SHIELD_SEGMENTS
 
 -- The silhouette, seen from behind like the player's own Frame (its left arm on the left): one
 -- block per piece, and the zones that light it. Drawn from RAccess17's sketch (2026-12-17):
@@ -189,10 +197,42 @@ local function IntegrityPanel(props: Props)
 		})
 	end
 
+	local shieldBar: { [string]: any }? = nil
+	local shieldMax = props.shieldMax or 0
+	if shieldMax > 0 then
+		local shieldShare = math.clamp((props.shield or 0) / shieldMax, 0, 1)
+		local shieldLit = math.ceil(shieldShare * SHIELD_SEGMENTS - 1e-6)
+		local segments: { [string]: any } = {}
+		for i = 1, SHIELD_SEGMENTS do
+			segments["Segment" .. i] = e("Frame", {
+				Position = UDim2.fromOffset((i - 1) * (SHIELD_SEGMENT_WIDTH + GAP), 0),
+				Size = UDim2.fromOffset(SHIELD_SEGMENT_WIDTH, SHIELD_HEIGHT),
+				BorderSizePixel = 0,
+				BackgroundColor3 = if i <= shieldLit then color.hudEscudo else color.hudEscudoVacio,
+			}, { Shadow = shadow() })
+		end
+		shieldBar = segments
+	end
+	local full = shieldMax > 0 and (props.shield or 0) >= shieldMax
+	local barsLeft = SILHOUETTE_WIDTH + Tokens.space.s8
+	local barsTop = SILHOUETTE_HEIGHT - SEGMENT_HEIGHT - GAP - SHIELD_HEIGHT
+
 	return e("Frame", {
 		Size = UDim2.fromOffset(SILHOUETTE_WIDTH + Tokens.space.s8 + BAR_WIDTH, SILHOUETTE_HEIGHT),
 		BackgroundTransparency = 1,
 	}, {
+		Shield = shieldBar and e("Frame", {
+			Position = UDim2.fromOffset(barsLeft, barsTop),
+			Size = UDim2.fromOffset(BAR_WIDTH - SHIELD_BLOCK - GAP, SHIELD_HEIGHT),
+			BackgroundTransparency = 1,
+		}, shieldBar),
+		ShieldFull = shieldBar and e("Frame", {
+			Position = UDim2.fromOffset(barsLeft + BAR_WIDTH - SHIELD_BLOCK, barsTop),
+			Size = UDim2.fromOffset(SHIELD_BLOCK, SHIELD_HEIGHT + GAP + SEGMENT_HEIGHT),
+			BackgroundColor3 = if full then color.hudEscudo else color.hudEscudoVacio,
+			BorderSizePixel = 0,
+			ZIndex = 2,
+		}, { Shadow = shadow() }),
 		Silhouette = e("Frame", {
 			Size = UDim2.fromOffset(SILHOUETTE_WIDTH, SILHOUETTE_HEIGHT),
 			BackgroundTransparency = 1,
