@@ -163,6 +163,18 @@ GameFeel.ACCEL_LAG = 0.008
 GameFeel.ACCEL_LAG_EASE = 10
 GameFeel.ACCEL_VELOCITY_EASE = 8
 GameFeel.ACCEL_LAG_MAX = 0.5
+-- The weight of the arms and weapon on a turn of the view (own cockpit only, Logic/LookSway; asked
+-- by RAccess17 on 2026-12-21): they trail LAG radians behind per radian/s of turn, at most MAX,
+-- bank ROLL of the sideways trail, and come back when the turn stops. The aim is untouched: shots
+-- still go where the crosshair is.
+GameFeel.LOOK_SWAY = table.freeze({
+	lag = 0.025,
+	max = math.rad(5),
+	rateEase = 12,
+	ease = 14,
+	roll = 0.6,
+	snap = 0.5,
+})
 -- Shake added by each step at full run speed, by chassis class ("el Pesado pasos lentos con más
 -- sacudida").
 GameFeel.STEP_SHAKE = table.freeze({

@@ -36,6 +36,7 @@ local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulat
 local Frames = require(ReplicatedStorage.Shared.Frames)
 local GameFeel = require(ReplicatedStorage.Shared.Data.GameFeel)
 local InputTuning = require(ReplicatedStorage.Shared.Data.InputTuning)
+local LookSway = require(ReplicatedStorage.Shared.Logic.LookSway)
 local MechaParts = require(ReplicatedStorage.Shared.Data.MechaParts)
 local Recoil = require(ReplicatedStorage.Shared.Logic.Recoil)
 local ShotGroups = require(ReplicatedStorage.Shared.Simulation.ShotGroups)
@@ -58,6 +59,7 @@ local lastTarget: Vector3? = nil -- where the Root put the eye last frame
 local eyeVelocity = Vector3.zero -- the Root's measured velocity, studs/s
 local lagVelocity = Vector3.zero -- the planned velocity, eased (GameFeel.ACCEL_VELOCITY_EASE)
 local accelLag = 0 -- studs the arms and weapon trail back by (GameFeel.ACCEL_LAG)
+local lookSway = LookSway.new() -- the arms and weapon trailing a turn of the view (GameFeel.LOOK_SWAY)
 local zoom = CockpitZoom.new()
 local steps = CameraFeel.newSteps()
 local shake = CameraFeel.newShake()
@@ -88,6 +90,7 @@ local function trackOwnFrame(character: Model)
 		yaw, pitch = y, 0
 	end
 	zoom = CockpitZoom.new()
+	lookSway = LookSway.new()
 	steps = CameraFeel.newSteps()
 	shake = CameraFeel.newShake()
 	recoil = Recoil.new()
@@ -204,6 +207,9 @@ local function feel(character: Model, root: BasePart, dt: number): (Vector3, num
 		accelLag += (wanted - accelLag) * (1 - math.exp(-GameFeel.ACCEL_LAG_EASE * dt))
 	end
 	weaponSway = CFrame.new(0, 0, accelLag) * weaponSway
+	-- Turning, the arms and weapon trail behind the view and bank (Logic/LookSway).
+	local trailYaw, trailPitch, trailRoll = LookSway.step(lookSway, yaw, pitch, dt, GameFeel.LOOK_SWAY)
+	weaponSway = CFrame.Angles(trailPitch, trailYaw, trailRoll) * weaponSway
 
 	local shots = root:GetAttribute(FrameSimulation.Attr.Shots)
 	local count = if type(shots) == "number" then shots else 0
