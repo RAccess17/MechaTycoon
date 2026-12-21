@@ -2,8 +2,9 @@
 -- Development commands that are not a stress test. "/arma lanzacohetes" (or "rifle") rebuilds
 -- the caller's Frame with that weapon, to try weapons before the Hangar exists (decided by
 -- RAccess17 on 2026-12-15). Nothing is saved: the profile and its parts stay as they are.
--- "/base" takes the caller back to their bay on foot, until missions end on their own and send
--- them back (Phase 1, milestone 2).
+-- "/base" takes the caller back to their bay on foot. "/mision" starts the Relay Defense now
+-- instead of waiting SQUAD_WINDOW seconds for others to join. "/oleada 30" adds that many drones
+-- to the running mission (up to the 30 alive cap), to measure a full swarm on a phone.
 -- Like /prueba, the command only exists in Studio or on a test place from Data/DevAccess.
 
 local Players = game:GetService("Players")
@@ -14,6 +15,7 @@ local TextChatService = game:GetService("TextChatService")
 local DeployService = require(script.Parent.DeployService)
 local DevAccess = require(ReplicatedStorage.Shared.Data.DevAccess)
 local MechaParts = require(ReplicatedStorage.Shared.Data.MechaParts)
+local MissionService = require(script.Parent.MissionService)
 local StressTest = require(ReplicatedStorage.Shared.Logic.StressTest)
 
 local DevService = {}
@@ -50,6 +52,26 @@ local function onBaseCommand(source: TextSource, _text: string)
 	DeployService.toBase(player)
 end
 
+local function onMissionCommand(source: TextSource, _text: string)
+	local player = Players:GetPlayerByUserId(source.UserId)
+	if player == nil or not StressTest.allowed(DevAccess, player.UserId, RunService:IsStudio()) then
+		return
+	end
+	MissionService.startNow(player)
+end
+
+local function onSwarmCommand(source: TextSource, text: string)
+	local player = Players:GetPlayerByUserId(source.UserId)
+	if player == nil or not StressTest.allowed(DevAccess, player.UserId, RunService:IsStudio()) then
+		return
+	end
+	local count = tonumber(string.match(text, "^%S+%s+(%d+)")) or 30
+	local spawned = MissionService.swarm(math.clamp(count, 1, 30))
+	if spawned == 0 then
+		warn("[DevService] /oleada: no mission running (start one with /mision), or 30 enemies already alive")
+	end
+end
+
 function DevService.Init() end
 
 function DevService.Start()
@@ -66,6 +88,16 @@ function DevService.Start()
 	baseCommand.PrimaryAlias = "/base"
 	baseCommand.Triggered:Connect(onBaseCommand)
 	baseCommand.Parent = TextChatService
+	local missionCommand = Instance.new("TextChatCommand")
+	missionCommand.Name = "MissionCommand"
+	missionCommand.PrimaryAlias = "/mision"
+	missionCommand.Triggered:Connect(onMissionCommand)
+	missionCommand.Parent = TextChatService
+	local swarmCommand = Instance.new("TextChatCommand")
+	swarmCommand.Name = "SwarmCommand"
+	swarmCommand.PrimaryAlias = "/oleada"
+	swarmCommand.Triggered:Connect(onSwarmCommand)
+	swarmCommand.Parent = TextChatService
 end
 
 return DevService

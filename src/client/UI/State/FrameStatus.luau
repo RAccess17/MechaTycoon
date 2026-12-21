@@ -11,8 +11,10 @@ local Charm = require(ReplicatedStorage.Packages.Charm)
 local FrameStatus = {}
 
 export type Status = {
-	integrity: number,
+	integrity: number, -- the hull
 	integrityMax: number,
+	shield: number,
+	shieldMax: number,
 	weaponName: string,
 	ammo: number,
 	magazine: number,

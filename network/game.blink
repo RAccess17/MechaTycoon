@@ -22,8 +22,9 @@ event ShotReport {
 		Shot: u16, -- the shot id from the Frame's Shots attribute
 		Origin: vector, -- the ray the shooter's screen fired, spread included
 		Direction: vector,
-		Target: Instance(Player),
-		Seen: vector, -- where the shooter saw the target's Root
+		Target: Instance(Player)?, -- a Frame's pilot, or nil for an enemy
+		Enemy: u16?, -- an enemy's id (its hitbox's EnemyId attribute), or nil for a Frame
+		Seen: vector, -- where the shooter saw the target's Root (an enemy's pivot)
 		Zone: Zone, -- for the instant marker only; the server decides the zone
 	},
 }
@@ -127,5 +128,55 @@ event DevStats {
 	Data: struct {
 		ServerHz: f32,
 		ServerWorstMs: f32,
+	},
+}
+
+-- PvE (docs/pve-pvp.md). An enemy took damage from a player, to everyone: the shooter's hit
+-- marker and, when `Killed`, kill marker.
+event EnemyHit {
+	From: Server,
+	Type: Reliable,
+	Call: SingleSync,
+	Data: struct {
+		Shooter: Instance(Player),
+		Enemy: u16,
+		Damage: u16,
+		At: vector,
+		Killed: boolean,
+	},
+}
+
+-- An enemy hit a Frame, to its pilot only: the damage direction and the struck zone.
+event EnemyStrike {
+	From: Server,
+	Type: Reliable,
+	Call: SingleSync,
+	Data: struct {
+		Zone: Zone,
+		Damage: u16,
+		From: vector,
+	},
+}
+
+-- A drone blew up (on a Frame, on the Relay or shot down), to everyone: draw the blast.
+event EnemyExploded {
+	From: Server,
+	Type: Unreliable,
+	Call: SingleSync,
+	Data: struct {
+		At: vector,
+		Radius: f32,
+	},
+}
+
+-- A line of the mission for the squad's system log (MissionService): "SYS · OLEADA 2/3".
+event MissionLine {
+	From: Server,
+	Type: Reliable,
+	Call: SingleSync,
+	Data: struct {
+		Prefix: string,
+		Text: string,
+		Alarm: boolean,
 	},
 }
