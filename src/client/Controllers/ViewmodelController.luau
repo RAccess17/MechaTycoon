@@ -25,6 +25,7 @@ local Workspace = game:GetService("Workspace")
 local ArmPose = require(ReplicatedStorage.Shared.Simulation.ArmPose)
 local Destruction = require(ReplicatedStorage.Shared.Data.Destruction)
 local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
+local Frames = require(ReplicatedStorage.Shared.Frames)
 local WeaponPoses = require(ReplicatedStorage.Shared.Data.WeaponPoses)
 
 local ViewmodelController = {}
@@ -200,7 +201,7 @@ end
 -- Keeps the copy current and moves it onto the camera; MechaFxController calls this each frame
 -- before posing it. Returns the copy and its eye (in its Root's space), or nil with no Frame.
 function ViewmodelController.step(): (Model?, Vector3?)
-	local character = Players.LocalPlayer.Character
+	local character = Frames.of(Players.LocalPlayer)
 	local root = character and character.PrimaryPart
 	local camera = Workspace.CurrentCamera
 	-- Destroyed: the camera is outside the cockpit (CameraController), so no copy.

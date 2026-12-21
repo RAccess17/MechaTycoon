@@ -14,9 +14,11 @@
 -- the right hand's Agarre. Tactical and Shoulder stay code-built boxes on Montaje_Tactico
 -- and Anclaje_Hombro until their models exist.
 
+local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
+local Frames = require(ReplicatedStorage.Shared.Frames)
 local HitZones = require(ReplicatedStorage.Shared.Data.HitZones)
 local MechaParts = require(ReplicatedStorage.Shared.Data.MechaParts)
 local ShotGroups = require(ReplicatedStorage.Shared.Simulation.ShotGroups)
@@ -51,6 +53,7 @@ export type Spec = {
 	slots: { [string]: string },
 	weight: number,
 	at: CFrame, -- where the Frame's feet stand
+	arriving: boolean?, -- drops from the sky until it lands (Data/Deploy, FrameSimulation)
 }
 
 local function asset(path: string): Model?
@@ -320,6 +323,8 @@ function FrameBuilder.build(spec: Spec): (Model?, string?)
 	root:SetAttribute(Attr.Shots, 0)
 	local stats = FrameSimulation.statsFor(root)
 	root:SetAttribute(Attr.Charges, if stats then stats.dashCharges else 0)
+	root:SetAttribute(Attr.Arriving, spec.arriving == true)
+	CollectionService:AddTag(frame, Frames.TAG)
 
 	return frame, nil
 end

@@ -1,5 +1,6 @@
 --!strict
--- Mounts the cockpit HUD (UI/Hud) in its own ScreenGui. The HUD only reads state
+-- Mounts the HUD (UI/Hud) in its own ScreenGui: the cockpit HUD in a Frame, the base HUD on
+-- foot (UI/State/BaseStatus, copied here every frame from the Player). The HUD only reads state
 -- (UI/State/CombatFeedback, filled from the server's events by WeaponController, and
 -- UI/State/FrameStatus, copied here every frame from the player's Frame) and reports the touch
 -- controls to InputController and CameraController.
@@ -8,15 +9,18 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local BaseStatus = require(script.Parent.Parent.UI.State.BaseStatus)
 local CameraController = require(script.Parent.CameraController)
 local FrameBudget = require(script.Parent.Parent.FrameBudget)
 local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
 local FrameStatus = require(script.Parent.Parent.UI.State.FrameStatus)
+local Frames = require(ReplicatedStorage.Shared.Frames)
 local Hud = require(script.Parent.Parent.UI.Hud)
 local InputController = require(script.Parent.InputController)
 local MechaParts = require(ReplicatedStorage.Shared.Data.MechaParts)
 local React = require(ReplicatedStorage.Packages.React)
 local ReactRoblox = require(ReplicatedStorage.Packages.ReactRoblox)
+local StationPromptController = require(script.Parent.StationPromptController)
 local Weapons = require(ReplicatedStorage.Shared.Data.Weapons)
 
 local Attr = FrameSimulation.Attr
@@ -33,7 +37,7 @@ end
 -- server built it).
 local function read(): FrameStatus.Status?
 	local player = Players.LocalPlayer
-	local character = player.Character
+	local character = Frames.of(player)
 	local root = character and character.PrimaryPart
 	if root == nil then
 		return nil
@@ -76,12 +80,25 @@ function HudController.Start()
 		Enum.RenderPriority.Last.Value,
 		FrameBudget.wrap("Hud", function()
 			FrameStatus.set(read())
+			local player = Players.LocalPlayer
+			local onFoot = player.Character ~= nil and Frames.of(player) == nil
+			if BaseStatus.onFoot() ~= onFoot then
+				BaseStatus.onFoot(onFoot)
+			end
+			local bay = player:GetAttribute("Bay") -- BayService
+			BaseStatus.setWallet({
+				bay = if type(bay) == "number" then bay else nil,
+				credits = number(player, "Credits"), -- DataService
+				isotopes = number(player, "Isotopes"),
+			})
 		end)
 	)
 	ReactRoblox.createRoot(gui):render(React.createElement(Hud, {
 		bindButton = InputController.setButton,
 		onStick = InputController.setStick,
 		onLook = CameraController.addTouchLook,
+		onPromptPress = StationPromptController.press,
+		onPromptRelease = StationPromptController.release,
 	}))
 end
 

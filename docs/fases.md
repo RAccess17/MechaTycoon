@@ -68,7 +68,7 @@ Objetivo: un Armazón gris que camina, corre, hace dash y dispara con Server Aut
 
 Objetivo: el loop completo (hangar → despliegue → defensa → botín → Taller) con las 15 piezas.
 
-- [ ] Base común: 6 bahías (Package repetido), patio con Taller, campo de tiro, plataforma de despliegue y tienda (vacía); asignación de bahía al entrar. ([arte](direccion-arte.md#entornos), [economía](economia.md#la-base))
+- [ ] Base común: 6 bahías (un modelo de `assets/` clonado 6 veces, en lugar de un Package; RAccess17, 21 de diciembre de 2026), patio con Taller, campo de tiro, plataforma de despliegue y tienda (vacía); asignación de bahía al entrar. **Hito 1** (rama `phase1/base-and-deploy`): blockout del mapa y de la bahía, asignación de bahía, Armazón de vitrina, avatar a pie, HUD de base y plataforma de despliegue con su aviso propio. Faltan el Taller y el campo de tiro con función. ([arte](direccion-arte.md#entornos), [economía](economia.md#la-base))
 - [ ] Services: `BayService`, `WorkshopService`, `LoadoutService`, `DeployService`, `MissionService`, `LootService`, `CombatService`. ([arquitectura](arquitectura-tecnica.md))
 - [ ] Las 15 piezas en `src/shared/Data/MechaParts.luau` y sus modelos (blockout de Claude, detalle de RAccess17); 3 cabinas interiores. ([mechas](mechas-y-partes.md#partes-del-mvp))
 - [ ] Tácticos MVP: Camuflaje (Ligero), Repulsor (Medio), Escudo de Placa (Pesado). Hombros MVP: Microcohetes (con fijación), Cañón de Pulso, Mortero. Escopeta Pesada y Lanzacohetes.
@@ -77,7 +77,7 @@ Objetivo: el loop completo (hangar → despliegue → defensa → botín → Tal
 - [ ] Misión de Defensa del Relé: 10 oleadas, amenazas I a III, drones, torretas, mecha ligero hostil, estaciones de reparación, 2 reapariciones, escuadrón de hasta 4, Módulos de misión. ([PvE](pve-pvp.md#pve))
 - [ ] Botín en servidor: Créditos, Isótopos, planos por amenaza, lástima (a la 5.ª), duplicado = 5 Isótopos, participación mínima, plano Especial seguro en la primera misión. ([economía](economia.md#botín-por-actividad))
 - [ ] UI con react-lua + Charm + Styling: tokens, temas Base y Cabina, catálogo de componentes con stories, HUD de cabina según el mock-up final, Informe de misión, HUD de base, Taller, Hangar, Despliegue, Ajustes. ([UI/UX](ui-ux.md))
-- [ ] Llegada del Armazón (caída) y destrucción en tercera persona.
+- [ ] Llegada del Armazón (caída) y destrucción en tercera persona. **Hito 1:** la caída está hecha (estado `Arriving` en la simulación, golpe al aterrizar, estela y polvo; ver [combate](combate-controles.md)). Caer encima de otro Armazón lo destruye al instante; no hay daño de área ni empuje (RAccess17, 21 de diciembre de 2026).
 - [ ] Presets de iluminación por zona; AnalyticsService para la economía.
 - [ ] Tutorial: primer despliegue antes del minuto 2.
 

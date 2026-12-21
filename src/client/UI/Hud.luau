@@ -9,6 +9,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local ArmamentPanel = require(script.Parent.Components.ArmamentPanel)
+local BaseHud = require(script.Parent.Components.BaseHud)
+local BaseStatus = require(script.Parent.State.BaseStatus)
 local CombatFeedback = require(script.Parent.State.CombatFeedback)
 local DamageDirection = require(script.Parent.Components.DamageDirection)
 local DashCharges = require(script.Parent.Components.DashCharges)
@@ -16,6 +18,7 @@ local FrameStatus = require(script.Parent.State.FrameStatus)
 local IntegrityPanel = require(script.Parent.Components.IntegrityPanel)
 local React = require(ReplicatedStorage.Packages.React)
 local Reticle = require(script.Parent.Components.Reticle)
+local StationPrompt = require(script.Parent.Components.StationPrompt)
 local SystemLog = require(script.Parent.Components.SystemLog)
 local Tokens = require(script.Parent.Styles.Tokens)
 local TouchControls = require(script.Parent.Components.TouchControls)
@@ -28,6 +31,8 @@ export type Props = {
 	bindButton: (action: string, button: GuiButton?) -> (),
 	onStick: (direction: Vector2) -> (),
 	onLook: (delta: Vector2) -> (),
+	onPromptPress: () -> (),
+	onPromptRelease: () -> (),
 }
 
 local e = React.createElement
@@ -36,6 +41,8 @@ local e = React.createElement
 -- the stick and the button arc (docs/ui-ux.md, "Táctil": nothing important under the thumbs).
 local EDGE = Tokens.space.s48
 local TOUCH_LIFT = 544
+-- The station prompt sits low in the middle, above Roblox's own touch controls on foot.
+local PROMPT_LIFT = 192
 
 local function cameraForward(): (number, number)
 	local camera = Workspace.CurrentCamera
@@ -82,6 +89,9 @@ local function Hud(props: Props)
 	-- While destroyed the camera is outside (CameraController): only the system lines stay.
 	local frameStatus = useAtom(FrameStatus.status)
 	local status = if down then nil else frameStatus
+	local onFoot = useAtom(BaseStatus.onFoot)
+	local wallet = useAtom(BaseStatus.wallet)
+	local prompt = useAtom(BaseStatus.prompt)
 	local viewport = useViewport()
 	local scale = viewport.Y / Tokens.REFERENCE_HEIGHT
 	local bottom = if input == Enum.PreferredInput.Touch then TOUCH_LIFT else EDGE
@@ -92,10 +102,10 @@ local function Hud(props: Props)
 		BackgroundTransparency = 1,
 	}, {
 		Scale = e("UIScale", { Scale = scale }),
-		DamageDirection = if down
+		DamageDirection = if down or onFoot
 			then nil
 			else e(DamageDirection, { clock = clock, marks = marks, forward = cameraForward }),
-		Reticle = if down then nil else e(Reticle, { clock = clock, hit = hit, kill = kill }),
+		Reticle = if down or onFoot then nil else e(Reticle, { clock = clock, hit = hit, kill = kill }),
 		SystemLog = e(SystemLog, { clock = clock, scale = scale, lines = lines, down = down }),
 		Integrity = status and e("Frame", {
 			AnchorPoint = Vector2.new(0, 1),
@@ -138,7 +148,41 @@ local function Hud(props: Props)
 				reloadTime = status.reloadTime,
 			}),
 		}),
-		Touch = if input == Enum.PreferredInput.Touch and not down
+		Base = if onFoot
+			then e("Frame", {
+				Position = UDim2.fromOffset(EDGE, EDGE),
+				AutomaticSize = Enum.AutomaticSize.XY,
+				BackgroundTransparency = 1,
+			}, {
+				Panel = e(BaseHud, { bay = wallet.bay, credits = wallet.credits, isotopes = wallet.isotopes }),
+			})
+			else nil,
+		Prompt = if onFoot and prompt
+			then e("Frame", {
+				AnchorPoint = Vector2.new(0.5, 1),
+				Position = UDim2.new(0.5, 0, 1, -PROMPT_LIFT),
+				AutomaticSize = Enum.AutomaticSize.XY,
+				BackgroundTransparency = 1,
+			}, {
+				Tag = e(StationPrompt, {
+					objectText = prompt.objectText,
+					actionText = prompt.actionText,
+					keyLabel = prompt.keyLabel,
+					progress = clock:map(function(now: number)
+						local started = prompt.holdStartedAt
+						if started == nil or prompt.holdDuration <= 0 then
+							return 0
+						end
+						return (now - started) / prompt.holdDuration
+					end),
+					onPress = props.onPromptPress,
+					onRelease = props.onPromptRelease,
+				}),
+			})
+			else nil,
+		Touch = if input == Enum.PreferredInput.Touch
+				and not down
+				and not onFoot
 			then e(TouchControls, {
 				scale = scale,
 				bindButton = props.bindButton,

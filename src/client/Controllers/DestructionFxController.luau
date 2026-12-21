@@ -15,6 +15,7 @@ local Workspace = game:GetService("Workspace")
 local CombatFeedback = require(script.Parent.Parent.UI.State.CombatFeedback)
 local Destruction = require(ReplicatedStorage.Shared.Data.Destruction)
 local FrameBudget = require(script.Parent.Parent.FrameBudget)
+local Frames = require(ReplicatedStorage.Shared.Frames)
 local Net = require(ReplicatedStorage.Shared.Net.Client)
 local RocketController = require(script.Parent.RocketController)
 
@@ -203,8 +204,9 @@ local function shatter(player: Player, frame: Model, at: Vector3)
 	local p = Destruction.PIECES
 	local ignore: { Instance } = { holder }
 	for _, other in Players:GetPlayers() do
-		if other.Character then
-			table.insert(ignore, other.Character)
+		local otherFrame = Frames.of(other)
+		if otherFrame then
+			table.insert(ignore, otherFrame)
 		end
 	end
 	local pieces: { Piece } = {}
@@ -359,7 +361,7 @@ local function onExploded(value: { Player: Player, At: Vector3, Radius: number }
 		RocketController.blast(value.At + Vector3.new(0, 2, 0), value.Radius * Destruction.BLAST_SECOND_SCALE)
 		debris(value.At)
 	end)
-	local frame = value.Player.Character
+	local frame = Frames.of(value.Player)
 	if frame then
 		shatter(value.Player, frame, value.At)
 	end

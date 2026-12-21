@@ -12,7 +12,9 @@ local Workspace = game:GetService("Workspace")
 
 local CockpitCamera = require("../Data/CockpitCamera")
 local CombatInputs = require("./CombatInputs")
+local Deploy = require("../Data/Deploy")
 local Destruction = require("../Data/Destruction")
+local Frames = require("../Frames")
 local Locomotion = require("../Data/Locomotion")
 local MechaParts = require("../Data/MechaParts")
 local Movement = require("../Logic/Movement")
@@ -55,6 +57,8 @@ FrameSimulation.Attr = table.freeze({
 	AimPitch = "AimPitch", -- radians, up positive: the pilot's vertical aim, for the body's pose
 	ReloadWas = "ReloadWas",
 	AimIn = "AimIn", -- seconds until the lowered weapon is aimed again (Weapon.aimIn)
+	-- Deploy
+	Arriving = "Arriving", -- dropping from the sky until it touches the ground (Data/Deploy)
 })
 local Attr = FrameSimulation.Attr
 
@@ -64,6 +68,9 @@ local SHOT_ID_RANGE = 65536 -- shot ids travel as u16
 export type ShotListener = (player: Player, shot: number, origin: Vector3, direction: Vector3) -> ()
 -- Server only: told of every shot the simulation fires, on the frame it fires.
 local shotListener: ShotListener? = nil
+export type LandListener = (player: Player, at: Vector3) -> ()
+-- Server only: told when a dropping Frame touches the ground.
+local landListener: LandListener? = nil
 local JUMP_AIR_LOCK = 0.2
 
 type FrameParts = {
@@ -223,13 +230,24 @@ local function stepFrame(player: Player, frame: FrameParts, dt: number)
 	-- A destroyed Frame (Data/Destruction) is shut down: no input reaches it. The server sets the
 	-- flag on the Player; the client predicts with it once it replicates.
 	local down = player:GetAttribute(Destruction.DOWN) == true
-	if down then
+	-- Dropping from the sky (Data/Deploy): no input either, but the pilot can look around.
+	local arriving = root:GetAttribute(Attr.Arriving) == true
+	local landed = arriving and frame.sensor.SensedPart ~= nil
+	if landed then
+		arriving = false
+		root:SetAttribute(Attr.Arriving, false)
+		if landListener then
+			landListener(player, root.Position - Vector3.new(0, root.Size.Y / 2 + frame.ground.GroundOffset, 0))
+		end
+	end
+	local locked = down or arriving
+	if locked then
 		move = Vector2.zero
 	end
-	local runHeld = not down and CombatInputs.isDown(context, "Run")
-	local triggerHeld = not down and CombatInputs.isDown(context, "Fire")
-	local dashDown = not down and CombatInputs.isDown(context, "Dash")
-	local jumpDown = not down and CombatInputs.isDown(context, "Jump")
+	local runHeld = not locked and CombatInputs.isDown(context, "Run")
+	local triggerHeld = not locked and CombatInputs.isDown(context, "Fire")
+	local dashDown = not locked and CombatInputs.isDown(context, "Dash")
+	local jumpDown = not locked and CombatInputs.isDown(context, "Jump")
 	-- Down, it keeps facing where it fell: the destruction camera orbits the wreck with the
 	-- mouse, and the Frame turning and aiming after it spun the wreck around.
 	local look = if down then root.CFrame else player:GetCameraState().CFrame
@@ -317,6 +335,14 @@ local function stepFrame(player: Player, frame: FrameParts, dt: number)
 		airLock = JUMP_AIR_LOCK
 		grounded = false
 	end
+	-- The drop falls at a fixed speed; on the step it lands it stops, so the ground controller
+	-- takes over without a bounce.
+	if arriving then
+		verticalSpeed = -Deploy.ARRIVE_SPEED
+		grounded = false
+	elseif landed then
+		verticalSpeed = 0
+	end
 	-- The planned horizontal velocity is written straight onto the Root. It is identical on
 	-- client and server, so physics only has to resolve gravity and collisions; leaving the
 	-- controllers to reach it with limited force let client and server physics drift apart
@@ -338,7 +364,7 @@ local function stepFrame(player: Player, frame: FrameParts, dt: number)
 	manager.BaseTurnSpeed = math.rad(stats.turnRate)
 
 	local runDashing = dashing and root:GetAttribute(Attr.RunDash) == true
-	stepWeapon(player, frame, context, look, Weapon.lowered(running, runDashing, stabilize), down, dt)
+	stepWeapon(player, frame, context, look, Weapon.lowered(running, runDashing, stabilize), locked, dt)
 	-- Every client tilts this Frame's chassis and weapon toward it (Logic/WeaponPose), and the
 	-- server places the hitboxes the same way. Rounded so a still aim does not replicate.
 	local aimPitch = math.asin(math.clamp(look.LookVector.Y, -1, 1))
@@ -366,6 +392,12 @@ function FrameSimulation.setShotListener(listener: ShotListener)
 	shotListener = listener
 end
 
+-- Server only. The landing's blast is applied outside the simulation (DeployService).
+function FrameSimulation.setLandListener(listener: LandListener)
+	assert(RunService:IsServer(), "landings are only listened to on the server")
+	landListener = listener
+end
+
 -- Binds the simulation once. Call from the server loader and the client loader.
 function FrameSimulation.start()
 	if started then
@@ -376,14 +408,14 @@ function FrameSimulation.start()
 	RunService:BindToSimulation(function(dt: number)
 		if isServer then
 			for _, player in Players:GetPlayers() do
-				local frame = frameParts(player.Character)
+				local frame = frameParts(Frames.of(player))
 				if frame then
 					stepFrame(player, frame, dt)
 				end
 			end
 		else
 			local player = Players.LocalPlayer
-			local frame = frameParts(player.Character)
+			local frame = frameParts(Frames.of(player))
 			if frame then
 				stepFrame(player, frame, dt)
 			end

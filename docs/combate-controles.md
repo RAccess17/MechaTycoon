@@ -194,12 +194,12 @@ Reglas:
 
 ### Despliegue y destrucción
 
-- **Llegada.** El Armazón cae desde el cielo con una estela y aterriza con un impacto que empuja y daña a quien esté debajo. Es el momento épico del despliegue y también el respawn en PvP.
-- **Destrucción.** Al llegar a 0 de blindaje el Armazón explota al instante en pedazos, con daño de área pequeño (decidido por RAccess17 el 21 de diciembre de 2026; antes se apagaba y chisporroteaba 1,5 s). En PvP se reaparece con otra llegada a los 6 s; en PvE la misión puede permitir un número fijo de reapariciones.
-  - **Versión de la Fase 0** (decidida por RAccess17 el 15 de diciembre de 2026). Números en `Data/Destruction`; el servidor la ejecuta en `FrameService`.
+- **Llegada.** El Armazón cae desde el cielo con una estela y aterriza con un impacto. Caer encima de otro Armazón lo destruye al instante; a los de alrededor no les hace nada (decidido por RAccess17 el 21 de diciembre de 2026). Es el momento épico del despliegue y también el respawn en PvP.
+- **Destrucción.** Al llegar a 0 de blindaje el Armazón explota al instante en pedazos, sin daño de área (decidido por RAccess17 el 21 de diciembre de 2026; antes se apagaba y chisporroteaba 1,5 s). En PvP se reaparece con otra llegada a los 6 s; en PvE la misión puede permitir un número fijo de reapariciones.
+  - **Versión de la Fase 0** (decidida por RAccess17 el 15 de diciembre de 2026). Números en `Data/Destruction`; el servidor la ejecuta en `CombatService`, y `DeployService` decide la reaparición (antes todo vivía en `FrameService`, que pasó a llamarse `DeployService` en la Fase 1).
     - Desde ese momento el Armazón ya no responde al input; el servidor lo deja quieto, sin colisión y sin recibir disparos, para que no quede un muro invisible.
-    - Explosión: 400 de daño en el centro, radio de 10 studs, con la misma caída lineal y bloqueo por paredes que los cohetes. No daña al Armazón que explota.
-    - Reaparición a los 6 s en el punto de inicio, con la Integridad llena y la misma build.
+    - Explosión: solo se ve, no hace daño. RAccess17 lo decidió el 21 de diciembre de 2026: no se castiga a nadie por estar cerca de un enemigo cuando lo abaten. Antes quitaba 400 en un radio de 10 studs.
+    - Reaparición a los 6 s con una nueva caída en la zona de despliegue, con la Integridad llena y la misma build.
     - El botón Reset de Roblox autodestruye el Armazón por la misma vía. Antes solo vaciaba la salud del Humanoid y el Armazón seguía andando y disparando.
     - Aviso de derribo (decidido por RAccess17 el 17 de diciembre de 2026). El servidor envía `FrameDestroyed { Victim, By }` a todos.
       - El que muere: la cámara sale de la cabina y se aleja en 0,6 s a 44 studs detrás y 18 arriba del Armazón, mirándolo hasta que reaparece. El ratón la gira alrededor y se detiene antes de las paredes. El HUD se oculta salvo las líneas de sistema: "ALERTA · ARMAZÓN DESTRUIDO POR <nombre>" (o "ARMAZÓN DESTRUIDO" si fue autodestrucción o caída) y "SYS · REDESPLIEGUE EN <s>".
@@ -210,7 +210,14 @@ Reglas:
       - El Armazón se oculta y lo reemplazan sus pedazos, copias de sus propias piezas: cada brazo, el arma, el hombro, el chasis y las piernas partidas en caderas y rodillas (cada muslo, cada espinilla con su pie, la pelvis). Salen disparados hacia arriba y hacia fuera a 40-65 studs/s (el chasis, más pesado, al 55 %), giran, rebotan dos veces contra el suelo por su punto más bajo y quedan tirados (ajustado tras el 2PT de RAccess17 del 21 de diciembre: el torso quedaba flotando, las piernas seguían unidas por la entrepierna y los pedazos solo caían).
       - Chatarra hasta reaparecer: los pedazos están oscurecidos, sin Neon, y del chasis sube humo en bloques opacos que se encogen. Al redesplegar se borran.
       - Derribado, el Armazón conserva su orientación: antes giraba siguiendo la cámara de destrucción de la víctima.
-    - La llegada desde el cielo queda para la Fase 1.
+  - **Llegada, hito 1 de la Fase 1** (21 de diciembre de 2026; números en `Data/Deploy`):
+    - **Caída.** El Armazón aparece 240 studs sobre su punto de aterrizaje y cae recto a 150 studs/s (unos 1,6 s). Es el estado `Arriving` del `Root`, dentro de la simulación, así que la caída se predice como cualquier otro movimiento.
+    - **Sin control mientras cae.** No responde a moverse, disparar, dash ni salto, pero el piloto puede mirar alrededor.
+    - **Aterrizaje.** Al tocar el suelo se frena de golpe y el servidor aplica el impacto:
+      - Todo Armazón cuyo `Root` esté a 12 studs o menos del punto de aterrizaje (medido en horizontal) y a menos de 30 de altura queda destruido al instante. El derribo cuenta para el que aterrizó (`Logic/Landing`).
+      - Nada más recibe daño: no hay golpe de área alrededor (RAccess17, 21 de diciembre de 2026). Tampoco daña al que aterriza.
+    - **Cómo se ve.** Cada cliente dibuja una estela naranja mientras cae, un anillo de 10 bloques de polvo opacos que se abren y se encogen en 1,2 s, y una sacudida de cámara para el piloto y para quien esté a menos de 90 studs.
+    - **Dónde aterriza.** Hasta que exista la arena del Relé, en `ArenaPrueba`: en el `SpawnLocation` más lejano de los demás Armazones. Esos puntos solo marcan aterrizajes, y Roblox nunca pone ahí un avatar.
 - **Sin piloto a pie.** No hay eyección; el Operador nunca sale del Armazón en combate.
 
 ### Ajustes sidegrade: rangos seguros en PvP

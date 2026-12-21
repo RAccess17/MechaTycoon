@@ -27,6 +27,7 @@ local ArmPose = require(ReplicatedStorage.Shared.Simulation.ArmPose)
 local CameraController = require(script.Parent.CameraController)
 local FrameBudget = require(script.Parent.Parent.FrameBudget)
 local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
+local Frames = require(ReplicatedStorage.Shared.Frames)
 local GameFeel = require(ReplicatedStorage.Shared.Data.GameFeel)
 local LegsController = require(script.Parent.LegsController)
 local Recoil = require(ReplicatedStorage.Shared.Logic.Recoil)
@@ -198,8 +199,9 @@ local function update()
 	local seen: { [Model]: boolean } = {}
 	local frames: { Model } = {}
 	for _, player in Players:GetPlayers() do
-		if player.Character then
-			table.insert(frames, player.Character)
+		local frame = Frames.of(player)
+		if frame then
+			table.insert(frames, frame)
 		end
 	end
 	for _, dummy in CollectionService:GetTagged(DUMMY_TAG) do
@@ -254,7 +256,7 @@ local function update()
 		end
 	end
 	local view, eye = ViewmodelController.step()
-	local own = Players.LocalPlayer.Character
+	local own = Frames.of(Players.LocalPlayer)
 	if view and eye and own and own.PrimaryPart then
 		track(view, own.PrimaryPart, eye)
 		ViewmodelController.place()

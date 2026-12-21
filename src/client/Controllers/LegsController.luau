@@ -31,6 +31,7 @@ local ArmPose = require(ReplicatedStorage.Shared.Simulation.ArmPose)
 local BodySway = require(ReplicatedStorage.Shared.Logic.BodySway)
 local FrameBudget = require(script.Parent.Parent.FrameBudget)
 local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
+local Frames = require(ReplicatedStorage.Shared.Frames)
 local Gait = require(ReplicatedStorage.Shared.Logic.Gait)
 local GameFeel = require(ReplicatedStorage.Shared.Data.GameFeel)
 local LegIK = require(ReplicatedStorage.Shared.Logic.LegIK)
@@ -228,7 +229,7 @@ local function build(character: Model, root: BasePart): Tracked?
 		gait = Gait.new(homes),
 		params = params,
 		body = BodySway.new(),
-		sways = character ~= Players.LocalPlayer.Character,
+		sways = character ~= Frames.of(Players.LocalPlayer),
 		torso = CFrame.identity,
 		ankle = ankle,
 		motion = BodySway.newMotion(),
@@ -467,8 +468,9 @@ end
 local function update(dt: number)
 	local frames: { Model } = {}
 	for _, player in Players:GetPlayers() do
-		if player.Character then
-			table.insert(frames, player.Character)
+		local frame = Frames.of(player)
+		if frame then
+			table.insert(frames, frame)
 		end
 	end
 	for _, dummy in CollectionService:GetTagged(DUMMY_TAG) do

@@ -9,12 +9,11 @@ local Destruction = {}
 
 Destruction.RESPAWN_TIME = 6
 
--- The blast of the destroyed Frame: like a rocket's falloff, smaller. It never hurts the Frame
--- that explodes (already at 0).
-Destruction.BLAST_DAMAGE = 400
+-- The blast of the destroyed Frame is only seen, never felt: nobody is punished for being near
+-- an enemy when it goes down (RAccess17, 2026-12-21; it used to deal 400 in 10 studs). RADIUS
+-- sizes the flash every client draws.
 Destruction.BLAST = table.freeze({
 	radius = 10,
-	edge = 0.3,
 })
 
 -- A Frame below Workspace.FallenPartsDestroyHeight + FALL_MARGIN, or whose Root is gone (the
