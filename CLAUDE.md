@@ -101,7 +101,7 @@ snapshots/    copias del place para syncback (ignorado)
 
 Detalle y criterios de salida en `docs/fases.md`. Trabaja solo en la fase actual.
 
-- **Fase 0 (actual):** toolchain completa, cargadores, DataService, Armazón gris con Server Authority (caminar, correr, dash, dash en carrera, salto, Rifle validado con rebobinado), cámara en cabina, game feel. Salida: dash simultáneo a 150 ms sin tirones, 8 Armazones a 45 FPS en móvil, RAccess17 dice que se siente bien. Si Server Authority falla, se pasa al modelo clásico y se avisa a RAccess17.
-- **Fase 1 (MVP):** base con 6 bahías, Hangar, Taller, 15 piezas, Defensa del Relé de 10 oleadas, botín y planos, HUD y UI. PC y móvil.
+- **Fase 0 (cerrada el 21 de diciembre de 2026):** toolchain completa, cargadores, DataService, Armazón gris con Server Authority (caminar, correr, dash, dash en carrera, salto, Rifle validado con rebobinado), cámara en cabina, game feel. Salida: dash simultáneo a 150 ms sin tirones, 8 Armazones a 45 FPS en móvil, RAccess17 dice que se siente bien. Si Server Authority falla, se pasa al modelo clásico y se avisa a RAccess17.
+- **Fase 1 (MVP, actual):** base con 6 bahías, Hangar, Taller, 15 piezas, Defensa del Relé de 10 oleadas, botín y planos, HUD y UI. PC y móvil.
 - **Fase 2:** place Arena, Desgaste / Todos contra todos / duelos, MMR y Puntos de Liga, racha, Ajustes, cosméticos, mando y consola, monetización inicial.
 - **Fase 3:** Núcleos, contratos, Incursión, jefes. **Fase 4:** temporadas y pase.

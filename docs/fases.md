@@ -2,7 +2,7 @@
 
 No hay fecha límite: cada fase termina cuando su **criterio de salida** se cumple y RAccess17 la juega. No se empieza una fase sin cerrar la anterior. Cada tarea enlaza la spec que la define; si una tarea y una spec no coinciden, manda la spec (y se avisa a RAccess17).
 
-## Fase 0: base técnica y "¿se siente bien el Armazón?"
+## Fase 0: base técnica y "¿se siente bien el Armazón?" (cerrada el 21 de diciembre de 2026)
 
 Objetivo: un Armazón gris que camina, corre, hace dash y dispara con Server Authority en un mapa vacío. Si el mecha no se siente bien aquí, nada más importa.
 
@@ -62,7 +62,7 @@ Objetivo: un Armazón gris que camina, corre, hace dash y dispara con Server Aut
 
 - Dos clientes con 150 ms de ping simulado haciendo dash a la vez sin tirones visibles, y simulación del servidor a 59 Hz o más. Si falla: pasar a C3 = A (cliente mueve, servidor valida) antes de construir nada encima, y avisar a RAccess17. **Pasado:** en Studio el 14 de diciembre de 2026 con el Armazón completo (60 Hz, sin tirones, ver arquitectura), y el servidor publicado a 58-60 Hz con 8 Armazones (ver arquitectura, T8).
 - 8 Armazones de 250 Parts en pantalla en el móvil de referencia a 45 FPS o más. Referencia: Galaxy Tab S9 FE (gama media), el móvil más débil que tiene RAccess17, aceptada por él el 14 de diciembre de 2026 en lugar de un móvil de gama baja. **Pasado:** 56-59 FPS con gráficos manuales al máximo y el servidor publicado a 58-60 Hz (ver arquitectura, T8). Si aparece un móvil más débil, repetir con `/prueba 7`. **Regresión del 17 de diciembre de 2026:** con los brazos de 7 articulaciones la misma prueba dio 19-25 FPS (CPU 50-60 ms, de ellos 36 ms en scripts del cliente; GPU 25-45 ms). Causa: cada brazo de cada Armazón repetía la búsqueda completa de su IK en cada frame (unas 300 evaluaciones por Armazón). Arreglo: búsqueda cercana a la solución anterior con búsqueda completa cada 15 resoluciones, sin resolver si la pose no cambió, y a 20 Hz más allá de 120 studs (`GameFeel.ARM_SOLVE_RANGE`). En PC, MechaFx pasó de 10,5 a 1,1 ms por frame. `/prueba` ahora también escribe una línea `SYS CPU` con el costo de cada Controller, y cada uno sale con su nombre (`Hp.<nombre>`) en el MicroProfiler. Medido de nuevo por RAccess17 en la Tab S9 FE el mismo día, con gráficos al máximo: 50-58 FPS, scripts del cliente unos 6,7 ms (MechaFx 4,2, Legs 1,3, Camera 0,3). **Pasado otra vez.**
-- RAccess17 juega el Armazón gris y dice que se siente pesado pero ágil.
+- RAccess17 juega el Armazón gris y dice que se siente pesado pero ágil. **Pasado** el 21 de diciembre de 2026: RAccess17 lo dio por bueno. Dijo que todavía se siente un poco raro, pero que lo que falta queda fuera del alcance de la Fase 0. Para fases posteriores: más señales de velocidad y peso (el marco de la cabina moviéndose más brusco, sonidos propios, efectos de pantalla), la silueta del HUD por Armazón, el arma del viewmodel que se mete en las paredes, el antebrazo que roza el bisel de la escotilla y la compensación del encuadre con otro FOV (Fase 2). Falta probar el táctil en un celular.
 
 ## Fase 1: MVP (PC y móvil)
 
