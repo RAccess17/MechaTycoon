@@ -38,6 +38,8 @@ local InputTuning = require(ReplicatedStorage.Shared.Data.InputTuning)
 local MechaParts = require(ReplicatedStorage.Shared.Data.MechaParts)
 local Recoil = require(ReplicatedStorage.Shared.Logic.Recoil)
 local ShotGroups = require(ReplicatedStorage.Shared.Simulation.ShotGroups)
+local SoundController = require(script.Parent.SoundController)
+local Sounds = require(ReplicatedStorage.Shared.Data.Sounds)
 local Weapons = require(ReplicatedStorage.Shared.Data.Weapons)
 
 local CameraController = {}
@@ -52,6 +54,8 @@ local yaw, pitch = 0, 0
 local smoothEye: Vector3? = nil -- the eye the camera draws from (CockpitCamera.EYE_FOLLOW)
 local lastTarget: Vector3? = nil -- where the Root put the eye last frame
 local eyeVelocity = Vector3.zero -- the Root's measured velocity, studs/s
+local lastEyeVelocity = Vector3.zero
+local accelLag = 0 -- studs the arms and weapon trail back by (GameFeel.ACCEL_LAG)
 local zoom = CockpitZoom.new()
 local steps = CameraFeel.newSteps()
 local shake = CameraFeel.newShake()
@@ -171,14 +175,30 @@ local function feel(character: Model, root: BasePart, dt: number): (Vector3, num
 		local struck
 		sway, struck = CameraFeel.step(steps, if walking then speed * dt else 0, stride, GameFeel.STEP_BOB, pace)
 		sway *= stepBlend
+		if struck then
+			SoundController.play(Sounds.STEP, Sounds.OWN_STEP_VOLUME / Sounds.STEP.volume)
+		end
 		if struck and chassis and chassis.chassisClass then
 			CameraFeel.addTrauma(shake, GameFeel.STEP_SHAKE[chassis.chassisClass] * math.clamp(pace, 0, 1))
 		end
 		local side, dip = CameraFeel.runSway(steps, stride)
-		local k = runBlend * math.clamp(pace, 0, 1)
+		-- Walking sways a share of the run's; both fade with the steps (a dash, a jump).
+		local share = runBlend + (1 - runBlend) * GameFeel.WALK_SWAY_SHARE
+		local k = stepBlend * share * math.clamp(pace, 0, 1)
 		weaponSway = CFrame.new(side * GameFeel.RUN_SWAY_SIDE * k, -dip * GameFeel.RUN_SWAY_DIP * k, 0)
 			* CFrame.Angles(0, -side * GameFeel.RUN_SWAY_YAW * k, -side * GameFeel.RUN_SWAY_ROLL * k)
 	end
+
+	-- Speeding up, the arms and weapon trail back toward the eye; braking, they swing ahead.
+	if dt > 0 then
+		local accel = (eyeVelocity - lastEyeVelocity) / dt
+		local forward = Vector3.new(math.sin(-yaw), 0, -math.cos(yaw)) -- the view's flat forward
+		local wanted =
+			math.clamp(accel:Dot(forward) * GameFeel.ACCEL_LAG, -GameFeel.ACCEL_LAG_MAX, GameFeel.ACCEL_LAG_MAX)
+		accelLag += (wanted - accelLag) * (1 - math.exp(-GameFeel.ACCEL_LAG_EASE * dt))
+	end
+	lastEyeVelocity = eyeVelocity
+	weaponSway = CFrame.new(0, 0, accelLag) * weaponSway
 
 	local shots = root:GetAttribute(FrameSimulation.Attr.Shots)
 	local count = if type(shots) == "number" then shots else 0

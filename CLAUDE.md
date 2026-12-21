@@ -27,7 +27,7 @@ Las specs aprobadas están en `docs/` (índice: `docs/README.md`). Este archivo 
 - **Todos los números en datos:** piezas, costos, botín, armas y tasas viven en tablas tipadas de `src/shared/Data`. La lógica de reglas (CR, peso, daño, costos, botín) son funciones puras en `src/shared/Logic` con pruebas Lune.
 - **La UI nunca decide nada del juego:** muestra estado (átomos de Charm que el servidor actualiza) y envía intenciones por Blink.
 - **En PvP nada sigue a un rival a través de paredes de forma continua.** El cliente solo dibuja lo que el servidor le envía (tabla en `docs/pve-pvp.md`).
-- **Sin free models ni assets del catálogo.** Todo modelo se construye con Parts para este juego.
+- **Sin free models ni assets del catálogo.** Todo modelo se construye con Parts para este juego. Excepción (RAccess17, 21 de diciembre de 2026): en las fases tempranas se permiten sonidos gratuitos del Creator Store como placeholders, todos en `src/shared/Data/Sounds.luau`; se reemplazan por sonidos propios en fases posteriores.
 
 ## Arquitectura (decisiones T1–T8)
 

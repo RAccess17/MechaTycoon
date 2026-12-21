@@ -58,9 +58,22 @@ test("reaches walk speed in 0.35 s", function()
 	near(timeToReach(stats, 0, stats.walkSpeed), 0.35, "seconds")
 end)
 
-test("goes from walk to run in 0.5 s", function()
+test("goes from walk to run in 1 s", function()
 	local stats = Movement.stats(biped, medium, 0)
-	near(timeToReach(stats, stats.walkSpeed, stats.runSpeed), 0.5, "seconds")
+	local seconds = timeToReach(stats, stats.walkSpeed, stats.runSpeed)
+	assert(math.abs(seconds - 1) <= 2 * DT, `seconds: {seconds}`)
+end)
+
+test("the run ramp starts slow, pushes in the middle and settles", function()
+	local stats = Movement.stats(biped, medium, 0)
+	local function push(speed: number): number
+		local _, nz = Movement.stepVelocity(0, speed, 0, stats.runSpeed, stats, DT)
+		return nz - speed
+	end
+	local span = stats.runSpeed - stats.walkSpeed
+	local start, middle, finish = push(stats.walkSpeed), push(stats.walkSpeed + span / 2), push(stats.runSpeed - 0.3)
+	assert(middle > 2 * start, `middle {middle} vs start {start}`)
+	assert(middle > 2 * finish, `middle {middle} vs end {finish}`)
 end)
 
 test("brakes from walk speed in 0.25 s", function()

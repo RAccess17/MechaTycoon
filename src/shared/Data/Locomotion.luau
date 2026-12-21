@@ -63,7 +63,12 @@ Locomotion.Chassis = table.freeze({
 -- Shared rules for every Frame.
 Locomotion.ACCELERATION_TIME = 0.35 -- 0 to walk speed
 Locomotion.BRAKE_TIME = 0.25 -- walk speed to 0
-Locomotion.RUN_ACCELERATION_TIME = 0.5 -- walk to run speed
+-- Walk to run speed, on a curve (RAccess17's 2PT, 2026-12-21: "a ramp up to top speed", chosen
+-- "1 s with a curve" for more weight). The push at each point of the ramp is RUN_RAMP_EDGE of its
+-- peak at the start and the end and the full peak halfway: it starts slow, pushes in the middle
+-- and settles into top speed, like a motor loading up. Was 0.5 s, linear.
+Locomotion.RUN_ACCELERATION_TIME = 1
+Locomotion.RUN_RAMP_EDGE = 0.35
 Locomotion.DASH_DURATION = 0.3
 Locomotion.DASH_DAMAGE_REDUCTION_WINDOW = 0.1 -- 50 % less damage during this part of a dash
 Locomotion.RUN_DASH_MIN_RUN_TIME = 0.5 -- at full run speed before a run-dash is allowed

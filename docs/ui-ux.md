@@ -290,6 +290,7 @@ La UI se adapta al tipo de entrada que el jugador usa ahora (`UserInputService.P
 ### Táctil
 
 - Ningún objetivo táctil mide menos de 48 px reales.
+- Los controles táctiles de combate tienen un tamaño real fijo en cualquier pantalla: su botón más pequeño mide exactamente 48 px reales (puntos, casi el mismo tamaño físico en cualquier dispositivo). En una tablet no crecen con la pantalla, sino que se quedan del tamaño de un celular, junto a las esquinas y al alcance del pulgar (prueba de RAccess17 en su tablet, 21 de diciembre de 2026). Los controles táctiles propios de Roblox (su joystick y su botón de salto) están apagados (`GuiService.TouchControlsEnabled = false`): no hacían nada y su botón de salto tapaba los nuestros.
 - Combate: joystick a la izquierda; se corre al empujar el joystick más allá del 90 %, y un anillo visible en el borde lo marca. A la derecha va un arco de 5 botones: Arma (el más grande), dash, salto, Táctico y Hombro. El Núcleo se activa manteniendo Hombro 0,4 s, y ese botón brilla cuando el Núcleo está listo. Arrastrar el dedo libre gira la cámara.
 - Nada importante bajo los pulgares: vida y munición van arriba del arco, no debajo.
 - Botones reubicables por el jugador quedan para la Fase 2.

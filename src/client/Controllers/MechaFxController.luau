@@ -25,8 +25,6 @@ local RunService = game:GetService("RunService")
 
 local ArmPose = require(ReplicatedStorage.Shared.Simulation.ArmPose)
 local CameraController = require(script.Parent.CameraController)
-local Destruction = require(ReplicatedStorage.Shared.Data.Destruction)
-local DestructionFxController = require(script.Parent.DestructionFxController)
 local FrameBudget = require(script.Parent.Parent.FrameBudget)
 local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
 local GameFeel = require(ReplicatedStorage.Shared.Data.GameFeel)
@@ -64,10 +62,6 @@ type Tracked = {
 	solvedRun: number?,
 	solvedTwist: number?,
 	solvedAt: number,
-	-- The chassis's shoulder joints (ShoulderR, ShoulderL), which a destroyed Frame's arms hang
-	-- from (Destruction.ARM_HANG). ArmPose leaves them at rest, so nothing else writes them.
-	hang: { { joint: Motor6D, side: number } },
-	hung: number?, -- the collapse the arms were last hung for
 }
 
 local tracked: { [Model]: Tracked } = {}
@@ -100,38 +94,7 @@ end
 -- Dummy Frames of the development stress test (StressService.DUMMY_TAG): no player, same pose.
 local DUMMY_TAG = "FrameDummy"
 
-local function shoulderJoints(character: Model): { { joint: Motor6D, side: number } }
-	local joints = {}
-	local chassis = character:FindFirstChild("Chassis")
-	for _, side in { { "ShoulderR", 1 }, { "ShoulderL", -1 } } do
-		local joint = chassis and chassis:FindFirstChild(side[1] :: string, true)
-		if joint and joint:IsA("Motor6D") then
-			table.insert(joints, { joint = joint, side = side[2] :: number })
-		end
-	end
-	return joints
-end
-
--- A destroyed Frame's arms hang down from the shoulders as it collapses (DestructionFxController).
-local function hangArms(entry: Tracked)
-	local collapse = DestructionFxController.collapse(entry.root.Parent :: Model)
-	if collapse <= 0 and entry.hung == nil then
-		return
-	end
-	entry.hung = collapse
-	local down = math.rad(Destruction.ARM_HANG) * collapse
-	local out = math.rad(Destruction.ARM_SPREAD) * collapse
-	for _, hang in entry.hang do
-		local joint = hang.joint
-		local turn = CFrame.Angles(0, 0, hang.side * out) * CFrame.Angles(-down, 0, 0)
-		joint.Transform = joint.C0.Rotation:Inverse() * turn * joint.C0.Rotation
-	end
-end
-
 local function step(entry: Tracked, now: number)
-	if entry.eye == nil then
-		hangArms(entry)
-	end
 	local shots = entry.source:GetAttribute(Attr.Shots)
 	local count = if type(shots) == "number" then shots else 0
 	if entry.shots and count > entry.shots then
@@ -279,8 +242,6 @@ local function update()
 				appliedStance = nil,
 				appliedRun = nil,
 				solvedAt = 0,
-				hang = shoulderJoints(character),
-				hung = nil,
 			} :: Tracked
 			tracked[character] = entry
 		end
