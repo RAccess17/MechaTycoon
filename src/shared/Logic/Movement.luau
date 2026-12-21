@@ -19,6 +19,23 @@ export type Stats = {
 
 local Movement = {}
 
+-- The run ramp's push at progress p (0 walk speed, 1 run speed), relative to its peak.
+local function rampPush(p: number): number
+	local edge = Locomotion.RUN_RAMP_EDGE
+	return edge + (1 - edge) * 4 * p * (1 - p)
+end
+
+-- The mean of 1 / rampPush over the ramp (Simpson's rule): scales the push so the whole ramp
+-- takes exactly RUN_ACCELERATION_TIME.
+local RAMP_SCALE = (function(): number
+	local steps = 200
+	local sum = 1 / rampPush(0) + 1 / rampPush(1)
+	for i = 1, steps - 1 do
+		sum += (if i % 2 == 1 then 4 else 2) / rampPush(i / steps)
+	end
+	return sum / (3 * steps)
+end)()
+
 -- Final stats for a Frame. Every point of weight over the legs' carry capacity takes 1 %
 -- of speed (max 30 %) and lengthens the dash recharge by the same proportion. The chassis
 -- multiplies speed and dash recharge rate. Dash distance and charges never change here.
@@ -39,8 +56,8 @@ function Movement.stats(legs: Locomotion.LegsLocomotion, chassis: Locomotion.Cha
 end
 
 -- Moves the current horizontal velocity toward the target with the Frame's inertia:
--- 0 to walk speed in ACCELERATION_TIME, walk to run in RUN_ACCELERATION_TIME, and walk speed
--- to a stop in BRAKE_TIME. A Frame never starts or stops dead.
+-- 0 to walk speed in ACCELERATION_TIME, walk to run in RUN_ACCELERATION_TIME on the run ramp's
+-- curve, and walk speed to a stop in BRAKE_TIME. A Frame never starts or stops dead.
 function Movement.stepVelocity(
 	vx: number,
 	vz: number,
@@ -56,7 +73,9 @@ function Movement.stepVelocity(
 	if targetSpeed < currentSpeed then
 		rate = stats.walkSpeed / Locomotion.BRAKE_TIME
 	elseif currentSpeed >= stats.walkSpeed - 1e-6 then
-		rate = (stats.runSpeed - stats.walkSpeed) / Locomotion.RUN_ACCELERATION_TIME
+		local span = stats.runSpeed - stats.walkSpeed
+		local progress = if span > 1e-6 then math.clamp((currentSpeed - stats.walkSpeed) / span, 0, 1) else 1
+		rate = span / Locomotion.RUN_ACCELERATION_TIME * RAMP_SCALE * rampPush(progress)
 	else
 		rate = stats.walkSpeed / Locomotion.ACCELERATION_TIME
 	end

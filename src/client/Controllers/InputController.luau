@@ -12,6 +12,7 @@
 -- The bindings added here exist only on this client, under the server's combat context; the
 -- engine still replicates the actions' state, which is all the simulation reads.
 
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -177,6 +178,10 @@ function InputController.Init()
 end
 
 function InputController.Start()
+	-- Roblox's own touch controls (its thumbstick and jump button) do nothing here: the Frame
+	-- moves through the Input Action System and TouchControls draws ours. Its jump button sat
+	-- over ours on RAccess17's tablet (2026-12-21).
+	GuiService.TouchControlsEnabled = false
 	local found = player:FindFirstChild(CombatInputs.CONTEXT_NAME)
 	if found and found:IsA("InputContext") then
 		task.spawn(attach, found)

@@ -2,8 +2,8 @@
 -- Gives each player the combat inputs and deploys their active loadout as their Frame
 -- (the Character). The build is validated here, on the server, before it spawns.
 -- Phase 0: deploys as soon as the profile loads; the Hangar and Deploy flow come in Phase 1.
--- A Frame at 0 Integrity is destroyed here (Data/Destruction): it shuts down, explodes after
--- SHUTDOWN_TIME and deploys again RESPAWN_TIME after the destruction. The Roblox Reset button
+-- A Frame at 0 Integrity is destroyed here (Data/Destruction): it explodes at once, its pieces
+-- stop colliding and being hit, and it deploys again RESPAWN_TIME after the destruction. The Roblox Reset button
 -- asks for the same (SelfDestruct), and so does falling off the map.
 
 local Players = game:GetService("Players")
@@ -122,18 +122,26 @@ local function onDestroyed(player: Player, by: Player)
 	end
 	player:SetAttribute(Destruction.DOWN, true)
 	Net.FrameDestroyed.FireAll({ Victim = player, By = by })
-	task.delay(Destruction.SHUTDOWN_TIME, function()
-		local chassis = frame:FindFirstChild("Chassis")
-		if player.Character ~= frame or player.Parent == nil or chassis == nil or not chassis:IsA("Model") then
-			return
-		end
-		local center = chassis:GetPivot().Position
-		if center.Y < Workspace.FallenPartsDestroyHeight + Destruction.FALL_MARGIN then
-			return -- fell off the map: nobody down there to hurt
-		end
+	local chassis = frame:FindFirstChild("Chassis")
+	local center = if chassis and chassis:IsA("Model") then chassis:GetPivot().Position else nil
+	-- Fell off the map: nobody down there to hurt, nothing to see.
+	if center and center.Y >= Workspace.FallenPartsDestroyHeight + Destruction.FALL_MARGIN then
 		CombatService.blast(player, center, Destruction.BLAST_DAMAGE, Destruction.BLAST, 0)
 		Net.FrameExploded.FireAll({ Player = player, At = center, Radius = Destruction.BLAST.radius })
-	end)
+	end
+	-- What is left is drawn as flying pieces on each client (DestructionFxController): the hidden
+	-- Frame holds still and stops colliding and taking shots, so it leaves no invisible wall.
+	local root = frame.PrimaryPart
+	if root then
+		root.Anchored = true
+	end
+	for _, part in frame:GetDescendants() do
+		if part:IsA("BasePart") then
+			part.CanCollide = false
+			part.CanQuery = false
+			part.CanTouch = false
+		end
+	end
 	task.delay(Destruction.RESPAWN_TIME, function()
 		if player.Character ~= frame or player.Parent == nil then
 			return

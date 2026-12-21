@@ -27,6 +27,8 @@ local HitZones = require(ReplicatedStorage.Shared.Data.HitZones)
 local Net = require(ReplicatedStorage.Shared.Net.Client)
 local RocketController = require(script.Parent.RocketController)
 local ShotGroups = require(ReplicatedStorage.Shared.Simulation.ShotGroups)
+local SoundController = require(script.Parent.SoundController)
+local Sounds = require(ReplicatedStorage.Shared.Data.Sounds)
 local Weapons = require(ReplicatedStorage.Shared.Data.Weapons)
 
 local WeaponController = {}
@@ -286,6 +288,7 @@ local function onHit(value: { Shooter: Player, Victim: Player, Zone: HitZones.Zo
 		SPARK_TIME
 	)
 	CombatFeedback.confirmHit(weakSpot)
+	SoundController.play(Sounds.HIT, nil, if weakSpot then Sounds.WEAK_SPOT_PITCH else 1)
 	local me = player.Character
 	local myRoot = me and me.PrimaryPart
 	local weapon = myRoot and Weapons[myRoot:GetAttribute(Attr.Weapon) :: string]

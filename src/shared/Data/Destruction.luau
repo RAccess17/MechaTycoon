@@ -1,13 +1,12 @@
 --!strict
--- A Frame at 0 Integrity (docs/combate-controles.md, "Despliegue y destrucción"): it shuts down,
--- sparks for SHUTDOWN_TIME seconds and explodes with a small blast, then the player deploys
--- again RESPAWN_TIME seconds after the destruction. Phase 0 version, decided by RAccess17 on
--- 2026-12-15: the respawn is at the spawn point; the drop from the sky (Llegada) and the
--- third-person camera come in Phase 1.
+-- A Frame at 0 Integrity (docs/combate-controles.md, "Despliegue y destrucción"): it explodes at
+-- once with a small blast and breaks into pieces, then the player deploys again RESPAWN_TIME
+-- seconds after the destruction. Phase 0 version, decided by RAccess17 on 2026-12-15; the
+-- explosion at once in pieces on 2026-12-21 (it used to shut down and collapse for 1.5 s first).
+-- The respawn is at the spawn point; the drop from the sky (Llegada) comes in Phase 1.
 
 local Destruction = {}
 
-Destruction.SHUTDOWN_TIME = 1.5
 Destruction.RESPAWN_TIME = 6
 
 -- The blast of the destroyed Frame: like a rocket's falloff, smaller. It never hurts the Frame
@@ -31,17 +30,8 @@ Destruction.CAMERA_HEIGHT = 18
 Destruction.CAMERA_PULL_TIME = 0.6
 
 -- How a destroyed Frame reads from outside (asked by RAccess17 on 2026-12-17: standing intact
--- until it deployed again, a kill hardly showed in third person; he chose "collapse + wreck").
--- Every client draws it; nothing here is simulated or replicated.
--- The collapse: over SHUTDOWN_TIME the Frame sinks COLLAPSE_DROP studs at the hip (knees bend,
--- feet planted), the torso pitches COLLAPSE_PITCH degrees forward at the hip and the arms hang
--- ARM_HANG degrees down and swing ARM_SPREAD degrees out at the shoulders, so the arms and the
--- weapon fall clear of the torso and legs (straight down they sank into them). It falls faster
--- and faster (ease in), as a dead weight.
-Destruction.COLLAPSE_DROP = 5
-Destruction.COLLAPSE_PITCH = 32
-Destruction.ARM_HANG = 35
-Destruction.ARM_SPREAD = 22
+-- until it deployed again, a kill hardly showed in third person). Every client draws it; nothing
+-- here is simulated or replicated. RAccess17 chose on 2026-12-21: it explodes at once in pieces.
 -- The blast comes in two beats: the rocket-sized flash, then a wider one BLAST_SECOND_DELAY
 -- later, BLAST_SECOND_SCALE times as wide, and DEBRIS blocks thrown out of it.
 Destruction.BLAST_SECOND_DELAY = 0.12
@@ -51,6 +41,20 @@ Destruction.DEBRIS = table.freeze({
 	size = { min = 0.8, max = 2 },
 	speed = { min = 25, max = 50 }, -- studs/s, thrown up and out
 	time = 1.4, -- seconds before they vanish
+})
+-- The Frame itself breaks into PIECES: each arm, the weapon, the shoulder pod, the chassis, and
+-- the legs split at hips and knees (RAccess17's 2PT, 2026-12-21: they stayed joined at the crotch
+-- and pieces only fell; now they are thrown up and out). A piece flies out at `speed` (studs/s; the chassis at `heavy` of
+-- it, it is the heaviest), `up` of it upward, spinning up to `spin` turns a second, falls,
+-- bounces `bounces` times keeping `keep` of its speed, and rests on the ground until the Frame
+-- deploys again. Drawn as copies of the Frame's own parts; the Frame is hidden.
+Destruction.PIECES = table.freeze({
+	speed = { min = 40, max = 65 },
+	up = 1.3,
+	heavy = 0.55,
+	spin = 1.6,
+	bounces = 2,
+	keep = 0.35,
 })
 -- Then the wreck: every visible part darkens toward WRECK_COLOR (by WRECK_SHADE) and Neon goes
 -- dull, and blocks of smoke rise from it until the Frame deploys again. Smoke is opaque blocks

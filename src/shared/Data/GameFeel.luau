@@ -148,6 +148,16 @@ GameFeel.RUN_SWAY_YAW = math.rad(3.5)
 GameFeel.RUN_SWAY_DIP = 0.25 -- studs at mid-step
 GameFeel.RUN_SWAY_ROLL = math.rad(4)
 GameFeel.RUN_SWAY_FADE = 6
+-- Walking, the weapon sways the same way at WALK_SWAY_SHARE of the run's sway (RAccess17's 2PT,
+-- 2026-12-21: walking, the weapon stood still). Paced by the steps like the run's.
+GameFeel.WALK_SWAY_SHARE = 0.45
+-- The weight of the arms and weapon on a speed change (own cockpit only): they lag back toward
+-- the eye as the Frame speeds up and swing ahead as it brakes, ACCEL_LAG studs per studs/s² of
+-- forward acceleration (eased at ACCEL_LAG_EASE, 1/s), at most ACCEL_LAG_MAX studs. Never turns
+-- them: the aim is untouched.
+GameFeel.ACCEL_LAG = 0.008
+GameFeel.ACCEL_LAG_EASE = 10
+GameFeel.ACCEL_LAG_MAX = 0.5
 -- Shake added by each step at full run speed, by chassis class ("el Pesado pasos lentos con más
 -- sacudida").
 GameFeel.STEP_SHAKE = table.freeze({

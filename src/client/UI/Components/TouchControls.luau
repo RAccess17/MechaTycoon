@@ -71,8 +71,11 @@ local STICK_AREA_HEIGHT = 0.75 -- of the screen height, from the bottom
 local KNOB_SIZE = 88
 local STICK_TRAVEL = InputTuning.STICK_RADIUS
 
--- On a small screen the whole layout grows by one factor until its smallest button reaches
--- InputTuning.MIN_TOUCH_TARGET real pixels, so nothing overlaps.
+-- The layout keeps one real size on every screen: scaled by one factor so its smallest button is
+-- exactly InputTuning.MIN_TOUCH_TARGET real pixels (points, about the same physical size on any
+-- device). A small phone grows it; a tablet shrinks it to the phone's size, near the corners
+-- under the thumbs, instead of spreading it with the screen (RAccess17's tablet test,
+-- 2026-12-21: "tamaño físico fijo").
 local SMALLEST = ZOOM_SIZE
 
 -- `line` is one real pixel in HUD pixels, so borders never thin out under a small UIScale.
@@ -144,7 +147,7 @@ type Tracked = { kind: "stick" | "look", last: Vector3 }
 
 local function TouchControls(props: Props)
 	local scale = math.max(props.scale, 1e-3)
-	local grow = math.max(1, InputTuning.MIN_TOUCH_TARGET / (SMALLEST * scale))
+	local grow = InputTuning.MIN_TOUCH_TARGET / (SMALLEST * scale)
 	local travel = STICK_TRAVEL * grow
 	local line = math.max(1, 1 / scale)
 	local preview = props.preview
