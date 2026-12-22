@@ -4,6 +4,7 @@
 -- while the player presses the tag (UI/Components/StationPrompt). The server decides what a
 -- triggered prompt does.
 
+local Players = game:GetService("Players")
 local ProximityPromptService = game:GetService("ProximityPromptService")
 
 local BaseStatus = require(script.Parent.Parent.UI.State.BaseStatus)
@@ -51,11 +52,17 @@ function StationPromptController.release()
 	end
 end
 
+-- A console in another Operator's bay is not this player's to use.
+function StationPromptController.isOwn(prompt: ProximityPrompt): boolean
+	local bay = prompt:GetAttribute("Bay") -- HangarService
+	return bay == nil or bay == Players.LocalPlayer:GetAttribute("Bay")
+end
+
 function StationPromptController.Init() end
 
 function StationPromptController.Start()
 	ProximityPromptService.PromptShown:Connect(function(prompt, inputType)
-		if prompt.Style ~= Enum.ProximityPromptStyle.Custom then
+		if prompt.Style ~= Enum.ProximityPromptStyle.Custom or not StationPromptController.isOwn(prompt) then
 			return
 		end
 		BaseStatus.prompt({

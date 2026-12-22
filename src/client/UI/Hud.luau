@@ -168,7 +168,8 @@ local function Hud(props: Props)
 				}),
 			})
 			else nil,
-		Base = if onFoot
+		-- The Hangar has the Credits on its own panel, and its slots stand where this one hangs.
+		Base = if onFoot and menu ~= "Hangar"
 			then e("Frame", {
 				Position = UDim2.fromOffset(EDGE, top),
 				AutomaticSize = Enum.AutomaticSize.XY,

@@ -239,6 +239,7 @@ mecha = {
 - **El servidor valida todo:** que cada pieza esté fabricada, sea de su ranura y esté en el catálogo del chasis; que el CR no pase de 100; y recalcula las estadísticas.
 - **Cambiar de chasis** vacía Táctico, Hombro, pasivo y Núcleo que no estén en el catálogo nuevo, y el hangar avisa cuáles.
 - **Pintura por índice de paleta**, no color libre: mantiene la paleta del juego y permite cosméticos (D3 = A).
+- **Una configuración nueva** es copia de la activa. Se distinguen por su número; ponerles nombre necesita el filtro de texto de Roblox y no está hecho.
 - **3 loadouts gratis.** Las ranuras 4, 5 y 6 se compran con Créditos (10.000, 30.000 y 80.000 Créd.), nunca con Robux. Ver [consolidacion.md](consolidacion.md).
 - **`version` en los datos**, con migración en cada cambio de formato.
 

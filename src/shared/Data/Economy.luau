@@ -1,6 +1,7 @@
 --!strict
 -- Costs and rewards (docs/economia.md). Starting values for playtests. The rules that use them are
--- Logic/Loot and Logic/Crafting; only the server applies them (LootService, WorkshopService).
+-- Logic/Loot, Logic/Crafting and Logic/Loadouts; only the server applies them (LootService,
+-- HangarService).
 
 export type Rarity = "Standard" | "Special" | "Chassis" | "Prototype"
 
@@ -21,6 +22,9 @@ Economy.THREAT = table.freeze({
 	Prototype = 3,
 }) :: { [Rarity]: number }
 Economy.MAX_THREAT = 3
+
+-- Credits for room for one more loadout, by its number. The first 3 are free; never sold for Robux.
+Economy.LOADOUT_SLOT_COST = table.freeze({ [4] = 10000, [5] = 30000, [6] = 80000 }) :: { [number]: number }
 
 -- A PvE mission. Winning pays BASE plus PER_WAVE for each wave. Losing pays LOSS_SHARE of what the
 -- cleared waves had earned: their PER_WAVE and their part of BASE, so losing at once pays nothing.

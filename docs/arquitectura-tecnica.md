@@ -254,7 +254,7 @@ MechaTycoon/
       Types.luau             tipos compartidos
     server/
       init.server.luau       cargador: Init() y Start() de cada Service
-      Services/              DataService, BayService, WorkshopService, LoadoutService,
+      Services/              DataService, BayService, HangarService, LoadoutService,
                              DeployService, MissionService, LootService, CombatService,
                              MonetizationService
     client/
@@ -263,7 +263,7 @@ MechaTycoon/
       UI/
         Styles/              StyleSheets: tokens, tema Base, tema Cabina
         Components/          piezas reutilizables, cada una con su .story.luau al lado
-        Screens/             pantallas completas (FrameHud, Workshop, Hangar, MissionReport, Shop, ...)
+        Screens/             pantallas completas (FrameHud, Hangar, MissionReport, Shop, ...)
         Icons/               ids de iconos y 9 cortes
         State/               átomos de Charm
   tests/                     pruebas de Lune (*.spec.luau)
@@ -305,8 +305,8 @@ Regla base: el cliente pide, el servidor decide. Cualquier número que venga del
 Reglas para cada mensaje de Blink que llega al servidor:
 
 1. Blink valida la forma; el handler valida el contenido: que el id exista en `src/shared/Data`, que el jugador tenga el plano y los recursos.
-2. Límite de frecuencia por jugador y por mensaje (por ejemplo, 5 compras por segundo), con `src/server/Throttle.luau`. Pasarse se ignora y suma un aviso en el registro del servidor.
-3. Cada jugador solo puede modificar su propia bahía; las acciones del Taller y del hangar exigen estar en la base, no en misión.
+2. Límite de frecuencia por jugador y por mensaje (por ejemplo, 5 compras por segundo), con `src/server/Throttle.luau`. Pasarse no hace nada en el juego (el Hangar recibe un rechazo, para que su pantalla no se quede esperando) y suma un aviso en el registro del servidor.
+3. Cada jugador solo puede modificar su propia bahía; las acciones del Hangar (fabricar, montar, pintar, configuraciones) exigen estar a pie junto a la consola de la propia bahía, no en misión.
 4. La Capacidad de Reactor (100 en todos los modos) y la compatibilidad con el chasis se validan en el servidor al guardar una build y otra vez al desplegar, para que una build modificada no entre a PvP.
 5. Toda operación que da o quita recursos pasa por una sola función de `DataService`, para que no haya dos caminos que se puedan explotar.
 

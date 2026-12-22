@@ -5,7 +5,6 @@
 -- showcase: an anchored copy of their active loadout that nobody can shoot or drive. The bay
 -- number is a Player attribute everyone can read (the base HUD, the name plates).
 
-local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
@@ -14,7 +13,7 @@ local Base = require(ReplicatedStorage.Shared.Data.Base)
 local Bays = require(ReplicatedStorage.Shared.Logic.Bays)
 local Build = require(ReplicatedStorage.Shared.Logic.Build)
 local DataService = require(script.Parent.DataService)
-local FrameBuilder = require(script.Parent.Parent.Frame.FrameBuilder)
+local FrameBuilder = require(ReplicatedStorage.Shared.FrameBuilder)
 local Frames = require(ReplicatedStorage.Shared.Frames)
 local MechaParts = require(ReplicatedStorage.Shared.Data.MechaParts)
 
@@ -22,7 +21,7 @@ local BayService = {}
 
 BayService.ATTRIBUTE = "Bay" -- on the Player: their bay number, 1 to Base.BAY_COUNT
 
-local AIM_TARGET = "AimTarget" -- the hitbox tag (docs/mechas-y-partes.md, "Hitbox")
+local SHOWCASE = "Showcase" -- the statue's name; not Base.SHOWCASE, which finds the Attachment
 
 type Bay = {
 	model: Model,
@@ -84,6 +83,11 @@ local function nameBay(bay: Bay, index: number)
 		-- Reads from the yard, the way an Operator walks up to the bay.
 		stencil(number, Enum.NormalId.Top, Base.bayLabel(index), Base.STENCIL_FONT, Base.STENCIL_COLOR, 4)
 	end
+	local screen = bay.model:FindFirstChild(Base.CONSOLE_SCREEN, true)
+	if screen and screen:IsA("BasePart") then
+		local text = `{Base.hangarCode(index)} · {Base.HANGAR_NAME}`
+		stencil(screen, Enum.NormalId.Front, text, Base.PLATE_FONT, Base.STENCIL_COLOR, 0.6)
+	end
 	local plate = bay.model:FindFirstChild(Base.PLATE, true)
 	if plate and plate:IsA("BasePart") then
 		local owner = bay.owner
@@ -101,25 +105,6 @@ local function clearShowcase(bay: Bay)
 	end
 end
 
--- Turns a freshly built Frame into a statue: anchored, never stepped, driven, hit or drawn as
--- a Frame (no tag, no Humanoid, no hitbox targets).
-local function freeze(model: Model)
-	CollectionService:RemoveTag(model, Frames.TAG)
-	local root = model.PrimaryPart
-	if root then
-		root.Anchored = true
-	end
-	for _, item in model:GetDescendants() do
-		if item:IsA("Humanoid") or item:IsA("ControllerManager") then
-			item:Destroy()
-		elseif item:IsA("BasePart") then
-			item.CanTouch = false
-			item.CanQuery = false
-			CollectionService:RemoveTag(item, AIM_TARGET)
-		end
-	end
-end
-
 -- Builds (or rebuilds) the owner's active loadout standing in their bay.
 function BayService.refreshShowcase(player: Player)
 	local index = player:GetAttribute(BayService.ATTRIBUTE)
@@ -134,17 +119,12 @@ function BayService.refreshShowcase(player: Player)
 	if loadout == nil or spot == nil then
 		return
 	end
-	local model = FrameBuilder.build({
+	local model = FrameBuilder.statue({
 		slots = loadout.slots,
 		weight = Build.totals(loadout.slots, MechaParts).weight,
+		paint = loadout.paint,
 		at = spot.WorldCFrame,
-	})
-	if model == nil then
-		return
-	end
-	freeze(model)
-	model.Name = "Showcase" -- not Base.SHOWCASE: that name finds the Attachment
-	model.Parent = bay.model
+	}, SHOWCASE, bay.model)
 	bay.showcase = model
 end
 
@@ -154,6 +134,27 @@ function BayService.spawnCFrame(player: Player): CFrame?
 	local bay = if type(index) == "number" then bays[index] else nil
 	local spot = bay and attachment(bay.model, Base.SPAWN)
 	return spot and spot.WorldCFrame
+end
+
+-- Where the console of each bay stands, by bay number (HangarService puts its prompts there).
+function BayService.consoles(): { [number]: Attachment }
+	local found: { [number]: Attachment } = {}
+	for index, bay in bays do
+		found[index] = attachment(bay.model, Base.CONSOLE) :: Attachment
+	end
+	return found
+end
+
+-- Whether the player stands at the console of their own bay, within `reach` studs.
+function BayService.atConsole(player: Player, reach: number): boolean
+	local index = player:GetAttribute(BayService.ATTRIBUTE)
+	local bay = if type(index) == "number" then bays[index] else nil
+	local spot = bay and attachment(bay.model, Base.CONSOLE)
+	local character = player.Character
+	return spot ~= nil
+		and character ~= nil
+		and not Frames.isFrame(character)
+		and (character:GetPivot().Position - spot.WorldPosition).Magnitude <= reach
 end
 
 local function assign(player: Player)

@@ -194,7 +194,12 @@ event ProfileState {
 		Missions: u32,
 		Blueprints: string[],
 		Parts: string[],
-		Slots: map { [string]: string }, -- the active loadout's
+		Active: u8, -- the active loadout's number
+		LoadoutSlots: u8, -- how many fit
+		Loadouts: struct {
+			Slots: map { [string]: string },
+			Paint: map { [string]: u8 }, -- zone -> index in Data/Paint
+		}[],
 	},
 }
 
@@ -224,8 +229,9 @@ event ReportChoice {
 	Data: boolean,
 }
 
--- The Workshop: fabricate a part, or mount an owned one on the active loadout. The server checks
--- everything again (WorkshopService, LoadoutService) and answers with WorkshopResult.
+-- The Hangar (docs/ui-ux.md): what the Operator asks for at the console of their bay. The server
+-- checks everything again (HangarService, LoadoutService) and answers each with HangarResult.
+-- Fabricate a part.
 event CraftPart {
 	From: Client,
 	Type: Reliable,
@@ -233,6 +239,7 @@ event CraftPart {
 	Data: string(1..64),
 }
 
+-- Mount an owned part on the active loadout.
 event MountPart {
 	From: Client,
 	Type: Reliable,
@@ -240,13 +247,42 @@ event MountPart {
 	Data: string(1..64),
 }
 
-event WorkshopResult {
+-- Make a loadout the active one; the number after the last makes a new one.
+event SelectLoadout {
+	From: Client,
+	Type: Reliable,
+	Call: SingleSync,
+	Data: u8,
+}
+
+-- Buy room for one more loadout: its number, so a repeated request never buys two.
+event BuyLoadoutSlot {
+	From: Client,
+	Type: Reliable,
+	Call: SingleSync,
+	Data: u8,
+}
+
+-- Paint a zone of the active loadout: an index of Data/Paint, or 0 for the factory color.
+event PaintZone {
+	From: Client,
+	Type: Reliable,
+	Call: SingleSync,
+	Data: struct {
+		Zone: string(1..16),
+		Color: u8,
+	},
+}
+
+enum HangarAction = { Craft, Mount, Select, BuySlot, Paint }
+
+event HangarResult {
 	From: Server,
 	Type: Reliable,
 	Call: SingleSync,
 	Data: struct {
-		Part: string,
-		Mounted: boolean, -- MountPart's answer; false for CraftPart's
+		Action: HangarAction,
+		Part: string?, -- of Craft and Mount
 		Ok: boolean,
 	},
 }

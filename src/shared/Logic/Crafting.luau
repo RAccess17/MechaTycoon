@@ -1,6 +1,6 @@
 --!strict
 -- Whether a part can be fabricated (docs/economia.md, "Fabricación"): instant, once, forever. The
--- server decides with this (WorkshopService) and the Workshop's screen shows the same answer.
+-- server decides with this (HangarService) and the Hangar's screen shows the same answer.
 -- Pure functions, tested with Lune (tests/Crafting.spec.luau).
 
 local Economy = require("../Data/Economy")

@@ -247,15 +247,14 @@ El MMR oculto nunca aparece en la UI, ni como número ni como pista.
 
 ## Pantallas de la base
 
-La base es un servidor común con 6 bahías de hangar y la meta es pasar menos de 2 minutos ahí entre misiones. Por eso la UI de la base se diseña para la velocidad: volver, ajustar y redesplegar. Taller, Hangar, campo de tiro y plataforma de despliegue son estaciones físicas en tu bahía. Despliegue, Tienda y Ajustes también se abren desde el menú global (tecla Tab, botón de menú en móvil, botón View en mando).
+La base es un servidor común con 6 bahías de hangar y la meta es pasar menos de 2 minutos ahí entre misiones. Por eso la UI de la base se diseña para la velocidad: volver, ajustar y redesplegar. El Hangar se abre en la consola de tu bahía, frente a tu Armazón; la plataforma de despliegue, el campo de tiro y la tienda están en el patio. Despliegue, Tienda y Ajustes también se abren desde el menú global (tecla Tab, botón de menú en móvil, botón View en mando).
 
 | Pantalla | Dónde se abre | Contenido | Detalle que la hace propia |
 | --- | --- | --- | --- |
 | Informe de misión | Al terminar una misión o partida | Créd. e Isótopos ganados, planos obtenidos, progreso hacia el plano garantizado, XP de Rango de Operador; en PvP, Puntos de Liga ganados o perdidos y la racha | La acción primaria es "REDESPLEGAR"; volver a la base es la secundaria |
 | HUD de base | Siempre a pie | Créd. e Isótopos arriba a la izquierda, con la racha de combate al lado; Rango de Operador; próximo plano por conseguir a la derecha | Número de bahía estarcido en pantalla y en el suelo, por ejemplo "BAHÍA 03" |
-| Avisos de interacción | Al acercarse a una estación | ProximityPrompt con estilo propio (Style = Custom) | Etiqueta de inventario con código de estación, por ejemplo "TLR-03 · TALLER" |
-| Taller | Estación del Taller | Panel lateral: planos filtrados por ranura, ficha con costo en Créd. | "FABRICAR" se mantiene pulsado 0,6 s en vez de abrir un modal de confirmación |
-| Hangar | Estación del Hangar | Cámara orbitando el Armazón; ranuras como etiquetas unidas por líneas a la parte en el modelo; comparación de estadísticas; medidor de Capacidad de Reactor siempre visible; pintura por zonas | Las líneas de llamada al modelo 3D convierten el Hangar en un plano técnico vivo |
+| Avisos de interacción | Al acercarse a una estación | ProximityPrompt con estilo propio (Style = Custom) | Etiqueta de inventario con código de estación, por ejemplo "HGR-03 · HANGAR" |
+| Hangar | Consola de tu bahía, frente a tu Armazón | Une Taller y Hangar en una pantalla (RAccess17, 21 de diciembre de 2026). El Armazón entero al centro, sin nada delante y con la pieza elegida puesta de verdad, la tengas o no. A la izquierda, las ranuras y la pintura; a la derecha, las piezas de la ranura, la comparación de estadísticas, la Capacidad de Reactor siempre visible y un solo botón: FABRICAR o MONTAR. Abajo, las configuraciones | La pieza de la ranura elegida lleva el borde marcado y una línea hasta su botón; la que está bajo el puntero, en el modelo o en la lista, se rellena, y un clic en el modelo la elige (RAccess17, 21 de diciembre de 2026). "FABRICAR" se mantiene pulsado 0,6 s en vez de abrir un modal de confirmación |
 | Campo de tiro | Desde el Hangar | Dianas que muestran daño por segundo y dispersión de la build actual | Números en Roboto Mono, sin colores de rareza |
 | Despliegue | Plataforma o menú global | Tarjetas de misión por nivel de amenaza (I, II, III) con planos posibles; partidas PvP | Al confirmar, la lista de comprobación de sistemas aparece en el registro y se puede saltar |
 | Bahías de otros | Al acercarse a otra bahía | Placa con el nombre del Operador y su Armazón; opción "Inspeccionar build" (propuesta) | Hace visible el pilar "tu mecha es tu firma" en el servidor común |
@@ -264,6 +263,7 @@ La base es un servidor común con 6 bahías de hangar y la meta es pasar menos d
 
 Reglas de comportamiento:
 
+- En el Hangar la cámara no orbita: queda fija al frente y gira el Armazón (arrastrar, o stick derecho), porque una cámara en órbita acabaría detrás de las paredes de la bahía. El encuadre se calcula para que quepa entero en el espacio que dejan los paneles (`Logic/HangarFraming`). Mientras está abierto, el jugador no ve la consola ni los avatares, y dos focos que solo existen en su pantalla iluminan el Armazón.
 - Lo que se mantiene pulsado lo dice con una barra: vacía desde el principio en el borde inferior del botón o del aviso, se llena mientras se mantiene y, en los botones, se vacía si se suelta antes. Sin barra, basta una pulsación (pedido por RAccess17 el 21 de diciembre de 2026).
 - De la misión a la siguiente en el menor número de pasos: desde el informe se redespliega en un paso, sin pasar por la base.
 - Comparar antes de instalar: en el Hangar, cada estadística muestra el valor actual, el nuevo y la diferencia con ▲ o ▼, no solo con color.
@@ -317,7 +317,7 @@ Ninguna pantalla se arma con piezas sueltas: primero existe el componente con su
 src/client/UI/
   Styles/         Tokens, BaseTheme, CockpitTheme, Components (StyleSheets creadas por código)
   Components/     Button.luau + Button.story.luau, Panel.luau + Panel.story.luau, ...
-  Screens/        BaseHud, MissionReport, Workshop, Hangar, Range, Deploy, Shop, Settings, FrameHud
+  Screens/        BaseHud, MissionReport, Hangar, Range, Deploy, Shop, Settings, FrameHud
   Icons/          Tabla de ids de assets de iconos y 9 cortes
   State/          Átomos de Charm
   UI.storybook.luau

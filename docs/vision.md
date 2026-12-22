@@ -22,7 +22,7 @@ Todo el progreso sale del combate. La base es una parada corta para convertir el
 2. **Despliegue.** Subes al Armazón en la plataforma y eliges misión PvE o partida PvP.
 3. **Combate.** Misiones de oleadas o partidas PvP de pocos minutos.
 4. **Botín.** Al terminar aparece la pantalla de botín: Créditos, Isótopos y, en PvE, planos.
-5. **Taller.** Fabricas al instante las partes cuyos planos tienes y vuelves al hangar a instalarlas.
+5. **De vuelta al Hangar.** En la consola de tu bahía fabricas al instante las partes cuyos planos tienes y las montas ahí mismo.
 
 *Diagram: Todo se gana peleando; la base solo prepara el siguiente despliegue (loop principal · 5 pasos en 2 zonas)*
 

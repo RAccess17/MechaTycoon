@@ -17,6 +17,7 @@ export type Change = {
 	missions: number?, -- paid missions to add
 	pity: number?, -- the new count, not a delta
 	threat: number?, -- the new unlocked level, not a delta; it never goes down
+	loadoutSlots: number?, -- the new number of loadouts that fit, not a delta; it never goes down
 }
 
 local Transaction = {}
@@ -71,6 +72,7 @@ function Transaction.validate(profile: ProfileSchema.Profile, change: Change): s
 		or checkCount("missions", change.missions, 0)
 		or checkCount("pity", change.pity, 0)
 		or checkCount("threat", change.threat, profile.threat)
+		or checkCount("loadoutSlots", change.loadoutSlots, profile.loadoutSlots)
 end
 
 -- Validates, then applies the whole change in place. Returns false and the reason
@@ -92,6 +94,7 @@ function Transaction.apply(profile: ProfileSchema.Profile, change: Change): (boo
 	profile.missions += change.missions or 0
 	profile.pity = change.pity or profile.pity
 	profile.threat = change.threat or profile.threat
+	profile.loadoutSlots = change.loadoutSlots or profile.loadoutSlots
 	return true, nil
 end
 

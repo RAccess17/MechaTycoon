@@ -178,6 +178,8 @@ La paleta base tiene 6 colores fijos y 3 zonas de pintura que el jugador persona
 
 Cada Part de `Visual` que se puede pintar lleva el atributo `PaintZone`: `Primario`, `Secundario`, `Acento` o `Luz`. Las Parts sin atributo (metal, juntas, pistones) nunca se repintan. Así cualquier pieza nueva acepta las pinturas cosméticas sin trabajo extra, lo que sostiene la monetización A.
 
+La paleta gratis tiene 12 colores para las cuatro zonas (RAccess17, 21 de diciembre de 2026; `Data/Paint`): Blanco hueso `#D8D2C4`, Gris niebla `#8A9096`, Carbón `#2B2F33`, Amarillo obra `#D9A43A`, Naranja seguridad `#C8642B`, Óxido `#7A4A2E`, Arena `#B59A6E`, Verde oliva `#5E6640`, Verde taller `#3F6B5C`, Azul grúa `#3E5F7E`, Azul noche `#27364A` y Vino `#5C2E38`. Una zona sin color elegido conserva el de fábrica. El rojo hostil `#B8322A` nunca entra. Los colores de pago llegan en la Fase 2 y se añaden al final, porque se guarda el índice.
+
 En PvP por equipos, el color de equipo va en las luces de cabina y en una franja de hombro, no en toda la pintura, para que el jugador no pierda su estilo.
 
 ### MaterialVariants
@@ -225,7 +227,7 @@ Hay dos escalas de mundo: la escala humana de la base (el Operador a pie) y la e
 
 No hay fábrica ni droppers: la base es un servidor compartido y zona segura donde se pasa poco tiempo entre misiones (meta: menos de 2 minutos), según el [doc de economía](economia.md). Su trabajo visual es que el Armazón luzca y que todo quede a pocos pasos.
 
-- **Distribución:** una nave industrial con 6 bahías de hangar alrededor de un patio central. En el patio están el Taller (visualmente una Fabricadora: impresoras de metal y polímero y un centro CNC a la vista), la tienda, el campo de tiro y la plataforma de despliegue, a menos de 15 segundos a pie desde cualquier bahía.
+- **Distribución:** una nave industrial con 6 bahías de hangar alrededor de un patio central. En el patio están la Fabricadora (impresoras de metal y polímero y un centro CNC a la vista; es decorado, porque se fabrica desde la consola de cada bahía), la tienda, el campo de tiro y la plataforma de despliegue, a menos de 15 segundos a pie desde cualquier bahía.
 - **Bahía propia:** el Armazón del Operador siempre de pie en su bahía, con focos, grúa puente y brazos de servicio. Es la vitrina: los demás jugadores ven tu build al pasar.
 - **Un solo modelo de bahía** repetido 6 veces: un modelo en `assets/Base/Bay.rbxm` que `BayService` clona sobre las 6 marcas del mapa (RAccess17 lo eligió el 21 de diciembre de 2026 en lugar de un Package, para que quede en Git). La personalización de la bahía (pintura, carteles, luces) es cosmético vendible más adelante.
 - **Plataforma de despliegue:** el punto focal del patio, con luces de aviso y compuerta. Es donde se ve la llegada del Armazón en tercera persona.
@@ -234,8 +236,9 @@ No hay fábrica ni droppers: la base es un servidor compartido y zona segura don
   - **Mapa** (`Workspace.Base`, en el place y fuera de Rojo, como `ArenaPrueba`): patio de 140 × 200 studs con centro en (0, 0, 380), suelo de concreto `#33373C` y una línea amarilla delante de cada fila de bahías.
   - **Plataforma de despliegue** (`Despliegue`): 36 × 36 en el centro del patio, con compuerta, bordes amarillos y 4 luces de aviso.
   - **Marcas de bahía** (`Bahias/Bahia_01` a `06`): tres al oeste (x = -70) y tres al este (x = 70), separadas 52 studs y mirando al patio.
-  - **Estaciones aún vacías:** el Taller al norte y la tienda y el campo de tiro al sur, como bloques con su cartel ("TLR-01 · TALLER", "TND-01 · TIENDA" y "CDT-01 · CAMPO DE TIRO").
-  - **La bahía** (31 Parts): 48 de ancho, 56 de fondo y 48 de alto, abierta al patio. Tiene pilares con guardas amarillas, una placa con el número y el nombre del Operador sobre la entrada y el número estarcido en el suelo. Dentro, un pedestal para el Armazón, una grúa puente amarilla, dos brazos de servicio y dos focos que lo iluminan.
+  - **Estaciones aún vacías:** la Fabricadora al norte (sin cartel desde el hito 3b) y la tienda y el campo de tiro al sur, como bloques con su cartel ("TND-01 · TIENDA" y "CDT-01 · CAMPO DE TIRO").
+  - **La consola del Hangar** (hito 3b, 11 Parts dentro del modelo de la bahía): mesa inclinada sobre dos pilares entre el número y el pedestal, con asas amarillas, pantalla estarcida "HGR-01 · HANGAR" y un testigo naranja.
+  - **La bahía** (31 Parts, sin contar la consola): 48 de ancho, 56 de fondo y 48 de alto, abierta al patio. Tiene pilares con guardas amarillas, una placa con el número y el nombre del Operador sobre la entrada y el número estarcido en el suelo. Dentro, un pedestal para el Armazón, una grúa puente amarilla, dos brazos de servicio y dos focos que lo iluminan.
   - Todo es blockout para que RAccess17 ponga el detalle.
 - Al ser un solo espacio fijo, la base puede llevar más detalle que las zonas de combate.
 
@@ -427,7 +430,7 @@ El juego usa nombres propios para no depender de los de Titanfall. La columna de
 | Núcleo | Habilidad que se llena peleando | `Core` | Overdrive |
 | Despliegue | Llamar y subir al Armazón | `Deploy` | Titanfall, "caída" |
 | Hangar | Donde se personaliza el Armazón | `Hangar` |  |
-| Taller | Donde se fabrican partes | `Workshop` |  |
+| Taller | Donde se fabrican partes; desde el hito 3b es parte del Hangar | `Hangar` |  |
 
 Armazón, Operador y Créditos ya venían propuestos en la visión; el resto es propuesta nueva de este documento.
 

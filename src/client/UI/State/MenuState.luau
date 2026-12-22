@@ -7,7 +7,7 @@ local Charm = require(ReplicatedStorage.Packages.Charm)
 
 local MenuState = {}
 
-export type Menu = "Report" | "Workshop"
+export type Menu = "Report" | "Hangar"
 
 -- What the last mission paid (the server's MissionReport).
 export type Report = {
@@ -25,6 +25,6 @@ export type Report = {
 MenuState.open = Charm.atom(nil :: Menu?)
 MenuState.report = Charm.atom(nil :: Report?)
 MenuState.redeploying = Charm.atom(false) -- chose to deploy again; waiting for the squad
-MenuState.pending = Charm.atom(false) -- the Workshop waits for the server's answer
+MenuState.pending = Charm.atom(false) -- the Hangar waits for the server's answer
 
 return MenuState

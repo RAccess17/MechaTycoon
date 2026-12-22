@@ -173,8 +173,9 @@ Queue.Unreliable[2] = table.create(256)
 Queue.Reliable[9] = table.create(256)
 Queue.Reliable[10] = table.create(256)
 Queue.Reliable[11] = table.create(256)
-Queue.Reliable[15] = table.create(256)
+Queue.Reliable[18] = table.create(256)
 export type Zone = ("Cockpit" | "Front" | "Core" | "ArmR" | "ArmL" | "Legs")
+export type HangarAction = ("Craft" | "Mount" | "Select" | "BuySlot" | "Paint")
 function SerdesFunctions.WriteEVENT_ShotReport(Value: { Shot: number, Origin: Vector3, Direction: Vector3, Target: Player?, Enemy: number?, Seen: Vector3, Zone: ("Cockpit" | "Front" | "Core" | "ArmR" | "ArmL" | "Legs") }): ()
 	-- Allocate BLOCK: 41 bytes
 	local BLOCK_START = Allocate(41)
@@ -424,9 +425,9 @@ function SerdesFunctions.ReadEVENT_MissionLine(): ({ Prefix: string, Text: strin
 	return Value
 end
 
-function SerdesFunctions.ReadEVENT_ProfileState(): ({ Credits: number, Isotopes: number, Pity: number, Missions: number, Blueprints: { string }, Parts: { string }, Slots: {[string]: string} })
-	-- Read BLOCK: 19 bytes
-	local BLOCK_START = Read(19)
+function SerdesFunctions.ReadEVENT_ProfileState(): ({ Credits: number, Isotopes: number, Pity: number, Missions: number, Blueprints: { string }, Parts: { string }, Active: number, LoadoutSlots: number, Loadouts: { { Slots: {[string]: string}, Paint: {[string]: number} } } })
+	-- Read BLOCK: 21 bytes
+	local BLOCK_START = Read(21)
 	local Value = {} :: any
 	Value.Credits = buffer.readu32(RecieveBuffer, BLOCK_START + 0)
 	Value.Isotopes = buffer.readu32(RecieveBuffer, BLOCK_START + 4)
@@ -464,17 +465,47 @@ function SerdesFunctions.ReadEVENT_ProfileState(): ({ Credits: number, Isotopes:
 		table.insert(Value.Parts, Item_1)
 	end
 	-- END ARRAY
-	Value.Slots = {}
-	local Elements_1 = buffer.readu16(RecieveBuffer, BLOCK_START + 17)
-	for _ = 1, Elements_1 do
-		local OFFSET_0 = Read(2)
-		Length = buffer.readu16(RecieveBuffer, OFFSET_0)
-		local Key_1 = buffer.readstring(RecieveBuffer, Read(Length), Length)
-		local OFFSET_1 = Read(2)
-		Length = buffer.readu16(RecieveBuffer, OFFSET_1)
-		local Element_1 = buffer.readstring(RecieveBuffer, Read(Length), Length)
-		Value.Slots[Key_1] = Element_1
+	Value.Active = buffer.readu8(RecieveBuffer, BLOCK_START + 17)
+	Value.LoadoutSlots = buffer.readu8(RecieveBuffer, BLOCK_START + 18)
+	-- START ARRAY
+	Length = buffer.readu16(RecieveBuffer, BLOCK_START + 19)
+	if Length < 0 then error(`Expected "Length" to be larger than or equal to 0, got {Length} instead.`) end
+	if Length > 65535 then error(`Expected "Length" to be smaller than or equal to 65535, got {Length} instead.`) end
+	Value.Loadouts = table.create(Length)
+		-- Read BLOCK: 4 bytes
+	local ARRAY_START_1 = Read(4 * Length)
+	for Index = 1, Length do
+		local Item_1 = {} :: any
+		Item_1.Slots = {}
+		-- Read 2
+		local OPERATION_OFFSET_0 = ARRAY_START_1
+		ARRAY_START_1 += 2
+		local Elements_2 = buffer.readu16(RecieveBuffer, OPERATION_OFFSET_0)
+		for _ = 1, Elements_2 do
+			local OFFSET_0 = Read(2)
+			Length = buffer.readu16(RecieveBuffer, OFFSET_0)
+			local Key_2 = buffer.readstring(RecieveBuffer, Read(Length), Length)
+			local OFFSET_1 = Read(2)
+			Length = buffer.readu16(RecieveBuffer, OFFSET_1)
+			local Element_2 = buffer.readstring(RecieveBuffer, Read(Length), Length)
+			Item_1.Slots[Key_2] = Element_2
+		end
+		Item_1.Paint = {}
+		-- Read 2
+		local OPERATION_OFFSET_1 = ARRAY_START_1
+		ARRAY_START_1 += 2
+		Elements_2 = buffer.readu16(RecieveBuffer, OPERATION_OFFSET_1)
+		for _ = 1, Elements_2 do
+			local OFFSET_0 = Read(2)
+			Length = buffer.readu16(RecieveBuffer, OFFSET_0)
+			local Key_2 = buffer.readstring(RecieveBuffer, Read(Length), Length)
+			local OFFSET_1 = Read(1)
+			local Element_2 = buffer.readu8(RecieveBuffer, OFFSET_1)
+			Item_1.Paint[Key_2] = Element_2
+		end
+		table.insert(Value.Loadouts, Item_1)
 	end
+	-- END ARRAY
 	return Value
 end
 
@@ -526,14 +557,57 @@ function SerdesFunctions.WriteEVENT_MountPart(Value: string): ()
 	buffer.writestring(SendBuffer, SendOffset, Value, Length)
 end
 
-function SerdesFunctions.ReadEVENT_WorkshopResult(): ({ Part: string, Mounted: boolean, Ok: boolean })
-	-- Read BLOCK: 4 bytes
-	local BLOCK_START = Read(4)
+function SerdesFunctions.WriteEVENT_SelectLoadout(Value: number): ()
+	-- Allocate BLOCK: 2 bytes
+	local BLOCK_START = Allocate(2)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 15)
+	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value)
+end
+
+function SerdesFunctions.WriteEVENT_BuyLoadoutSlot(Value: number): ()
+	-- Allocate BLOCK: 2 bytes
+	local BLOCK_START = Allocate(2)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 16)
+	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value)
+end
+
+function SerdesFunctions.WriteEVENT_PaintZone(Value: { Zone: string, Color: number }): ()
+	-- Allocate BLOCK: 3 bytes
+	local BLOCK_START = Allocate(3)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 17)
+	local Length = #Value.Zone
+	buffer.writeu8(SendBuffer, BLOCK_START + 1, Length)
+	Allocate(Length)
+	buffer.writestring(SendBuffer, SendOffset, Value.Zone, Length)
+	buffer.writeu8(SendBuffer, BLOCK_START + 2, Value.Color)
+end
+
+function SerdesFunctions.ReadEVENT_HangarResult(): ({ Action: ("Craft" | "Mount" | "Select" | "BuySlot" | "Paint"), Part: string?, Ok: boolean })
+	-- Read BLOCK: 3 bytes
+	local BLOCK_START = Read(3)
 	local Value = {} :: any
-	local Length = buffer.readu16(RecieveBuffer, BLOCK_START + 0)
-	Value.Part = buffer.readstring(RecieveBuffer, Read(Length), Length)
-	Value.Mounted = (buffer.readu8(RecieveBuffer, BLOCK_START + 2) == 1)
-	Value.Ok = (buffer.readu8(RecieveBuffer, BLOCK_START + 3) == 1)
+	Value.Action = true :: any
+	local Index = buffer.readu8(RecieveBuffer, BLOCK_START + 0)
+	if Index == 0 then
+		Value.Action = "Craft"
+	elseif Index == 1 then
+		Value.Action = "Mount"
+	elseif Index == 2 then
+		Value.Action = "Select"
+	elseif Index == 3 then
+		Value.Action = "BuySlot"
+	elseif Index == 4 then
+		Value.Action = "Paint"
+	else
+		error(`Unexpected enum: {Index}`)
+	end
+	if buffer.readu8(RecieveBuffer, BLOCK_START + 1) == 1 then
+		-- Read BLOCK: 2 bytes
+		local BLOCK_START = Read(2)
+		local Length = buffer.readu16(RecieveBuffer, BLOCK_START + 0)
+		Value.Part = buffer.readstring(RecieveBuffer, Read(Length), Length)
+	end
+	Value.Ok = (buffer.readu8(RecieveBuffer, BLOCK_START + 2) == 1)
 	return Value
 end
 
@@ -594,7 +668,16 @@ if not RunService:IsRunning() then
 	MountPart = {
 		Fire = NOOP
 	},
-	WorkshopResult = {
+	SelectLoadout = {
+		Fire = NOOP
+	},
+	BuyLoadoutSlot = {
+		Fire = NOOP
+	},
+	PaintZone = {
+		Fire = NOOP
+	},
+	HangarResult = {
 		On = NOOP
 	},
 	})
@@ -728,7 +811,7 @@ Reliable.OnClientEvent:Connect(function(Buffer: buffer, Instances: {Instance})
 				table.insert(Queue.Reliable[9], {Value} :: {any})
 			end
 		elseif Index == 10 then
-			local Value: { Credits: number, Isotopes: number, Pity: number, Missions: number, Blueprints: { string }, Parts: { string }, Slots: {[string]: string} } = SerdesFunctions.ReadEVENT_ProfileState()
+			local Value: { Credits: number, Isotopes: number, Pity: number, Missions: number, Blueprints: { string }, Parts: { string }, Active: number, LoadoutSlots: number, Loadouts: { { Slots: {[string]: string}, Paint: {[string]: number} } } } = SerdesFunctions.ReadEVENT_ProfileState()
 			if Events.Reliable[10] ~= nil then
 				SerdesEvent = "ProfileState"
 				Events.Reliable[10](Value)
@@ -749,16 +832,16 @@ Reliable.OnClientEvent:Connect(function(Buffer: buffer, Instances: {Instance})
 				end
 				table.insert(Queue.Reliable[11], {Value} :: {any})
 			end
-		elseif Index == 15 then
-			local Value: { Part: string, Mounted: boolean, Ok: boolean } = SerdesFunctions.ReadEVENT_WorkshopResult()
-			if Events.Reliable[15] ~= nil then
-				SerdesEvent = "WorkshopResult"
-				Events.Reliable[15](Value)
+		elseif Index == 18 then
+			local Value: { Action: ("Craft" | "Mount" | "Select" | "BuySlot" | "Paint"), Part: string?, Ok: boolean } = SerdesFunctions.ReadEVENT_HangarResult()
+			if Events.Reliable[18] ~= nil then
+				SerdesEvent = "HangarResult"
+				Events.Reliable[18](Value)
 			else
-				if #Queue.Reliable[15] > 256 then
-					warn("[Blink]: Event queue of \"WorkshopResult\" exceeded 256, did you forget to implement a listener?")
+				if #Queue.Reliable[18] > 256 then
+					warn("[Blink]: Event queue of \"HangarResult\" exceeded 256, did you forget to implement a listener?")
 				end
-				table.insert(Queue.Reliable[15], {Value} :: {any})
+				table.insert(Queue.Reliable[18], {Value} :: {any})
 			end
 		end
 	end
@@ -957,7 +1040,7 @@ local Returns = table.freeze({
 		end
 	},
 	ProfileState = {
-		On = function(Listener: (Value: { Credits: number, Isotopes: number, Pity: number, Missions: number, Blueprints: { string }, Parts: { string }, Slots: {[string]: string} }) -> ()): () -> ()
+		On = function(Listener: (Value: { Credits: number, Isotopes: number, Pity: number, Missions: number, Blueprints: { string }, Parts: { string }, Active: number, LoadoutSlots: number, Loadouts: { { Slots: {[string]: string}, Paint: {[string]: number} } } }) -> ()): () -> ()
 			Events.Reliable[10] = Listener
 			for Index, Arguments in Queue.Reliable[10] do
 				Listener(table.unpack(Arguments))
@@ -999,16 +1082,31 @@ local Returns = table.freeze({
 			SerdesFunctions.WriteEVENT_MountPart(Value)
 		end
 	},
-	WorkshopResult = {
-		On = function(Listener: (Value: { Part: string, Mounted: boolean, Ok: boolean }) -> ()): () -> ()
-			Events.Reliable[15] = Listener
-			for Index, Arguments in Queue.Reliable[15] do
+	SelectLoadout = {
+		Fire = function(Value: number): ()
+			SerdesFunctions.WriteEVENT_SelectLoadout(Value)
+		end
+	},
+	BuyLoadoutSlot = {
+		Fire = function(Value: number): ()
+			SerdesFunctions.WriteEVENT_BuyLoadoutSlot(Value)
+		end
+	},
+	PaintZone = {
+		Fire = function(Value: { Zone: string, Color: number }): ()
+			SerdesFunctions.WriteEVENT_PaintZone(Value)
+		end
+	},
+	HangarResult = {
+		On = function(Listener: (Value: { Action: ("Craft" | "Mount" | "Select" | "BuySlot" | "Paint"), Part: string?, Ok: boolean }) -> ()): () -> ()
+			Events.Reliable[18] = Listener
+			for Index, Arguments in Queue.Reliable[18] do
 				Listener(table.unpack(Arguments))
 			end
-			Queue.Reliable[15] = {}
+			Queue.Reliable[18] = {}
 			return function (): ()
-				if Events.Reliable[15] == Listener then
-					Events.Reliable[15] = nil
+				if Events.Reliable[18] == Listener then
+					Events.Reliable[18] = nil
 				end
 			end
 		end

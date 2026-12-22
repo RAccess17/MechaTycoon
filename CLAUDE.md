@@ -43,7 +43,7 @@ Las specs aprobadas están en `docs/` (índice: `docs/README.md`). Este archivo 
 
 ```
 src/shared/   Data/ (tablas fijas) · Logic/ (funciones puras) · Simulation/ (BindToSimulation) · Net/ (generado) · Types.luau
-src/server/   init.server.luau · Services/ (Data, Bay, Workshop, Loadout, Deploy, Mission, Loot, Combat, Monetization)
+src/server/   init.server.luau · Services/ (Data, Bay, Hangar, Loadout, Deploy, Mission, Loot, Combat, Monetization)
 src/client/   init.client.luau · Controllers/ (Input, Camera, MechaFx, ...) · UI/ (Styles, Components + .story, Screens, Icons, State)
 network/      game.blink
 assets/       modelos .rbxm de syncback (ReplicatedStorage/Assets/MechaParts/<Slot>/<partId>)

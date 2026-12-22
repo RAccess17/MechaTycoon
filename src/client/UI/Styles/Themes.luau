@@ -57,7 +57,10 @@ local RULES: { Rule } = {
 	{ selector = ".Panel::UIStroke", properties = { Color = "$Border", Thickness = 1 } },
 	{ selector = ".Line", properties = { BackgroundColor3 = "$Border", BorderSizePixel = 0 } },
 	{ selector = ".Meter", properties = { BackgroundColor3 = "$Accent", BorderSizePixel = 0 } },
+	{ selector = ".MeterNew", properties = { BackgroundColor3 = "$Text", BorderSizePixel = 0 } },
+	{ selector = ".MeterAlarm", properties = { BackgroundColor3 = color.alarma, BorderSizePixel = 0 } },
 	{ selector = ".HoldTrack", properties = { BackgroundColor3 = "$Background", BorderSizePixel = 0 } },
+	{ selector = ".Callout", properties = { BackgroundColor3 = "$Accent", BorderSizePixel = 0 } },
 	{ selector = ".Clear", properties = { BackgroundTransparency = 1, BorderSizePixel = 0 } },
 	{
 		selector = "ScrollingFrame",
@@ -118,6 +121,13 @@ local RULES: { Rule } = {
 			ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
 		},
 	},
+	-- A color to choose: its own color comes from Data/Paint.
+	{ selector = ".Swatch", properties = { BorderSizePixel = 0, AutoButtonColor = false } },
+	{
+		selector = ".Swatch::UIStroke",
+		properties = { Color = "$Border", ApplyStrokeMode = Enum.ApplyStrokeMode.Border },
+	},
+	{ selector = ".SwatchChosen::UIStroke", properties = { Color = "$Text", Thickness = 3 } },
 	-- Bigger text for whoever asked Roblox for it (docs/ui-ux.md, "Accesibilidad").
 	{
 		selector = ".Tag@PreferredTextSizeLarger, .Tag@PreferredTextSizeLargest",

@@ -149,6 +149,7 @@ local Queue: any = {
 }
 
 export type Zone = ("Cockpit" | "Front" | "Core" | "ArmR" | "ArmL" | "Legs")
+export type HangarAction = ("Craft" | "Mount" | "Select" | "BuySlot" | "Paint")
 
 
 

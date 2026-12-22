@@ -22,8 +22,7 @@ Cada servidor es una base común con 6 bahías de hangar; el Operador recibe una
 
 | Zona | Qué se hace |
 | --- | --- |
-| Bahía de hangar (propia) | Montar partes, elegir Ajustes, pintar y guardar configuraciones. Otros jugadores pueden visitarla y ver tu Armazón y tus trofeos |
-| Taller | Fabricar partes con Créditos y planos |
+| Bahía de hangar (propia) | En su consola: fabricar partes con Créditos y planos, montarlas, elegir Ajustes, pintar y guardar configuraciones. Otros jugadores pueden visitarla y ver tu Armazón y tus trofeos |
 | Campo de tiro | Probar una build contra blancos y drones de práctica |
 | Plataforma de despliegue | Subir al Armazón y elegir misión o partida |
 | Tienda de cosméticos | Pinturas, calcomanías, brazos, cabinas y accesorios |

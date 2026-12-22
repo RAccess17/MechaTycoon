@@ -1,13 +1,14 @@
 --!strict
--- Changes the active loadout (docs/mechas-y-partes.md, "Guardado de builds"). For now it mounts one
--- owned part at a time, asked from the Workshop; the Hangar brings whole builds, more loadouts and
--- paint. The build is checked here and again on every deploy.
+-- Changes an Operator's loadouts (docs/mechas-y-partes.md, "Guardado de builds"): the parts and
+-- paint of the active one, which one is active, and room for more. HangarService asks for it. The
+-- Frame on show in the bay follows every change. The build is checked here and again on deploy.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local BayService = require(script.Parent.BayService)
 local Build = require(ReplicatedStorage.Shared.Logic.Build)
 local DataService = require(script.Parent.DataService)
+local Loadouts = require(ReplicatedStorage.Shared.Logic.Loadouts)
 local MechaParts = require(ReplicatedStorage.Shared.Data.MechaParts)
 
 local LoadoutService = {}
@@ -31,6 +32,38 @@ function LoadoutService.mount(player: Player, partId: string): string?
 	end
 	BayService.refreshShowcase(player)
 	return nil
+end
+
+-- Makes loadout `index` the active one; the next number makes a copy of the current one there.
+function LoadoutService.select(player: Player, index: number): string?
+	local problem = DataService.selectLoadout(player, index)
+	if problem == nil then
+		BayService.refreshShowcase(player)
+	end
+	return problem
+end
+
+-- Paints a zone of the active loadout.
+function LoadoutService.paint(player: Player, zone: string, color: number): string?
+	local problem = DataService.savePaint(player, zone, color)
+	if problem == nil then
+		BayService.refreshShowcase(player)
+	end
+	return problem
+end
+
+-- Buys room for loadout number `index`, which must be the next one.
+function LoadoutService.buySlot(player: Player, index: number): string?
+	local profile = DataService.read(player)
+	if profile == nil then
+		return "profile not loaded"
+	end
+	local cost = Loadouts.nextSlotCost(profile.loadoutSlots)
+	if cost == nil or index ~= profile.loadoutSlots + 1 then
+		return `loadout slot {index} is not for sale`
+	end
+	local ok, problem = DataService.transact(player, `slot:loadout_{index}`, { credits = -cost, loadoutSlots = index })
+	return if ok then nil else problem
 end
 
 function LoadoutService.Init() end
