@@ -27,6 +27,8 @@ local HangarView = {}
 
 -- The models a slot's part is made of, if more than the one named like it: a chassis brings its arms.
 local MODELS: { [string]: { string } } = { Chassis = { "Chassis", "ArmR", "ArmL" } }
+-- The slot behind all the others: never hidden, and its fill would tint what it carries.
+local BACKDROP = "Chassis"
 
 local STEP = "HangarView"
 local player = Players.LocalPlayer
@@ -236,7 +238,7 @@ local function modelsOf(slot: string): { string }
 	return MODELS[slot] or { slot }
 end
 
--- Outlines the chosen slot's part and fills the one under the pointer (RAccess17, 2026-12-21).
+-- Outlines the chosen slot's part, or fills the one under the pointer (RAccess17, 2026-12-21).
 function HangarView.mark(chosen: string?, hovered: string?)
 	local current = view
 	local model = current and current.model
@@ -250,26 +252,27 @@ function HangarView.mark(chosen: string?, hovered: string?)
 			child:Destroy()
 		end
 	end
-	local slots = { chosen or "" }
-	if hovered and hovered ~= chosen then
-		table.insert(slots, hovered)
+	-- One slot at a time: where two highlights cross, the one in front hides the other, so the
+	-- chosen weapon's outline would cover the fill of the Tactical behind it. The line and the button
+	-- still show which one is chosen.
+	local slot = hovered or chosen
+	if slot == nil then
+		return
 	end
-	for _, slot in slots do
-		for _, name in modelsOf(slot) do
-			local item = model:FindFirstChild(name)
-			if item then
-				local highlight = Instance.new("Highlight")
-				highlight.Adornee = item
-				-- The outline shows the whole part, even behind another; a fill would tint that other.
-				highlight.DepthMode = if slot == chosen
-					then Enum.HighlightDepthMode.AlwaysOnTop
-					else Enum.HighlightDepthMode.Occluded
-				highlight.OutlineColor = Tokens.color.acero200
-				highlight.OutlineTransparency = if slot == chosen then 0 else 1
-				highlight.FillColor = Tokens.color.acero200
-				highlight.FillTransparency = if slot == hovered then Tuning.HOVER_FILL else 1
-				highlight.Parent = model
-			end
+	for _, name in modelsOf(slot) do
+		local item = model:FindFirstChild(name)
+		if item then
+			local highlight = Instance.new("Highlight")
+			highlight.Adornee = item
+			-- Seen through the Frame, so a part behind another still shows where it is.
+			highlight.DepthMode = if slot == BACKDROP and slot == hovered
+				then Enum.HighlightDepthMode.Occluded
+				else Enum.HighlightDepthMode.AlwaysOnTop
+			highlight.OutlineColor = Tokens.color.acero200
+			highlight.OutlineTransparency = if slot == chosen then 0 else 1
+			highlight.FillColor = Tokens.color.acero200
+			highlight.FillTransparency = if slot == hovered then Tuning.HOVER_FILL else 1
+			highlight.Parent = model
 		end
 	end
 end
