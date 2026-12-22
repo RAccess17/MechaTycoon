@@ -13,7 +13,7 @@ export type Part = {
 	slot: Slot,
 	manufacturer: string?, -- nil where docs/mechas-y-partes.md does not name one yet
 	displayName: string,
-	trait: string, -- what it is good at, one short line for the Workshop
+	trait: string, -- what it is good at, one short line for the Hangar
 	rarity: Economy.Rarity,
 	cr: number, -- Reactor Capacity cost
 	weight: number,

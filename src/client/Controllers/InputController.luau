@@ -39,9 +39,10 @@ local clientContext: InputContext? = nil
 local menuContext: InputContext? = nil
 local baseContext: InputContext? = nil
 local padRunning = false
+local menuTurn: InputAction? = nil
 local menuActions = Instance.new("BindableEvent")
 
--- Fires ("Back" | "Confirm") while a menu is open.
+-- Fires ("Back" | "Confirm" | "Previous" | "Next") while a menu is open.
 InputController.MenuAction = menuActions.Event
 
 local function scriptable(action: Instance, name: string): InputBinding
@@ -137,6 +138,12 @@ function InputController.menuOpen(): boolean
 	return menuContext ~= nil and menuContext.Enabled
 end
 
+-- How far the right stick is pushed sideways while a menu is open, -1 to 1.
+function InputController.menuTurn(): number
+	local value = menuTurn and menuTurn:GetState()
+	return if typeof(value) == "Vector2" and value.Magnitude > InputTuning.STICK_DEADZONE then value.X else 0
+end
+
 -- Out of the Frame, on foot in the base (FrameController; Roblox's own touch controls are on).
 function InputController.setOnFoot(onFoot: boolean)
 	if baseContext then
@@ -179,6 +186,8 @@ function InputController.Init()
 	local menuKeys: { [string]: { Enum.KeyCode } } = {
 		Back = { Key.ButtonB, Key.Backspace },
 		Confirm = { Key.Return, Key.ButtonY },
+		Previous = { Key.ButtonL1 },
+		Next = { Key.ButtonR1 },
 	}
 	for name, keys in menuKeys do
 		-- On release: acting on the press closes the menu, and so its context, before the key comes
@@ -187,6 +196,16 @@ function InputController.Init()
 			menuActions:Fire(name)
 		end)
 	end
+	-- The right stick, for a screen that turns something (the Hangar's Frame).
+	local turn = Instance.new("InputAction")
+	turn.Name = "Turn"
+	turn.Type = Enum.InputActionType.Direction2D
+	local stick = Instance.new("InputBinding")
+	stick.Name = "Stick"
+	stick.KeyCode = Key.Thumbstick2
+	stick.Parent = turn
+	turn.Parent = menuContext
+	menuTurn = turn
 	-- One action holding every combat key: with Sink on, none of them reaches combat.
 	action(menuContext :: InputContext, "BlockCombat", CombatInputs.keyCodes())
 

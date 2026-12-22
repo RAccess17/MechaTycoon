@@ -10,7 +10,9 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local ServerStorage = game:GetService("ServerStorage")
 
+local Loadouts = require(ReplicatedStorage.Shared.Logic.Loadouts)
 local Net = require(ReplicatedStorage.Shared.Net.Server)
+local Paint = require(ReplicatedStorage.Shared.Data.Paint)
 local ProfileSchema = require(ReplicatedStorage.Shared.Logic.ProfileSchema)
 -- Wally's link file does not re-export ProfileStore's types, so the parts used here are
 -- declared below and the module is cast to them.
@@ -74,7 +76,10 @@ end
 
 -- Sends the player the parts of their own profile the menus show (UI/State/ProfileState).
 local function publish(player: Player, data: ProfileData)
-	local loadout = data.loadouts[data.activeLoadout]
+	local loadouts = {}
+	for index, loadout in data.loadouts do
+		loadouts[index] = { Slots = loadout.slots, Paint = loadout.paint }
+	end
 	Net.ProfileState.Fire(player, {
 		Credits = data.credits,
 		Isotopes = data.isotopes,
@@ -82,7 +87,9 @@ local function publish(player: Player, data: ProfileData)
 		Missions = data.missions,
 		Blueprints = keys(data.blueprints),
 		Parts = keys(data.parts),
-		Slots = if loadout then loadout.slots else {},
+		Active = data.activeLoadout,
+		LoadoutSlots = data.loadoutSlots,
+		Loadouts = loadouts,
 	})
 end
 
@@ -203,6 +210,33 @@ function DataService.saveSlots(player: Player, slots: { [string]: string }): boo
 	loadout.slots = table.clone(slots)
 	publish(player, profile.Data)
 	return true
+end
+
+-- Runs one of Logic/Loadouts' changes on the profile. Returns why it could not.
+local function changeLoadouts(player: Player, change: (data: ProfileData) -> string?): string?
+	local profile = profiles[player]
+	if profile == nil or not profile:IsActive() then
+		return "profile not loaded"
+	end
+	local problem = change(profile.Data)
+	if problem == nil then
+		publish(player, profile.Data)
+	end
+	return problem
+end
+
+-- Makes loadout `index` the active one, or a new one if it is the next. No resource changes.
+function DataService.selectLoadout(player: Player, index: number): string?
+	return changeLoadouts(player, function(data)
+		return Loadouts.select(data, index)
+	end)
+end
+
+-- Paints a zone of the active loadout. The palette is free: no resource changes.
+function DataService.savePaint(player: Player, zone: string, color: number): string?
+	return changeLoadouts(player, function(data)
+		return Loadouts.paint(data, zone, color, Paint.ZONES, #Paint.COLORS)
+	end)
 end
 
 return DataService

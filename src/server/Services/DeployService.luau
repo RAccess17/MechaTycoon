@@ -21,7 +21,7 @@ local CombatService = require(script.Parent.CombatService)
 local DataService = require(script.Parent.DataService)
 local Deploy = require(ReplicatedStorage.Shared.Data.Deploy)
 local Destruction = require(ReplicatedStorage.Shared.Data.Destruction)
-local FrameBuilder = require(script.Parent.Parent.Frame.FrameBuilder)
+local FrameBuilder = require(ReplicatedStorage.Shared.FrameBuilder)
 local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
 local Frames = require(ReplicatedStorage.Shared.Frames)
 local MechaParts = require(ReplicatedStorage.Shared.Data.MechaParts)
@@ -141,6 +141,7 @@ function DeployService.deploy(player: Player, devSlots: { [string]: string }?, z
 	local model, buildProblem = FrameBuilder.build({
 		slots = slots,
 		weight = Build.totals(slots, MechaParts).weight,
+		paint = loadout.paint,
 		at = landing + Vector3.new(0, Deploy.ARRIVE_HEIGHT, 0),
 		arriving = true,
 	})

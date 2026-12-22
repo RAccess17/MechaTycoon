@@ -29,16 +29,18 @@ Base.PLATE = "Placa"
 Base.DEPLOY_CODE = "DSP-01"
 Base.DEPLOY_NAME = "DESPLIEGUE"
 Base.DEPLOY_ACTION = "DESPLEGAR"
-Base.DEPLOY_HOLD = 0.6 -- seconds held, like FABRICAR in the Workshop
+Base.DEPLOY_HOLD = 0.6 -- seconds held, like FABRICAR in the Hangar
 
--- The Workshop: its sign in the map (a part named WORKSHOP_SIGN) marks where the prompt stands.
-Base.WORKSHOP_SIGN = "TallerCartel"
-Base.WORKSHOP_PROMPT = "WorkshopPrompt"
-Base.WORKSHOP_PROMPT_HEIGHT = 4
-Base.WORKSHOP_REACH = 20 -- studs
-Base.WORKSHOP_CODE = "TLR-01"
-Base.WORKSHOP_NAME = "TALLER"
-Base.WORKSHOP_ACTION = "ABRIR"
+-- The Hangar's console, in every bay in front of its Frame (RAccess17, 2026-12-21: fabricating and
+-- changing the loadout happen in one place, a few steps from where the Operator appears). In the bay
+-- model: the Attachment CONSOLE, where the prompt stands, and the part CONSOLE_SCREEN.
+Base.CONSOLE = "Consola"
+Base.CONSOLE_MODEL = "ConsolaModelo"
+Base.CONSOLE_SCREEN = "ConsolaPantalla"
+Base.HANGAR_PROMPT = "HangarPrompt"
+Base.HANGAR_REACH = 12 -- studs
+Base.HANGAR_NAME = "HANGAR"
+Base.HANGAR_ACTION = "PERSONALIZAR"
 
 -- Stencils painted in the world, in the art palette (docs/direccion-arte.md): amarillo de obra
 -- on the floor, steel-gray plate with light text.
@@ -46,6 +48,11 @@ Base.STENCIL_FONT = Font.new("rbxasset://fonts/families/Sarpanch.json", Enum.Fon
 Base.STENCIL_COLOR = Color3.fromHex("D9A43A")
 Base.PLATE_FONT = Font.new("rbxasset://fonts/families/RobotoCondensed.json", Enum.FontWeight.Medium)
 Base.PLATE_COLOR = Color3.fromHex("C9CED2")
+
+-- "HGR-03"
+function Base.hangarCode(index: number): string
+	return string.format("HGR-%02d", index)
+end
 
 -- "BAHÍA 03"
 function Base.bayLabel(index: number): string

@@ -75,6 +75,7 @@ local rising = false
 local stepBlend = 1 -- 0 during a dash or a jump, 1 walking
 local downSince: number? = nil -- os.clock() when the own Frame was destroyed
 local mouseLook: () -> Vector2
+local giveBackCamera: (character: Model) -> ()
 local destructionView: (camera: Camera, character: Model, root: BasePart) -> ()
 local runBlend = 0 -- 0 not running, 1 running
 local weaponSway = CFrame.identity
@@ -372,9 +373,16 @@ function CameraController.Init()
 	-- Nothing to prepare; everything waits for the Frame in Start().
 end
 
+-- Back from a screen with its own camera (the Hangar's, MenuController).
+function CameraController.resumeOnFoot()
+	if player.Character and not Frames.isFrame(player.Character) then
+		giveBackCamera(player.Character)
+	end
+end
+
 -- On foot in the base (the Character is the avatar): hand the camera and the mouse back to
 -- Roblox's own camera, once.
-local function giveBackCamera(character: Model)
+function giveBackCamera(character: Model)
 	local camera = Workspace.CurrentCamera
 	local humanoid = character:FindFirstChildOfClass("Humanoid") or character:WaitForChild("Humanoid", 5)
 	if camera == nil or Frames.isFrame(player.Character) then

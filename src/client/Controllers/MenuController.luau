@@ -1,8 +1,8 @@
 --!strict
--- The menu screens (docs/ui-ux.md, "Pantallas de la base"): the mission report and the Workshop.
+-- The menu screens (docs/ui-ux.md, "Pantallas de la base"): the mission report and the Hangar.
 -- Keeps the player's profile (UI/State/ProfileState) and which menu is open (UI/State/MenuState)
 -- from what the server sends, mounts one ScreenGui per theme, and sends what the player asks for.
--- While a menu is open its input context sinks the game's keys (InputController).
+-- The Hangar also takes the camera (HangarView). While a menu is open its input context sinks the game's keys (InputController).
 
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
@@ -10,8 +10,11 @@ local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Base = require(ReplicatedStorage.Shared.Data.Base)
+local CameraController = require(script.Parent.CameraController)
 local CombatFeedback = require(script.Parent.Parent.UI.State.CombatFeedback)
 local Format = require(ReplicatedStorage.Shared.Logic.Format)
+local Hangar = require(script.Parent.Parent.UI.Screens.Hangar)
+local HangarView = require(script.Parent.Parent.HangarView)
 local InputController = require(script.Parent.InputController)
 local MechaParts = require(ReplicatedStorage.Shared.Data.MechaParts)
 local MenuState = require(script.Parent.Parent.UI.State.MenuState)
@@ -20,7 +23,7 @@ local Net = require(ReplicatedStorage.Shared.Net.Client)
 local ProfileState = require(script.Parent.Parent.UI.State.ProfileState)
 local React = require(ReplicatedStorage.Packages.React)
 local ReactRoblox = require(ReplicatedStorage.Packages.ReactRoblox)
-local Workshop = require(script.Parent.Parent.UI.Screens.Workshop)
+local StationPromptController = require(script.Parent.StationPromptController)
 local useAtom = require(script.Parent.Parent.UI.Hooks.useAtom)
 
 local MenuController = {}
@@ -28,7 +31,32 @@ local MenuController = {}
 local player = Players.LocalPlayer
 local e = React.createElement
 
+-- The avatar stands still behind the Hangar's screen, and Roblox's touch stick leaves it.
+local function setWalking(on: boolean)
+	local module = player:WaitForChild("PlayerScripts"):FindFirstChild("PlayerModule")
+	if module == nil then
+		return
+	end
+	local controls = (require(module) :: any):GetControls()
+	if on then
+		controls:Enable()
+	else
+		controls:Disable()
+	end
+end
+
 local function open(menu: MenuState.Menu?)
+	local before = MenuState.open()
+	if menu == "Hangar" and before ~= "Hangar" then
+		if not HangarView.open() then
+			return
+		end
+		setWalking(false)
+	elseif before == "Hangar" and menu ~= "Hangar" then
+		HangarView.close()
+		setWalking(true)
+		CameraController.resumeOnFoot()
+	end
 	MenuState.open(menu)
 	MenuState.pending(false)
 	InputController.setMenuOpen(menu ~= nil)
@@ -63,15 +91,26 @@ local function choose(redeploy: boolean)
 	end
 end
 
-local function ask(send: (string) -> ()): (string) -> ()
-	return function(partId: string)
+-- One request at a time: the next one waits for the server's answer.
+local function ask<T>(send: (T) -> ()): (T) -> ()
+	return function(value: T)
 		if not MenuState.pending() then
 			MenuState.pending(true)
-			send(partId)
+			send(value)
 		end
 	end
 end
 local craft, mount = ask(Net.CraftPart.Fire), ask(Net.MountPart.Fire)
+local selectLoadout, buySlot = ask(Net.SelectLoadout.Fire), ask(Net.BuyLoadoutSlot.Fire)
+local paint = ask(Net.PaintZone.Fire)
+
+local function selectNext(step: number)
+	local profile = ProfileState.profile()
+	local index = profile.active + step
+	if profile.loadouts[index] then
+		selectLoadout(index)
+	end
+end
 
 local function ReportMenu()
 	local menu = useAtom(MenuState.open)
@@ -83,18 +122,29 @@ local function ReportMenu()
 	return e(MissionReport, { report = report, redeploying = redeploying, onChoose = choose })
 end
 
-local function WorkshopMenu()
+local function HangarMenu()
 	local menu = useAtom(MenuState.open)
 	local profile = useAtom(ProfileState.profile)
 	local pending = useAtom(MenuState.pending)
-	if menu ~= "Workshop" then
+	if menu ~= "Hangar" then
 		return nil
 	end
-	return e(Workshop, {
+	return e(Hangar, {
 		profile = profile,
 		pending = pending,
 		onCraft = craft,
 		onMount = mount,
+		onSelect = selectLoadout,
+		onBuySlot = buySlot,
+		onPaint = function(zone: string, color: number)
+			paint({ Zone = zone, Color = color })
+		end,
+		onView = HangarView.wear,
+		onMark = HangarView.mark,
+		onFree = HangarView.setFree,
+		onDrag = HangarView.drag,
+		pointOf = HangarView.pointOf,
+		slotAt = HangarView.slotAt,
 		onClose = function()
 			open(nil)
 		end,
@@ -112,16 +162,18 @@ local function mountGui(name: string, component: any)
 	ReactRoblox.createRoot(gui):render(e(component))
 end
 
-local function onResult(value: { Part: string, Mounted: boolean, Ok: boolean })
+local function onResult(
+	value: { Action: "Craft" | "Mount" | "Select" | "BuySlot" | "Paint", Part: string?, Ok: boolean }
+)
 	MenuState.pending(false)
-	local part = MechaParts[value.Part]
-	local name = if part then Format.upper(part.displayName) else value.Part
+	local part = value.Part and MechaParts[value.Part]
+	local name = if part then `: {Format.upper(part.displayName)}` else ""
 	if not value.Ok then
-		CombatFeedback.addLine("ALERTA", `OPERACIÓN RECHAZADA: {name}`, true)
-	elseif value.Mounted then
-		CombatFeedback.addLine("FAB", `PIEZA MONTADA: {name}`, false)
-	else
-		CombatFeedback.addLine("FAB", `PIEZA FABRICADA: {name}`, false)
+		CombatFeedback.addLine("ALERTA", `OPERACIÓN RECHAZADA{name}`, true)
+	elseif value.Action == "Mount" then
+		CombatFeedback.addLine("FAB", `PIEZA MONTADA{name}`, false)
+	elseif value.Action == "Craft" then
+		CombatFeedback.addLine("FAB", `PIEZA FABRICADA{name}`, false)
 	end
 end
 
@@ -145,14 +197,21 @@ function MenuController.Init() end
 
 function MenuController.Start()
 	mountGui("CockpitMenus", ReportMenu)
-	mountGui("BaseMenus", WorkshopMenu)
+	mountGui("BaseMenus", HangarMenu)
+	HangarView.setStick(InputController.menuTurn)
 	Net.ProfileState.On(function(value)
+		local loadouts: { ProfileState.Loadout } = {}
+		for index, loadout in value.Loadouts do
+			loadouts[index] = { slots = loadout.Slots, paint = loadout.Paint }
+		end
 		ProfileState.profile({
 			credits = value.Credits,
 			isotopes = value.Isotopes,
 			blueprints = set(value.Blueprints),
 			parts = set(value.Parts),
-			slots = value.Slots,
+			loadouts = loadouts,
+			active = value.Active,
+			loadoutSlots = value.LoadoutSlots,
 		})
 	end)
 	Net.MissionReport.On(function(value)
@@ -170,27 +229,26 @@ function MenuController.Start()
 		MenuState.redeploying(false)
 		open("Report")
 	end)
-	Net.WorkshopResult.On(onResult)
+	Net.HangarResult.On(onResult)
 	InputController.MenuAction:Connect(function(name: string)
 		if MenuState.open() == "Report" then
 			choose(name == "Confirm")
 		elseif name == "Back" then
 			open(nil)
+		elseif MenuState.open() == "Hangar" and name ~= "Confirm" then
+			selectNext(if name == "Next" then 1 else -1)
 		end
 	end)
 	ProximityPromptService.PromptTriggered:Connect(function(prompt)
-		if prompt.Name == Base.WORKSHOP_PROMPT then
-			open("Workshop")
+		local idle = MenuState.open() == nil
+		if idle and prompt.Name == Base.HANGAR_PROMPT and StationPromptController.isOwn(prompt) then
+			open("Hangar")
 		end
 	end)
-	-- Deployed or moved away with the panel open.
-	ProximityPromptService.PromptHidden:Connect(function(prompt)
-		if prompt.Name == Base.WORKSHOP_PROMPT then
-			close("Workshop")
-		end
-	end)
+	-- Deployed, or a new avatar, with it open. Not when the prompt hides: the Hangar's own camera
+	-- leaves the console out of view, which hides it.
 	player.CharacterAdded:Connect(function()
-		close("Workshop")
+		close("Hangar")
 	end)
 	watchMission()
 end

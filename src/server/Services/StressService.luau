@@ -20,7 +20,7 @@ local Workspace = game:GetService("Workspace")
 
 local Build = require(ReplicatedStorage.Shared.Logic.Build)
 local DevAccess = require(ReplicatedStorage.Shared.Data.DevAccess)
-local FrameBuilder = require(script.Parent.Parent.Frame.FrameBuilder)
+local FrameBuilder = require(ReplicatedStorage.Shared.FrameBuilder)
 local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
 local Frames = require(ReplicatedStorage.Shared.Frames)
 local MechaParts = require(ReplicatedStorage.Shared.Data.MechaParts)

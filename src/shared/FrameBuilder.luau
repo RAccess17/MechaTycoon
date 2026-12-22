@@ -13,20 +13,27 @@
 -- Anclaje_BrazoI through a Motor6D (the arm will turn to aim); the weapon's Montaje goes on
 -- the right hand's Agarre. Tactical and Shoulder stay code-built boxes on Montaje_Tactico
 -- and Anclaje_Hombro until their models exist.
+--
+-- The server builds the Frames that deploy and the ones on show in the bays; the client builds the
+-- one the Hangar previews, with this same code.
 
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local ArmPose = require(ReplicatedStorage.Shared.Simulation.ArmPose)
 local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
 local Frames = require(ReplicatedStorage.Shared.Frames)
 local HitZones = require(ReplicatedStorage.Shared.Data.HitZones)
 local MechaParts = require(ReplicatedStorage.Shared.Data.MechaParts)
+local Paint = require(ReplicatedStorage.Shared.Data.Paint)
 local ShotGroups = require(ReplicatedStorage.Shared.Simulation.ShotGroups)
 local Weapons = require(ReplicatedStorage.Shared.Data.Weapons)
 
 local FrameBuilder = {}
 
 local Attr = FrameSimulation.Attr
+
+local AIM_TARGET = "AimTarget" -- the hitbox tag (docs/mechas-y-partes.md, "Hitbox")
 
 local STEEL = Color3.fromHex("4A4F55")
 local ACCENT = Color3.fromHex("D9A43A")
@@ -53,6 +60,7 @@ export type Spec = {
 	slots: { [string]: string },
 	weight: number,
 	at: CFrame, -- where the Frame's feet stand
+	paint: { [string]: number }?, -- PaintZone -> index in Data/Paint; the rest keep their factory color
 	arriving: boolean?, -- drops from the sky until it lands (Data/Deploy, FrameSimulation)
 }
 
@@ -159,6 +167,17 @@ local function placeholder(name: string, socket: Attachment): Part
 	return part
 end
 
+-- Colors the parts of each painted zone.
+local function paintModel(model: Model, paint: { [string]: number })
+	for _, item in model:GetDescendants() do
+		local zone = item:IsA("BasePart") and item:GetAttribute("PaintZone")
+		local color = if type(zone) == "string" then Paint.COLORS[paint[zone] or 0] else nil
+		if color then
+			(item :: BasePart).Color = color.color
+		end
+	end
+end
+
 local function clonePart(path: string, name: string, frame: Model): (Model?, string?)
 	local source = asset(path)
 	if source == nil then
@@ -261,6 +280,9 @@ function FrameBuilder.build(spec: Spec): (Model?, string?)
 
 	for _, model in { legs, chassis, armR, armL, weapon } do
 		settle(model)
+		if spec.paint then
+			paintModel(model, spec.paint)
+		end
 	end
 	rideArmBoxes(frame, chassis, legsRoot)
 
@@ -327,6 +349,50 @@ function FrameBuilder.build(spec: Spec): (Model?, string?)
 	CollectionService:AddTag(frame, Frames.TAG)
 
 	return frame, nil
+end
+
+-- Holds the weapon in both hands, as Rest does in combat (Simulation/ArmPose). Nothing animates a
+-- statue, and a joint's Transform does not replicate, so the pose is written into the joints' C0.
+local function holdWeapon(frame: Model)
+	local rig = ArmPose.read(frame)
+	if rig == nil then
+		return
+	end
+	for _, name in ArmPose.ARMS do
+		ArmPose.apply(rig, name, ArmPose.bones(rig, name, 0, 0))
+	end
+	for _, joint in frame:GetDescendants() do
+		if joint:IsA("Motor6D") then
+			joint.C0 *= joint.Transform
+			joint.Transform = CFrame.identity
+		end
+	end
+end
+
+-- Builds a Frame that only stands there: anchored, never stepped, driven, hit or drawn as a Frame
+-- (no tag, no Humanoid, no hitbox targets). It is parented here: a WeldConstraint keeps the offset
+-- its parts have when they enter the world, so the arms can only move after that.
+function FrameBuilder.statue(spec: Spec, name: string, parent: Instance): Model?
+	local model = FrameBuilder.build(spec)
+	local root = model and model.PrimaryPart
+	if model == nil or root == nil then
+		return nil
+	end
+	CollectionService:RemoveTag(model, Frames.TAG)
+	root.Anchored = true
+	for _, item in model:GetDescendants() do
+		if item:IsA("Humanoid") or item:IsA("ControllerManager") then
+			item:Destroy()
+		elseif item:IsA("BasePart") then
+			item.CanTouch = false
+			item.CanQuery = false
+			CollectionService:RemoveTag(item, AIM_TARGET)
+		end
+	end
+	model.Name = name
+	model.Parent = parent
+	holdWeapon(model)
+	return model
 end
 
 return FrameBuilder
