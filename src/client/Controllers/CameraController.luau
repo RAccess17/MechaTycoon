@@ -35,6 +35,7 @@ local FrameBudget = require(script.Parent.Parent.FrameBudget)
 local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
 local Frames = require(ReplicatedStorage.Shared.Frames)
 local GameFeel = require(ReplicatedStorage.Shared.Data.GameFeel)
+local InputController = require(script.Parent.InputController)
 local InputTuning = require(ReplicatedStorage.Shared.Data.InputTuning)
 local LookSway = require(ReplicatedStorage.Shared.Logic.LookSway)
 local MechaParts = require(ReplicatedStorage.Shared.Data.MechaParts)
@@ -73,6 +74,7 @@ local jumpedAt = -math.huge
 local rising = false
 local stepBlend = 1 -- 0 during a dash or a jump, 1 walking
 local downSince: number? = nil -- os.clock() when the own Frame was destroyed
+local mouseLook: () -> Vector2
 local destructionView: (camera: Camera, character: Model, root: BasePart) -> ()
 local runBlend = 0 -- 0 not running, 1 running
 local weaponSway = CFrame.identity
@@ -263,7 +265,7 @@ function destructionView(camera: Camera, character: Model, root: BasePart)
 	end
 	camera.CameraType = Enum.CameraType.Scriptable
 	camera.FieldOfView = CockpitZoom.fieldOfView(0)
-	local mouse = UserInputService:GetMouseDelta()
+	local mouse = mouseLook()
 	local touch = touchLook * InputTuning.TOUCH_LOOK_SENSITIVITY
 	touchLook = Vector2.zero
 	yaw -= mouse.X * MOUSE_SENSITIVITY + touch.X
@@ -283,6 +285,15 @@ function destructionView(camera: Camera, character: Model, root: BasePart)
 	local eye = FrameSimulation.eye(root)
 	local ahead = eye + CFrame.fromOrientation(pitch, yaw, 0).LookVector * 50
 	camera.CFrame = CFrame.lookAt(eye:Lerp(want, pull), ahead:Lerp(center, pull))
+end
+
+-- The mouse aims, unless a menu is open: then it is a pointer and turns nothing.
+function mouseLook(): Vector2
+	local menu = InputController.menuOpen()
+	UserInputService.MouseBehavior = if menu then Enum.MouseBehavior.Default else Enum.MouseBehavior.LockCenter
+	UserInputService.MouseIconEnabled = menu
+	local delta = UserInputService:GetMouseDelta()
+	return if menu then Vector2.zero else delta
 end
 
 local function update(dt: number)
@@ -307,13 +318,11 @@ local function update(dt: number)
 	local zoomed = CockpitZoom.step(zoom, CombatInputs.isDown(context, "Zoom"), toggle, dt)
 	camera.CameraType = Enum.CameraType.Scriptable
 	camera.FieldOfView = CockpitZoom.fieldOfView(zoomed)
-	UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
-	UserInputService.MouseIconEnabled = false
 
 	local stabilize = root:GetAttribute(FrameSimulation.Attr.Stabilize)
 	local factor = (if type(stabilize) == "number" and stabilize > 0 then STABILIZE_FACTOR else 1)
 		* CockpitZoom.sensitivity(zoomed)
-	local mouse = UserInputService:GetMouseDelta()
+	local mouse = mouseLook()
 	local stick = CombatInputs.direction(context, "LookStick")
 	local touch = touchLook * InputTuning.TOUCH_LOOK_SENSITIVITY
 	touchLook = Vector2.zero

@@ -6,6 +6,7 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Format = require(ReplicatedStorage.Shared.Logic.Format)
 local React = require(ReplicatedStorage.Packages.React)
 local Tokens = require(script.Parent.Parent.Styles.Tokens)
 
@@ -17,13 +18,6 @@ export type Props = {
 	credits: number,
 	isotopes: number,
 }
-
--- 12500 -> "12.500" (Spanish thousands separator).
-local function thousands(value: number): string
-	local digits = tostring(math.floor(math.max(value, 0)))
-	local formatted = string.reverse((string.gsub(string.reverse(digits), "(%d%d%d)", "%1.")))
-	return (string.gsub(formatted, "^%.", ""))
-end
 
 local function readout(order: number, tag: string, value: string)
 	return e("Frame", {
@@ -85,8 +79,8 @@ local function BaseHud(props: Props)
 			TextColor3 = color.acero200,
 			Text = if props.bay then string.format("BAHÍA %02d", props.bay) else "SIN BAHÍA",
 		}),
-		Credits = readout(2, "CRÉD.", thousands(props.credits)),
-		Isotopes = readout(3, "ISÓTOPOS", thousands(props.isotopes)),
+		Credits = readout(2, "CRÉD.", Format.thousands(props.credits)),
+		Isotopes = readout(3, "ISÓTOPOS", Format.thousands(props.isotopes)),
 	})
 end
 

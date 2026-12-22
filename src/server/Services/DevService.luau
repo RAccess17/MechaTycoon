@@ -3,7 +3,7 @@
 -- the caller's Frame with that weapon, to try weapons before the Hangar exists (decided by
 -- RAccess17 on 2026-12-15). Nothing is saved: the profile and its parts stay as they are.
 -- "/base" takes the caller back to their bay on foot. "/mision" starts the Relay Defense now
--- instead of waiting SQUAD_WINDOW seconds for others to join. "/oleada 30" adds that many drones
+-- instead of waiting SQUAD_WINDOW seconds for others to join; "/mision 3" with that many waves. "/oleada 30" adds that many drones
 -- to the running mission (up to the 30 alive cap), to measure a full swarm on a phone.
 -- Like /prueba, the command only exists in Studio or on a test place from Data/DevAccess.
 
@@ -52,12 +52,12 @@ local function onBaseCommand(source: TextSource, _text: string)
 	DeployService.toBase(player)
 end
 
-local function onMissionCommand(source: TextSource, _text: string)
+local function onMissionCommand(source: TextSource, text: string)
 	local player = Players:GetPlayerByUserId(source.UserId)
 	if player == nil or not StressTest.allowed(DevAccess, player.UserId, RunService:IsStudio()) then
 		return
 	end
-	MissionService.startNow(player)
+	MissionService.startNow(player, tonumber(string.match(text, "^%S+%s+(%d+)")))
 end
 
 local function onSwarmCommand(source: TextSource, text: string)

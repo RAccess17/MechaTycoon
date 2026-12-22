@@ -1,9 +1,8 @@
 --!strict
 -- Design tokens (docs/ui-ux.md, "Sistema visual"): the only place colors, fonts, sizes and
 -- timings are written. Components read them from here. Only the tokens the HUD uses so far;
--- the rest of the table in the spec is added with the screens that need it. The native
--- StyleSheet themes (Base and Cabina) come with the first menu screens; the HUD's few elements
--- take the tokens directly.
+-- the rest of the table in the spec is added with the screens that need it. The menu screens get
+-- them through the native StyleSheets (Styles/Themes); the HUD's few elements take them directly.
 
 local Tokens = {}
 
@@ -16,6 +15,7 @@ Tokens.color = table.freeze({
 	luzCabina = Color3.fromHex("FF8A3D"),
 	luzCabinaTenue = Color3.fromHex("8A5530"),
 	alarma = Color3.fromHex("E5484D"),
+	estable = Color3.fromHex("7FB069"), -- confirmations
 	-- HUD meters, as in docs/mockups/hud-cabina.html: an empty segment, the recent-damage mark
 	-- that drains late, and the outline of the Frame's silhouette.
 	hudVacio = Color3.fromHex("2A2017"),
@@ -27,6 +27,7 @@ Tokens.color = table.freeze({
 })
 
 Tokens.font = table.freeze({
+	cuerpo = Font.new("rbxasset://fonts/families/RobotoCondensed.json", Enum.FontWeight.Regular),
 	mono = Font.new("rbxasset://fonts/families/RobotoMono.json", Enum.FontWeight.Bold),
 	etiqueta = Font.new("rbxasset://fonts/families/RobotoCondensed.json", Enum.FontWeight.Medium),
 	titulo = Font.new("rbxasset://fonts/families/Sarpanch.json", Enum.FontWeight.Bold),
@@ -38,6 +39,7 @@ Tokens.text = table.freeze({
 	tEtiqueta = 13, -- upper-case labels with wide spacing
 	tCuerpo = 16, -- general text; the HUD's system lines
 	tNumeroHud = 44, -- the magazine count in the Armament panel (docs/mockups/hud-cabina.html)
+	tTitulo = 22, -- panel titles (Sarpanch)
 	tDisplay = 32, -- screen titles, upper case and short (Sarpanch)
 	tNumero = 18, -- prices, stats
 	tNumeroGrande = 28, -- Credits, ammo, timers
@@ -50,10 +52,12 @@ Tokens.MIN_TEXT_REAL = 10
 -- (docs/ui-ux.md, "Escala y zonas seguras"): on a phone their 13 px labels stay over
 -- MIN_TEXT_REAL and the station prompt over the 48 px of a touch target.
 Tokens.MIN_PANEL_SCALE = 0.8
+Tokens.MAX_PANEL_SCALE = 1.5 -- for menu screens on a TV
 
 -- Motion, in seconds.
 Tokens.motion = table.freeze({
 	mRapido = 0.09, -- hover and press
+	mBase = 0.15, -- short movements: a hold bar draining
 })
 
 -- Translucency of HUD controls drawn over the world view (touch buttons), so the view behind

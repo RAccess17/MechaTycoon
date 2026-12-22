@@ -1,0 +1,157 @@
+--!strict
+local Economy = require("../src/shared/Data/Economy")
+local Loot = require("../src/shared/Logic/Loot")
+local MechaParts = require("../src/shared/Data/MechaParts")
+local ProfileSchema = require("../src/shared/Logic/ProfileSchema")
+local TestKit = require("./TestKit")
+local Transaction = require("../src/shared/Logic/Transaction")
+
+local test, equal = TestKit.test, TestKit.equal
+
+local FIRST = Economy.FIRST_BLUEPRINT
+local NO_DROP = { drop = 0.99, pick = 0 }
+local DROP = { drop = 0, pick = 0 }
+
+local function mission(over: { [string]: any }?): Loot.Mission
+	local base: any = { held = true, cleared = 10, waves = 10, threat = 1, participated = true }
+	for key, value in over or {} do
+		base[key] = value
+	end
+	return base
+end
+
+local function veteran(): ProfileSchema.Profile
+	local profile = ProfileSchema.new()
+	profile.missions = 1
+	return profile
+end
+
+local function part(slot: string, rarity: string, allowed: any?): MechaParts.Part
+	return {
+		slot = slot :: any,
+		displayName = slot,
+		trait = "",
+		rarity = rarity :: any,
+		cr = 0,
+		weight = 0,
+		model = "",
+		allowed = allowed,
+	}
+end
+
+test("winning pays the base and every wave", function()
+	equal(Loot.credits(mission()), 4000)
+	equal(Loot.credits(mission({ cleared = 5, waves = 5 })), 2750)
+end)
+
+test("losing pays 30 % of what the cleared waves earned, nothing at once", function()
+	equal(Loot.credits(mission({ held = false, cleared = 0 })), 0)
+	equal(Loot.credits(mission({ held = false, cleared = 5 })), 600)
+end)
+
+test("no part in it: no payment, and the mission does not count", function()
+	local change, report = Loot.roll(mission({ participated = false }), ProfileSchema.new(), DROP, MechaParts)
+	equal(change, nil)
+	equal(report.credits, 0)
+	equal(report.blueprint, nil)
+end)
+
+test("the first mission, even lost at once, pays for the first blueprint", function()
+	local profile = ProfileSchema.new()
+	local lost = mission({ held = false, cleared = 0, waves = 5 })
+	local change, report = Loot.roll(lost, profile, NO_DROP, MechaParts)
+	assert(change)
+	equal(report.blueprint, FIRST)
+	equal(report.bonus, 3000)
+	equal((Transaction.apply(profile, change)), true)
+	equal(profile.credits, 3000)
+	equal(profile.missions, 1)
+	equal(profile.threat, 1, "a lost mission unlocks nothing")
+	equal((Transaction.apply(profile, { credits = -3000, parts = { FIRST } })), true, "can fabricate it")
+end)
+
+test("the first mission's top up only fills what is missing", function()
+	local profile = ProfileSchema.new()
+	local won = mission({ cleared = 5, waves = 5 })
+	local _, report = Loot.roll(won, profile, NO_DROP, MechaParts)
+	equal(report.credits, 2750)
+	equal(report.bonus, 250)
+	profile.credits = 1000
+	_, report = Loot.roll(won, profile, NO_DROP, MechaParts)
+	equal(report.bonus, 0)
+end)
+
+test("the drop chance decides, and a miss counts toward the pity", function()
+	local profile = veteran()
+	local change, report = Loot.roll(mission(), profile, NO_DROP, MechaParts)
+	assert(change)
+	equal(report.blueprint, nil)
+	equal(change.pity, 1)
+	equal(report.pityLeft, 4)
+	change, report = Loot.roll(mission(), profile, DROP, MechaParts)
+	assert(change)
+	equal(report.blueprint, FIRST)
+	equal(change.pity, 0)
+end)
+
+test("after 4 wins without a blueprint the 5th always drops one", function()
+	local profile = veteran()
+	for win = 1, 5 do
+		local change, report = Loot.roll(mission(), profile, NO_DROP, MechaParts)
+		assert(change)
+		equal(report.blueprint ~= nil, win == 5, `win {win}`)
+		equal((Transaction.apply(profile, change)), true)
+	end
+	equal(profile.pity, 0)
+end)
+
+test("a lost mission neither drops nor counts toward the pity", function()
+	local profile = veteran()
+	profile.pity = 4
+	local change, report = Loot.roll(mission({ held = false, cleared = 9 }), profile, DROP, MechaParts)
+	assert(change)
+	equal(report.blueprint, nil)
+	equal(change.pity, 4)
+	equal(report.pityLeft, 1)
+end)
+
+test("with the group complete the drop is Isotopes", function()
+	local profile = veteran()
+	for partId in MechaParts do
+		profile.blueprints[partId] = true
+	end
+	local _, report = Loot.roll(mission(), profile, DROP, MechaParts)
+	equal(report.blueprint, nil)
+	equal(report.isotopes, 5)
+end)
+
+test("the pool holds this threat and below, first what the owned chassis can carry", function()
+	local parts: { [string]: MechaParts.Part } = {
+		mine = part("Chassis", "Standard", { Tactical = { "tac_mine" } }),
+		legs = part("Legs", "Special"),
+		heavy = part("Chassis", "Chassis"),
+		tac_mine = part("Tactical", "Prototype"),
+		tac_other = part("Tactical", "Prototype"),
+	}
+	local profile = veteran()
+	profile.parts = { mine = true }
+	profile.blueprints = { mine = true }
+	equal(table.concat(Loot.pool(1, profile, parts), ","), "legs")
+	equal(table.concat(Loot.pool(2, profile, parts), ","), "heavy,legs")
+	equal(table.concat(Loot.pool(3, profile, parts), ","), "heavy,legs,tac_mine")
+	profile.blueprints = { mine = true, legs = true, heavy = true, tac_mine = true }
+	equal(table.concat(Loot.pool(3, profile, parts), ","), "tac_other")
+end)
+
+test("winning the highest unlocked threat opens the next, up to III", function()
+	local profile = veteran()
+	local change = Loot.roll(mission(), profile, NO_DROP, MechaParts)
+	equal(change and change.threat, 2)
+	profile.threat = 3
+	change = Loot.roll(mission({ threat = 3 }), profile, NO_DROP, MechaParts)
+	equal(change and change.threat, 3)
+	change = Loot.roll(mission(), profile, NO_DROP, MechaParts)
+	equal(change and change.threat, 3, "a lower threat keeps it")
+end)
+
+TestKit.finish()

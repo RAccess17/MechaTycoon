@@ -1,8 +1,10 @@
 --!strict
 -- Part definitions (docs/mechas-y-partes.md, "Partes del MVP"). A build is saved as ids;
 -- every number about a part lives here, never in the model.
--- Phase 0 only defines the starter build; the other 10 MVP parts arrive in Phase 1.
+-- Only parts whose model exists are listed: the loot drops blueprints from this table, so a listed
+-- part is one the player can really fabricate and mount.
 
+local Economy = require("./Economy")
 local Locomotion = require("./Locomotion")
 
 export type Slot = "Chassis" | "Legs" | "Weapon" | "Tactical" | "Shoulder"
@@ -11,6 +13,8 @@ export type Part = {
 	slot: Slot,
 	manufacturer: string?, -- nil where docs/mechas-y-partes.md does not name one yet
 	displayName: string,
+	trait: string, -- what it is good at, one short line for the Workshop
+	rarity: Economy.Rarity,
 	cr: number, -- Reactor Capacity cost
 	weight: number,
 	model: string, -- path under ReplicatedStorage/Assets
@@ -29,6 +33,8 @@ local MechaParts: { [string]: Part } = {
 		slot = "Chassis",
 		manufacturer = "Osric",
 		displayName = "Chasis Medio",
+		trait = "Versátil, sostiene la línea",
+		rarity = "Standard",
 		cr = 32,
 		weight = 35,
 		model = "MechaParts/Chassis/chassis_medium_osric",
@@ -44,6 +50,8 @@ local MechaParts: { [string]: Part } = {
 		slot = "Legs",
 		manufacturer = "Osric",
 		displayName = "Piernas Bípedas",
+		trait = "Velocidad base, 2 cargas de dash",
+		rarity = "Standard",
 		cr = 22,
 		weight = 18,
 		model = "MechaParts/Legs/legs_biped_osric",
@@ -53,6 +61,8 @@ local MechaParts: { [string]: Part } = {
 		slot = "Weapon",
 		manufacturer = "Kestrel",
 		displayName = "Rifle de Asalto",
+		trait = "Daño constante a media distancia",
+		rarity = "Standard",
 		cr = 14,
 		weight = 12,
 		model = "MechaParts/Weapon/rifle_assault_kestrel",
@@ -60,6 +70,8 @@ local MechaParts: { [string]: Part } = {
 	launcher_rocket_shrike = {
 		slot = "Weapon",
 		displayName = "Lanzacohetes",
+		trait = "Daño en área, recarga larga",
+		rarity = "Special",
 		cr = 20,
 		weight = 22,
 		model = "MechaParts/Weapon/launcher_rocket_shrike",
@@ -67,6 +79,8 @@ local MechaParts: { [string]: Part } = {
 	tac_repulsor = {
 		slot = "Tactical",
 		displayName = "Repulsor",
+		trait = "Onda que empuja y desvía proyectiles",
+		rarity = "Standard",
 		cr = 10,
 		weight = 8,
 		model = "MechaParts/Tactical/tac_repulsor",
@@ -74,6 +88,8 @@ local MechaParts: { [string]: Part } = {
 	sh_microrockets = {
 		slot = "Shoulder",
 		displayName = "Microcohetes",
+		trait = "Salva corta de cohetes guiados",
+		rarity = "Standard",
 		cr = 10,
 		weight = 8,
 		model = "MechaParts/Shoulder/sh_microrockets",

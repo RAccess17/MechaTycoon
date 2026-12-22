@@ -163,6 +163,9 @@ local SerdesEvent = "?"
 local SerdesThread: thread?
 Queue.Reliable[0] = table.create(256)
 Queue.Reliable[5] = table.create(256)
+Queue.Reliable[12] = table.create(256)
+Queue.Reliable[13] = table.create(256)
+Queue.Reliable[14] = table.create(256)
 export type Zone = ("Cockpit" | "Front" | "Core" | "ArmR" | "ArmL" | "Legs")
 function SerdesFunctions.ReadEVENT_ShotReport(): ({ Shot: number, Origin: Vector3, Direction: Vector3, Target: Player?, Enemy: number?, Seen: Vector3, Zone: ("Cockpit" | "Front" | "Core" | "ArmR" | "ArmL" | "Legs") })
 	-- Read BLOCK: 40 bytes
@@ -386,6 +389,123 @@ function SerdesFunctions.WriteEVENT_MissionLine(Value: { Prefix: string, Text: s
 	buffer.writeu8(SendBuffer, BLOCK_START + 5, Value.Alarm and 1 or 0)
 end
 
+function SerdesFunctions.WriteEVENT_ProfileState(Value: { Credits: number, Isotopes: number, Pity: number, Missions: number, Blueprints: { string }, Parts: { string }, Slots: {[string]: string} }): ()
+	-- Allocate BLOCK: 20 bytes
+	local BLOCK_START = Allocate(20)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 10)
+	buffer.writeu32(SendBuffer, BLOCK_START + 1, Value.Credits)
+	buffer.writeu32(SendBuffer, BLOCK_START + 5, Value.Isotopes)
+	buffer.writeu8(SendBuffer, BLOCK_START + 9, Value.Pity)
+	buffer.writeu32(SendBuffer, BLOCK_START + 10, Value.Missions)
+	-- START ARRAY
+	buffer.writeu16(SendBuffer, BLOCK_START + 14, #Value.Blueprints)
+		-- Allocate BLOCK: 2 bytes
+	local ARRAY_START_1 = Allocate(2 * #Value.Blueprints)
+	for Index = 1, #Value.Blueprints do
+		local Item_1 = Value.Blueprints[Index]
+		local Length = #Item_1
+		-- Allocate 2
+		local OPERATION_OFFSET_0 = ARRAY_START_1
+		ARRAY_START_1 += 2
+		buffer.writeu16(SendBuffer, OPERATION_OFFSET_0, Length)
+		Allocate(Length)
+		buffer.writestring(SendBuffer, SendOffset, Item_1, Length)
+	end
+	-- END ARRAY
+	-- START ARRAY
+	buffer.writeu16(SendBuffer, BLOCK_START + 16, #Value.Parts)
+		-- Allocate BLOCK: 2 bytes
+	local ARRAY_START_1 = Allocate(2 * #Value.Parts)
+	for Index = 1, #Value.Parts do
+		local Item_1 = Value.Parts[Index]
+		local Length = #Item_1
+		-- Allocate 2
+		local OPERATION_OFFSET_0 = ARRAY_START_1
+		ARRAY_START_1 += 2
+		buffer.writeu16(SendBuffer, OPERATION_OFFSET_0, Length)
+		Allocate(Length)
+		buffer.writestring(SendBuffer, SendOffset, Item_1, Length)
+	end
+	-- END ARRAY
+	local Elements_1 = 0
+	for Key_1, Element_1 in Value.Slots do
+		Elements_1 += 1
+		local Length = #Key_1
+		local OFFSET_0 = Allocate(2)
+		buffer.writeu16(SendBuffer, OFFSET_0, Length)
+		Allocate(Length)
+		buffer.writestring(SendBuffer, SendOffset, Key_1, Length)
+		local Length = #Element_1
+		local OFFSET_1 = Allocate(2)
+		buffer.writeu16(SendBuffer, OFFSET_1, Length)
+		Allocate(Length)
+		buffer.writestring(SendBuffer, SendOffset, Element_1, Length)
+	end
+	buffer.writeu16(SendBuffer, BLOCK_START + 18, Elements_1)
+end
+
+function SerdesFunctions.WriteEVENT_MissionReport(Value: { Held: boolean, Cleared: number, Waves: number, Participated: boolean, Credits: number, Bonus: number, Isotopes: number, Blueprint: string?, PityLeft: number }): ()
+	-- Allocate BLOCK: 17 bytes
+	local BLOCK_START = Allocate(17)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 11)
+	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value.Held and 1 or 0)
+	buffer.writeu8(SendBuffer, BLOCK_START + 2, Value.Cleared)
+	buffer.writeu8(SendBuffer, BLOCK_START + 3, Value.Waves)
+	buffer.writeu8(SendBuffer, BLOCK_START + 4, Value.Participated and 1 or 0)
+	buffer.writeu32(SendBuffer, BLOCK_START + 5, Value.Credits)
+	buffer.writeu32(SendBuffer, BLOCK_START + 9, Value.Bonus)
+	buffer.writeu16(SendBuffer, BLOCK_START + 13, Value.Isotopes)
+	buffer.writeu8(SendBuffer, BLOCK_START + 15, Value.Blueprint ~= nil and 1 or 0)
+	if Value.Blueprint ~= nil then
+		-- Allocate BLOCK: 2 bytes
+		local BLOCK_START = Allocate(2)
+		local Length = #Value.Blueprint
+		buffer.writeu16(SendBuffer, BLOCK_START + 0, Length)
+		Allocate(Length)
+		buffer.writestring(SendBuffer, SendOffset, Value.Blueprint, Length)
+	end
+	buffer.writeu8(SendBuffer, BLOCK_START + 16, Value.PityLeft)
+end
+
+function SerdesFunctions.ReadEVENT_ReportChoice(): (boolean)
+	-- Read BLOCK: 1 bytes
+	local BLOCK_START = Read(1)
+	local Value = (buffer.readu8(RecieveBuffer, BLOCK_START + 0) == 1)
+	return Value
+end
+
+function SerdesFunctions.ReadEVENT_CraftPart(): (string)
+	-- Read BLOCK: 1 bytes
+	local BLOCK_START = Read(1)
+	local Length = buffer.readu8(RecieveBuffer, BLOCK_START + 0)
+	local Value = buffer.readstring(RecieveBuffer, Read(Length), Length)
+	if #Value < 1 then error(`Expected length of "Value" to be larger than or equal to 1, got {#Value} instead.`) end
+	if #Value > 64 then error(`Expected length of "Value" to be smaller than or equal to  64, got {#Value} instead.`) end
+	return Value
+end
+
+function SerdesFunctions.ReadEVENT_MountPart(): (string)
+	-- Read BLOCK: 1 bytes
+	local BLOCK_START = Read(1)
+	local Length = buffer.readu8(RecieveBuffer, BLOCK_START + 0)
+	local Value = buffer.readstring(RecieveBuffer, Read(Length), Length)
+	if #Value < 1 then error(`Expected length of "Value" to be larger than or equal to 1, got {#Value} instead.`) end
+	if #Value > 64 then error(`Expected length of "Value" to be smaller than or equal to  64, got {#Value} instead.`) end
+	return Value
+end
+
+function SerdesFunctions.WriteEVENT_WorkshopResult(Value: { Part: string, Mounted: boolean, Ok: boolean }): ()
+	-- Allocate BLOCK: 5 bytes
+	local BLOCK_START = Allocate(5)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 15)
+	local Length = #Value.Part
+	buffer.writeu16(SendBuffer, BLOCK_START + 1, Length)
+	Allocate(Length)
+	buffer.writestring(SendBuffer, SendOffset, Value.Part, Length)
+	buffer.writeu8(SendBuffer, BLOCK_START + 3, Value.Mounted and 1 or 0)
+	buffer.writeu8(SendBuffer, BLOCK_START + 4, Value.Ok and 1 or 0)
+end
+
 if not RunService:IsRunning() then
 	local NOOP = function() end
 	local Returns = table.freeze({
@@ -456,6 +576,33 @@ if not RunService:IsRunning() then
 		FireExcept = NOOP
 	},
 	MissionLine = {
+		Fire = NOOP,
+		FireAll = NOOP,
+		FireList = NOOP,
+		FireExcept = NOOP
+	},
+	ProfileState = {
+		Fire = NOOP,
+		FireAll = NOOP,
+		FireList = NOOP,
+		FireExcept = NOOP
+	},
+	MissionReport = {
+		Fire = NOOP,
+		FireAll = NOOP,
+		FireList = NOOP,
+		FireExcept = NOOP
+	},
+	ReportChoice = {
+		On = NOOP
+	},
+	CraftPart = {
+		On = NOOP
+	},
+	MountPart = {
+		On = NOOP
+	},
+	WorkshopResult = {
 		Fire = NOOP,
 		FireAll = NOOP,
 		FireList = NOOP,
@@ -544,6 +691,39 @@ Reliable.OnServerEvent:Connect(function(Player: Player, Buffer: buffer, Instance
 					warn("[Blink]: Event queue of \"SelfDestruct\" exceeded 256, did you forget to implement a listener?")
 				end
 				table.insert(Queue.Reliable[5], {Player, Value} :: {any})
+			end
+		elseif Index == 12 then
+			local Value: boolean = SerdesFunctions.ReadEVENT_ReportChoice()
+			if Events.Reliable[12] ~= nil then
+				SerdesEvent = "ReportChoice"
+				Events.Reliable[12](Player, Value)
+			else
+				if #Queue.Reliable[12] > 256 then
+					warn("[Blink]: Event queue of \"ReportChoice\" exceeded 256, did you forget to implement a listener?")
+				end
+				table.insert(Queue.Reliable[12], {Player, Value} :: {any})
+			end
+		elseif Index == 13 then
+			local Value: string = SerdesFunctions.ReadEVENT_CraftPart()
+			if Events.Reliable[13] ~= nil then
+				SerdesEvent = "CraftPart"
+				Events.Reliable[13](Player, Value)
+			else
+				if #Queue.Reliable[13] > 256 then
+					warn("[Blink]: Event queue of \"CraftPart\" exceeded 256, did you forget to implement a listener?")
+				end
+				table.insert(Queue.Reliable[13], {Player, Value} :: {any})
+			end
+		elseif Index == 14 then
+			local Value: string = SerdesFunctions.ReadEVENT_MountPart()
+			if Events.Reliable[14] ~= nil then
+				SerdesEvent = "MountPart"
+				Events.Reliable[14](Player, Value)
+			else
+				if #Queue.Reliable[14] > 256 then
+					warn("[Blink]: Event queue of \"MountPart\" exceeded 256, did you forget to implement a listener?")
+				end
+				table.insert(Queue.Reliable[14], {Player, Value} :: {any})
 			end
 		end
 	end
@@ -1064,6 +1244,186 @@ local Returns = table.freeze({
 		FireExcept = function(Except: Player, Value: { Prefix: string, Text: string, Alarm: boolean }): ()
 			Load()
 			SerdesFunctions.WriteEVENT_MissionLine(Value)
+			local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
+			for _, Player in Players:GetPlayers() do
+				if Player == Except then
+					continue
+				end
+				Load(PlayersMap[Player])
+				local Position = Allocate(Size)
+				buffer.copy(SendBuffer, Position, Buffer, 0, Size)
+				table.move(Instances, 1, #Instances, #SendInstances + 1, SendInstances)
+				PlayersMap[Player] = Save()
+			end
+		end,
+	},
+	ProfileState = {
+		Fire = function(Player: Player, Value: { Credits: number, Isotopes: number, Pity: number, Missions: number, Blueprints: { string }, Parts: { string }, Slots: {[string]: string} }): ()
+			Load(PlayersMap[Player])
+			SerdesFunctions.WriteEVENT_ProfileState(Value)
+			PlayersMap[Player] = Save()
+		end,
+		FireAll = function(Value: { Credits: number, Isotopes: number, Pity: number, Missions: number, Blueprints: { string }, Parts: { string }, Slots: {[string]: string} }): ()
+			Load()
+			SerdesFunctions.WriteEVENT_ProfileState(Value)
+			local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
+			for _, Player in Players:GetPlayers() do
+				Load(PlayersMap[Player])
+				local Position = Allocate(Size)
+				buffer.copy(SendBuffer, Position, Buffer, 0, Size)
+				table.move(Instances, 1, #Instances, #SendInstances + 1, SendInstances)
+				PlayersMap[Player] = Save()
+			end
+		end,
+		FireList = function(List: {Player}, Value: { Credits: number, Isotopes: number, Pity: number, Missions: number, Blueprints: { string }, Parts: { string }, Slots: {[string]: string} }): ()
+			Load()
+			SerdesFunctions.WriteEVENT_ProfileState(Value)
+			local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
+			for _, Player in List do
+				Load(PlayersMap[Player])
+				local Position = Allocate(Size)
+				buffer.copy(SendBuffer, Position, Buffer, 0, Size)
+				table.move(Instances, 1, #Instances, #SendInstances + 1, SendInstances)
+				PlayersMap[Player] = Save()
+			end
+		end,
+		FireExcept = function(Except: Player, Value: { Credits: number, Isotopes: number, Pity: number, Missions: number, Blueprints: { string }, Parts: { string }, Slots: {[string]: string} }): ()
+			Load()
+			SerdesFunctions.WriteEVENT_ProfileState(Value)
+			local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
+			for _, Player in Players:GetPlayers() do
+				if Player == Except then
+					continue
+				end
+				Load(PlayersMap[Player])
+				local Position = Allocate(Size)
+				buffer.copy(SendBuffer, Position, Buffer, 0, Size)
+				table.move(Instances, 1, #Instances, #SendInstances + 1, SendInstances)
+				PlayersMap[Player] = Save()
+			end
+		end,
+	},
+	MissionReport = {
+		Fire = function(Player: Player, Value: { Held: boolean, Cleared: number, Waves: number, Participated: boolean, Credits: number, Bonus: number, Isotopes: number, Blueprint: string?, PityLeft: number }): ()
+			Load(PlayersMap[Player])
+			SerdesFunctions.WriteEVENT_MissionReport(Value)
+			PlayersMap[Player] = Save()
+		end,
+		FireAll = function(Value: { Held: boolean, Cleared: number, Waves: number, Participated: boolean, Credits: number, Bonus: number, Isotopes: number, Blueprint: string?, PityLeft: number }): ()
+			Load()
+			SerdesFunctions.WriteEVENT_MissionReport(Value)
+			local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
+			for _, Player in Players:GetPlayers() do
+				Load(PlayersMap[Player])
+				local Position = Allocate(Size)
+				buffer.copy(SendBuffer, Position, Buffer, 0, Size)
+				table.move(Instances, 1, #Instances, #SendInstances + 1, SendInstances)
+				PlayersMap[Player] = Save()
+			end
+		end,
+		FireList = function(List: {Player}, Value: { Held: boolean, Cleared: number, Waves: number, Participated: boolean, Credits: number, Bonus: number, Isotopes: number, Blueprint: string?, PityLeft: number }): ()
+			Load()
+			SerdesFunctions.WriteEVENT_MissionReport(Value)
+			local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
+			for _, Player in List do
+				Load(PlayersMap[Player])
+				local Position = Allocate(Size)
+				buffer.copy(SendBuffer, Position, Buffer, 0, Size)
+				table.move(Instances, 1, #Instances, #SendInstances + 1, SendInstances)
+				PlayersMap[Player] = Save()
+			end
+		end,
+		FireExcept = function(Except: Player, Value: { Held: boolean, Cleared: number, Waves: number, Participated: boolean, Credits: number, Bonus: number, Isotopes: number, Blueprint: string?, PityLeft: number }): ()
+			Load()
+			SerdesFunctions.WriteEVENT_MissionReport(Value)
+			local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
+			for _, Player in Players:GetPlayers() do
+				if Player == Except then
+					continue
+				end
+				Load(PlayersMap[Player])
+				local Position = Allocate(Size)
+				buffer.copy(SendBuffer, Position, Buffer, 0, Size)
+				table.move(Instances, 1, #Instances, #SendInstances + 1, SendInstances)
+				PlayersMap[Player] = Save()
+			end
+		end,
+	},
+	ReportChoice = {
+		On = function(Listener: (Player: Player, Value: boolean) -> ()): () -> ()
+			Events.Reliable[12] = Listener
+			for Index, Arguments in Queue.Reliable[12] do
+				Listener(table.unpack(Arguments))
+			end
+			Queue.Reliable[12] = {}
+			return function (): ()
+				if Events.Reliable[12] == Listener then
+					Events.Reliable[12] = nil
+				end
+			end
+		end
+	},
+	CraftPart = {
+		On = function(Listener: (Player: Player, Value: string) -> ()): () -> ()
+			Events.Reliable[13] = Listener
+			for Index, Arguments in Queue.Reliable[13] do
+				Listener(table.unpack(Arguments))
+			end
+			Queue.Reliable[13] = {}
+			return function (): ()
+				if Events.Reliable[13] == Listener then
+					Events.Reliable[13] = nil
+				end
+			end
+		end
+	},
+	MountPart = {
+		On = function(Listener: (Player: Player, Value: string) -> ()): () -> ()
+			Events.Reliable[14] = Listener
+			for Index, Arguments in Queue.Reliable[14] do
+				Listener(table.unpack(Arguments))
+			end
+			Queue.Reliable[14] = {}
+			return function (): ()
+				if Events.Reliable[14] == Listener then
+					Events.Reliable[14] = nil
+				end
+			end
+		end
+	},
+	WorkshopResult = {
+		Fire = function(Player: Player, Value: { Part: string, Mounted: boolean, Ok: boolean }): ()
+			Load(PlayersMap[Player])
+			SerdesFunctions.WriteEVENT_WorkshopResult(Value)
+			PlayersMap[Player] = Save()
+		end,
+		FireAll = function(Value: { Part: string, Mounted: boolean, Ok: boolean }): ()
+			Load()
+			SerdesFunctions.WriteEVENT_WorkshopResult(Value)
+			local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
+			for _, Player in Players:GetPlayers() do
+				Load(PlayersMap[Player])
+				local Position = Allocate(Size)
+				buffer.copy(SendBuffer, Position, Buffer, 0, Size)
+				table.move(Instances, 1, #Instances, #SendInstances + 1, SendInstances)
+				PlayersMap[Player] = Save()
+			end
+		end,
+		FireList = function(List: {Player}, Value: { Part: string, Mounted: boolean, Ok: boolean }): ()
+			Load()
+			SerdesFunctions.WriteEVENT_WorkshopResult(Value)
+			local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
+			for _, Player in List do
+				Load(PlayersMap[Player])
+				local Position = Allocate(Size)
+				buffer.copy(SendBuffer, Position, Buffer, 0, Size)
+				table.move(Instances, 1, #Instances, #SendInstances + 1, SendInstances)
+				PlayersMap[Player] = Save()
+			end
+		end,
+		FireExcept = function(Except: Player, Value: { Part: string, Mounted: boolean, Ok: boolean }): ()
+			Load()
+			SerdesFunctions.WriteEVENT_WorkshopResult(Value)
 			local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
 			for _, Player in Players:GetPlayers() do
 				if Player == Except then

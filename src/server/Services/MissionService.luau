@@ -1,12 +1,16 @@
 --!strict
 -- Relay Defense (docs/pve-pvp.md, "Misiones de la Fase 1: Defensa"; numbers in Data/Missions).
--- Phase 1, milestone 2: one mission at a time per server, at threat I, three waves of drones.
+-- One mission at a time per server, at threat I. A squad where everyone is on their first mission
+-- plays a shorter one (Missions.FIRST_WAVES).
 --   Gathering: the first Operator to hold DESPLEGAR at the deploy pad opens a squad; others who
 --              hold it within SQUAD_WINDOW seconds join, up to SQUAD_SIZE.
 --   Running:   the squad drops into the arena (DeployService), the waves come (EnemyService), the
 --              Relay must survive. Each Operator has RESPAWNS; after them they watch.
---   Ended:     the Relay held after the last wave, or it fell, or nobody is left standing. After
---              END_DELAY everyone goes back to the base on foot. (Loot comes in milestone 3.)
+--   Ended:     the Relay held after the last wave, or it fell, or nobody is left standing. Everyone is
+--              paid at once (LootService) and chooses on their report: deploy again, straight
+--              from the arena once the whole squad has chosen, or back to the base on foot.
+--              Whoever held DESPLEGAR during the mission joins that next squad.
+--              After END_DELAY, whoever has not chosen goes back.
 -- The state everyone's HUD shows is a Folder in ReplicatedStorage with attributes (MISSION_*).
 
 local Players = game:GetService("Players")
@@ -21,10 +25,12 @@ local Destruction = require(ReplicatedStorage.Shared.Data.Destruction)
 local Enemies = require(ReplicatedStorage.Shared.Data.Enemies)
 local EnemyService = require(script.Parent.EnemyService)
 local Frames = require(ReplicatedStorage.Shared.Frames)
+local LootService = require(script.Parent.LootService)
 local MissionRules = require(ReplicatedStorage.Shared.Logic.MissionRules)
 local Missions = require(ReplicatedStorage.Shared.Data.Missions)
 local Net = require(ReplicatedStorage.Shared.Net.Server)
 local Teams = require(ReplicatedStorage.Shared.Teams)
+local Throttle = require(script.Parent.Parent.Throttle)
 local Waves = require(ReplicatedStorage.Shared.Logic.Waves)
 
 local MissionService = {}
@@ -59,6 +65,12 @@ local respawning: { [Player]: boolean } = {} -- down, but dropping in again
 local dealt: { [Player]: number } = {} -- health each member took off the enemies
 local enemyHealth = 0 -- of every enemy sent in so far
 local squadSize = 0 -- members when the mission started
+local waves = #Missions.WAVES -- in this mission
+local cleared = 0 -- waves
+local again: { [Player]: boolean } = {} -- chose to deploy again on their report
+local queue: { Player } = {} -- held DESPLEGAR during a mission: first in the next squad
+local devWaves: number? = nil -- /mision N: the next mission has this many
+local mayChoose = Throttle.new(2, 2)
 
 local function setStatus(name: string, value: any)
 	status:SetAttribute(name, value)
@@ -107,6 +119,8 @@ local function reset()
 	table.clear(squad)
 	table.clear(respawning)
 	table.clear(dealt)
+	table.clear(again)
+	cleared = 0
 	enemyHealth = 0
 	squadSize = 0
 	waveIndex = 0
@@ -116,6 +130,79 @@ local function reset()
 	setStatus(MissionService.DEADLINE, 0)
 	setStatus(MissionService.RESULT, nil)
 	setState("Idle")
+end
+
+-- Whether `player` did enough in this mission to be paid (docs/economia.md).
+local function participated(player: Player): boolean
+	return MissionRules.participated(dealt[player] or 0, enemyHealth, squadSize, Missions.PARTICIPATION_SHARE)
+end
+
+local begin: () -> ()
+
+-- Everyone waiting at the pad joins the squad while there is room.
+local function takeQueue()
+	while #squad < Missions.SQUAD_SIZE and #queue > 0 do
+		local player = table.remove(queue, 1) :: Player
+		if player.Parent and Frames.of(player) == nil and not inSquad(player) then
+			table.insert(squad, player)
+			player:SetAttribute(MissionService.SQUAD, true)
+		end
+	end
+end
+
+-- The mission is over: whoever chose to deploy again and whoever waited at the pad are the next
+-- squad, the rest go back to the base.
+local function conclude()
+	local returning: { Player } = {}
+	local staying: { Player } = {}
+	for _, player in squad do
+		table.insert(if again[player] then staying else returning, player)
+	end
+	reset()
+	for _, player in returning do
+		if player.Parent then
+			task.spawn(DeployService.toBase, player)
+		end
+	end
+	for _, player in staying do
+		table.insert(squad, player)
+		player:SetAttribute(MissionService.SQUAD, true)
+	end
+	takeQueue()
+	if #squad > 0 then
+		begin()
+	end
+end
+
+-- Nobody left to wait for: do not run the clock down.
+local function concludeIfAllChose()
+	if state ~= "Ended" then
+		return
+	end
+	for _, player in squad do
+		if not again[player] then
+			return
+		end
+	end
+	conclude()
+end
+
+local function onChoice(player: Player, redeploy: boolean)
+	local index = table.find(squad, player)
+	if state ~= "Ended" or index == nil or not mayChoose(player) then
+		return
+	end
+	if redeploy then
+		again[player] = true
+	else
+		table.remove(squad, index)
+		again[player] = nil
+		player:SetAttribute(MissionService.SQUAD, nil)
+		player:SetAttribute(MissionService.RESPAWNS, nil)
+		player:SetAttribute(MissionService.OUT, nil)
+		task.spawn(DeployService.toBase, player)
+	end
+	concludeIfAllChose()
 end
 
 local function finish(result: "Held" | "Fell" | "Wiped")
@@ -133,17 +220,21 @@ local function finish(result: "Held" | "Fell" | "Wiped")
 	else
 		line("ALERTA", "ESCUADRÓN FUERA DE COMBATE · MISIÓN FALLIDA", true)
 	end
+	for _, player in squad do
+		if player.Parent then
+			LootService.pay(player, {
+				held = result == "Held",
+				cleared = cleared,
+				waves = waves,
+				threat = Missions.THREAT,
+				participated = participated(player),
+			})
+		end
+	end
 	local mine = token
 	task.delay(Missions.END_DELAY, function()
-		if token ~= mine then
-			return
-		end
-		local members = table.clone(squad)
-		reset()
-		for _, player in members do
-			if player.Parent then
-				task.spawn(DeployService.toBase, player)
-			end
+		if token == mine then
+			conclude()
 		end
 	end)
 end
@@ -156,11 +247,12 @@ local function startWave(index: number)
 	spawnTimer = 0
 	setStatus(MissionService.WAVE, index)
 	setStatus(MissionService.DEADLINE, 0)
-	line("ALERTA", `OLEADA {index}/{#Missions.WAVES} · CONTACTOS ENTRANDO`, true)
+	line("ALERTA", `OLEADA {index}/{waves} · CONTACTOS ENTRANDO`, true)
 end
 
 local function waveCleared()
-	if waveIndex >= #Missions.WAVES then
+	cleared = waveIndex
+	if waveIndex >= waves then
 		finish("Held")
 		return
 	end
@@ -212,12 +304,6 @@ local function spawnDrone(entry: BasePart): boolean
 	return true
 end
 
--- Whether `player` did enough in this mission to be paid (docs/economia.md). Ask before the squad
--- goes back to the base, which forgets it.
-function MissionService.participated(player: Player): boolean
-	return MissionRules.participated(dealt[player] or 0, enemyHealth, squadSize, Missions.PARTICIPATION_SHARE)
-end
-
 -- A squad member's Frame was destroyed: spend a respawn, or watch until the end.
 local function mayRespawn(player: Player): boolean
 	if state ~= "Running" or not inSquad(player) then
@@ -238,7 +324,17 @@ local function mayRespawn(player: Player): boolean
 	return false
 end
 
-local function begin()
+-- How many waves this squad plays: the short version only if it is everyone's first mission.
+local function wavesForSquad(): number
+	for _, player in squad do
+		if not LootService.isFirstMission(player) then
+			return #Missions.WAVES
+		end
+	end
+	return Missions.FIRST_WAVES
+end
+
+function begin()
 	if #squad == 0 then
 		reset()
 		return
@@ -259,10 +355,12 @@ local function begin()
 	end
 	setState("Running")
 	squadSize = #squad
+	waves = devWaves or wavesForSquad()
+	devWaves = nil
 	relayIntegrity = Missions.RELAY_INTEGRITY
 	setStatus(MissionService.RELAY, relayIntegrity)
 	setStatus(MissionService.RELAY_MAX, Missions.RELAY_INTEGRITY)
-	setStatus(MissionService.WAVES, #Missions.WAVES)
+	setStatus(MissionService.WAVES, waves)
 	setStatus(MissionService.WAVE, 1)
 	setStatus(MissionService.DEADLINE, Workspace:GetServerTimeNow() + Missions.START_DELAY)
 	EnemyService.begin({
@@ -296,9 +394,12 @@ function MissionService.join(player: Player)
 		return
 	end
 	if state == "Running" or state == "Ended" then
+		if not table.find(queue, player) then
+			table.insert(queue, player)
+		end
 		Net.MissionLine.Fire(
 			player,
-			{ Prefix = "SYS", Text = "MISIÓN EN CURSO · ESPERA AL ESCUADRÓN", Alarm = false }
+			{ Prefix = "SYS", Text = "MISIÓN EN CURSO · EN COLA PARA LA SIGUIENTE", Alarm = false }
 		)
 		return
 	end
@@ -339,8 +440,12 @@ function MissionService.swarm(count: number): number
 	return spawned
 end
 
--- Development: start the gathering squad now instead of waiting (DevService /mision).
-function MissionService.startNow(player: Player)
+-- Development: start the gathering squad now instead of waiting, with `count` waves if given
+-- (DevService /mision).
+function MissionService.startNow(player: Player, count: number?)
+	if state == "Idle" or state == "Gathering" then
+		devWaves = count and math.clamp(count, 1, #Missions.WAVES)
+	end
 	if state == "Idle" then
 		MissionService.join(player)
 	end
@@ -411,8 +516,13 @@ function MissionService.Start()
 		end
 	end)
 	DeployService.setRespawnPolicy(mayRespawn)
+	Net.ReportChoice.On(onChoice)
 	RunService.Heartbeat:Connect(update)
 	Players.PlayerRemoving:Connect(function(player)
+		local waiting = table.find(queue, player)
+		if waiting then
+			table.remove(queue, waiting)
+		end
 		local index = table.find(squad, player)
 		if index == nil then
 			return
@@ -420,10 +530,12 @@ function MissionService.Start()
 		table.remove(squad, index)
 		respawning[player] = nil
 		dealt[player] = nil
+		again[player] = nil
 		if #squad == 0 then
-			reset()
+			conclude()
 		else
 			checkWiped()
+			concludeIfAllChose()
 		end
 	end)
 end

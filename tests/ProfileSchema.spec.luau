@@ -43,6 +43,19 @@ test("migrate accepts a current profile unchanged", function()
 	equal(data.version, ProfileSchema.CURRENT_VERSION, "version")
 end)
 
+test("migrate brings a v1 profile to v2: no paid missions, threat I", function()
+	local data: any = ProfileSchema.new()
+	data.version = 1
+	data.missions = nil
+	data.threat = nil
+	data.credits = 700
+	equal((ProfileSchema.migrate(data)), true, "ok")
+	equal(data.version, 2, "version")
+	equal(data.missions, 0, "missions")
+	equal(data.threat, 1, "threat")
+	equal(data.credits, 700, "credits kept")
+end)
+
 test("migrate refuses a profile newer than the server", function()
 	local ok, reason = ProfileSchema.migrate({ version = ProfileSchema.CURRENT_VERSION + 1 })
 	equal(ok, false, "ok")

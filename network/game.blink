@@ -180,3 +180,73 @@ event MissionLine {
 		Alarm: boolean,
 	},
 }
+
+-- The player's own profile as the menus show it (DataService), sent when it loads and after every
+-- change. Only its owner gets it.
+event ProfileState {
+	From: Server,
+	Type: Reliable,
+	Call: SingleSync,
+	Data: struct {
+		Credits: u32,
+		Isotopes: u32,
+		Pity: u8,
+		Missions: u32,
+		Blueprints: string[],
+		Parts: string[],
+		Slots: map { [string]: string }, -- the active loadout's
+	},
+}
+
+-- What a finished mission paid (LootService), to each squad member.
+event MissionReport {
+	From: Server,
+	Type: Reliable,
+	Call: SingleSync,
+	Data: struct {
+		Held: boolean,
+		Cleared: u8, -- waves
+		Waves: u8,
+		Participated: boolean,
+		Credits: u32,
+		Bonus: u32, -- the first mission's top up
+		Isotopes: u16,
+		Blueprint: string?,
+		PityLeft: u8,
+	},
+}
+
+-- The report's button: true to deploy again without passing through the base, false to go back.
+event ReportChoice {
+	From: Client,
+	Type: Reliable,
+	Call: SingleSync,
+	Data: boolean,
+}
+
+-- The Workshop: fabricate a part, or mount an owned one on the active loadout. The server checks
+-- everything again (WorkshopService, LoadoutService) and answers with WorkshopResult.
+event CraftPart {
+	From: Client,
+	Type: Reliable,
+	Call: SingleSync,
+	Data: string(1..64),
+}
+
+event MountPart {
+	From: Client,
+	Type: Reliable,
+	Call: SingleSync,
+	Data: string(1..64),
+}
+
+event WorkshopResult {
+	From: Server,
+	Type: Reliable,
+	Call: SingleSync,
+	Data: struct {
+		Part: string,
+		Mounted: boolean, -- MountPart's answer; false for CraftPart's
+		Ok: boolean,
+	},
+}

@@ -131,7 +131,7 @@ Esta decisión es solo la tecnología. El aspecto del HUD de cabina y los menús
 
 **Decidido: A.** Con Claude Code escribiendo la mayor parte de la UI, lo que más pesa es que el código generado sea correcto a la primera, y React es donde eso más pasa.
 
-Reglas: la UI nunca decide nada del juego, solo muestra estado y envía intenciones por Blink. El estado del jugador (Créditos, inventario, builds) vive en átomos de Charm que el servidor actualiza; la UI los lee. Los estilos usan el sistema Styling nativo de Roblox (StyleSheet con tokens), como propone la spec de UI/UX. Cada componente nuevo lleva su story de UI Labs junto al archivo (`Button.story.luau`).
+Reglas: la UI nunca decide nada del juego, solo muestra estado y envía intenciones por Blink. El estado del jugador (Créditos, inventario, builds) vive en átomos de Charm que el servidor actualiza; la UI los lee. **Cómo llega el perfil (hito 3a):** `DataService` envía a su dueño el evento de Blink `ProfileState` al cargar y tras cada cambio, y `MenuController` lo guarda en un átomo de Charm. No se usa CharmSync: el perfil es de un solo jugador y cambia pocas veces, así que un envío completo y tipado es más simple. Los estilos usan el sistema Styling nativo de Roblox (StyleSheet con tokens), como propone la spec de UI/UX. Cada componente nuevo lleva su story de UI Labs junto al archivo (`Button.story.luau`).
 
 ## T6. Modelos y assets
 
@@ -180,10 +180,10 @@ Un error de guardado borra el progreso de un jugador, y eso mata un juego nuevo 
 
 **Decidido: A.**
 
-Esquema inicial del perfil (versión 1), alineado con la spec de mechas y partes: el chasis (Ligero, Medio o Pesado) va primero y filtra Táctico, Hombro y Núcleo; las partes no tienen niveles ni copias:
+Esquema del perfil (versión 2), alineado con la spec de mechas y partes: el chasis (Ligero, Medio o Pesado) va primero y filtra Táctico, Hombro y Núcleo; las partes no tienen niveles ni copias:
 
 ```lua
--- Perfil v1 (ProfileStore). Claves en inglés; ver docs/consolidacion.md.
+-- Perfil v2 (ProfileStore). Claves en inglés; ver docs/consolidacion.md.
 version        -- número de esquema, para migraciones
 credits        -- número
 isotopes       -- número (solo cosméticos)
@@ -194,7 +194,9 @@ adjustments    -- { [adjustmentId] = true }  Ajustes genéricos fabricados (Fase
 loadouts       -- lista de builds (formato en mechas-y-partes.md, "Guardado de builds")
 activeLoadout  -- índice
 loadoutSlots   -- 3 gratis; hasta 6 comprando con Créditos
-pity           -- misiones seguidas sin plano (a la 5.ª se garantiza)
+pity           -- victorias seguidas sin plano (a la 5.ª se garantiza)
+missions       -- misiones PvE cobradas; 0 = la próxima es la primera (v2)
+threat         -- nivel de amenaza más alto desbloqueado, 1 a 3 (v2)
 rank           -- { level, xp }  Fase 2
 pvp            -- { mmr, leaguePoints, league, warmupDay, warmupLeft,
                --   streak = { level, updatedAt }, frozenStreak = { level, frozenAt } }  Fase 2
@@ -303,7 +305,7 @@ Regla base: el cliente pide, el servidor decide. Cualquier número que venga del
 Reglas para cada mensaje de Blink que llega al servidor:
 
 1. Blink valida la forma; el handler valida el contenido: que el id exista en `src/shared/Data`, que el jugador tenga el plano y los recursos.
-2. Límite de frecuencia por jugador y por mensaje (por ejemplo, 5 compras por segundo). Pasarse se ignora y suma un aviso en el registro del servidor.
+2. Límite de frecuencia por jugador y por mensaje (por ejemplo, 5 compras por segundo), con `src/server/Throttle.luau`. Pasarse se ignora y suma un aviso en el registro del servidor.
 3. Cada jugador solo puede modificar su propia bahía; las acciones del Taller y del hangar exigen estar en la base, no en misión.
 4. La Capacidad de Reactor (100 en todos los modos) y la compatibilidad con el chasis se validan en el servidor al guardar una build y otra vez al desplegar, para que una build modificada no entre a PvP.
 5. Toda operación que da o quita recursos pasa por una sola función de `DataService`, para que no haya dos caminos que se puedan explotar.

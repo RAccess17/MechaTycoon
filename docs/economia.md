@@ -57,7 +57,12 @@ Valores de partida para afinar en playtest.
   - **Plano:** el Lanzacohetes. La Escopeta Pesada llega al final de la Fase 1.
 - Sistema de lástima: si llevas 4 misiones seguidas sin plano, la siguiente lo garantiza.
 - Cada nivel de amenaza tiene su grupo de planos (I: Especiales, II: chasis, III: Prototipos). El plano se elige entre los que aún no tienes de ese grupo. Con el grupo completo, cada duplicado vale 5 Isótopos, así ninguna misión se siente vacía al final.
-- Para cobrar el botín hay que participar, así nadie se queda AFK. Cuenta el daño: al menos el 10 % de la parte que te toca de la vida total de los enemigos (`Logic/MissionRules`; solo en amenaza I, 600 de daño, unos 3 drones). El tiempo vivo no cuenta: en la prueba del 21 de diciembre de 2026, un Armazón quieto aguantó hasta el final.
+- Para cobrar el botín hay que participar, así nadie se queda AFK. Cuenta el daño: al menos el 10 % de la parte que te toca de la vida total de los enemigos (`Logic/MissionRules`; jugando solo en amenaza I, 5 drones en la primera misión y 15 en la de 10 oleadas). El tiempo vivo no cuenta: en la prueba del 21 de diciembre de 2026, un Armazón quieto aguantó hasta el final.
+- **Reglas exactas del hito 3a** (21 de diciembre de 2026; `Data/Economy`, `Logic/Loot`):
+  - **Derrota:** paga el 30 % de lo que ganaron las oleadas superadas (sus 250 y su parte de los 1.500 base). Perder sin superar ninguna no paga nada, para que no convenga desplegarse y autodestruirse.
+  - **Planos y lástima:** solo cuentan las misiones ganadas. Una derrota ni sortea plano ni suma a la lástima.
+  - **Sorteo:** solo salen planos de piezas que ya existen en el juego (`Data/MechaParts`). Mientras el Lanzacohetes sea la única Especial, los siguientes planos se pagan en Isótopos.
+  - **Sin participar:** no se cobra y la misión no cuenta, así que el bono de la primera misión se conserva.
 - No hay tope diario de Isótopos en PvP: solo compran cosméticos, así que no protegen ningún balance.
 - La pantalla de botín aparece al terminar la misión, no al volver a la base. No hay que recoger nada.
 

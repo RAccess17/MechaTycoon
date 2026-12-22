@@ -4,11 +4,13 @@
 -- change resources only through DataService.transact, the single path for every gain or
 -- spend (CLAUDE.md, "Reglas de oro").
 
+local AnalyticsService = game:GetService("AnalyticsService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local ServerStorage = game:GetService("ServerStorage")
 
+local Net = require(ReplicatedStorage.Shared.Net.Server)
 local ProfileSchema = require(ReplicatedStorage.Shared.Logic.ProfileSchema)
 -- Wally's link file does not re-export ProfileStore's types, so the parts used here are
 -- declared below and the module is cast to them.
@@ -62,14 +64,43 @@ local function deepCopy(value: any): any
 	return copy
 end
 
--- The wallet the base HUD shows, as read-only attributes on the Player. Milestone 3 replaces
--- them with the profile synced to the client through Charm.
-local WALLET_CREDITS = "Credits"
-local WALLET_ISOTOPES = "Isotopes"
+local function keys(set: { [string]: true }): { string }
+	local list: { string } = {}
+	for key in set do
+		table.insert(list, key)
+	end
+	return list
+end
 
-local function publishWallet(player: Player, data: ProfileData)
-	player:SetAttribute(WALLET_CREDITS, data.credits)
-	player:SetAttribute(WALLET_ISOTOPES, data.isotopes)
+-- Sends the player the parts of their own profile the menus show (UI/State/ProfileState).
+local function publish(player: Player, data: ProfileData)
+	local loadout = data.loadouts[data.activeLoadout]
+	Net.ProfileState.Fire(player, {
+		Credits = data.credits,
+		Isotopes = data.isotopes,
+		Pity = data.pity,
+		Missions = data.missions,
+		Blueprints = keys(data.blueprints),
+		Parts = keys(data.parts),
+		Slots = if loadout then loadout.slots else {},
+	})
+end
+
+-- The economy log (docs/economia.md, rule 5). Roblox only records it in the published game. The
+-- reason is "<type>:<item>" ("craft:launcher_rocket_shrike").
+local function logEconomy(player: Player, currency: string, amount: number, balance: number, reason: string)
+	if amount == 0 then
+		return
+	end
+	local flow = if amount > 0 then Enum.AnalyticsEconomyFlowType.Source else Enum.AnalyticsEconomyFlowType.Sink
+	local kind, item = string.match(reason, "^([^:]+):(.+)$")
+	-- Logging must never undo or stop a payment that is already made.
+	local ok, problem = pcall(function()
+		AnalyticsService:LogEconomyEvent(player, flow, currency, math.abs(amount), balance, kind or reason, item)
+	end)
+	if not ok then
+		warn(`[DataService] economy event not logged: {problem}`)
+	end
 end
 
 local function loadProfile(player: Player)
@@ -108,7 +139,7 @@ local function loadProfile(player: Player)
 		return
 	end
 	profiles[player] = profile
-	publishWallet(player, profile.Data)
+	publish(player, profile.Data)
 	profileLoaded:Fire(player)
 end
 
@@ -151,9 +182,27 @@ function DataService.transact(player: Player, reason: string, change: Transactio
 	if not ok then
 		return false, problem
 	end
-	publishWallet(player, profile.Data)
+	publish(player, profile.Data)
+	logEconomy(player, "Credits", change.credits or 0, profile.Data.credits, reason)
+	logEconomy(player, "Isotopes", change.isotopes or 0, profile.Data.isotopes, reason)
 	changed:Fire(player, reason)
 	return true, nil
+end
+
+-- Replaces the parts of the active loadout. LoadoutService has checked the build; no resource
+-- changes. False if the profile is not loaded.
+function DataService.saveSlots(player: Player, slots: { [string]: string }): boolean
+	local profile = profiles[player]
+	if profile == nil or not profile:IsActive() then
+		return false
+	end
+	local loadout = profile.Data.loadouts[profile.Data.activeLoadout]
+	if loadout == nil then
+		return false
+	end
+	loadout.slots = table.clone(slots)
+	publish(player, profile.Data)
+	return true
 end
 
 return DataService

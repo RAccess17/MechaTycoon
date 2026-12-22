@@ -105,6 +105,9 @@ end
 -- it could not, if it failed. `devSlots` (development commands only, DevService) swaps parts in
 -- for this deploy without saving them or requiring them to be fabricated.
 function DeployService.deploy(player: Player, devSlots: { [string]: string }?, zoneName: string?): string?
+	if loading[player] then
+		return "their avatar is loading"
+	end
 	local profile = DataService.read(player)
 	if profile == nil then
 		return "profile not loaded"

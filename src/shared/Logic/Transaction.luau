@@ -14,6 +14,9 @@ export type Change = {
 	isotopes: number?, -- delta
 	blueprints: { string }?, -- blueprint ids to grant (must not be owned yet)
 	parts: { string }?, -- part ids to grant (must not be owned yet)
+	missions: number?, -- paid missions to add
+	pity: number?, -- the new count, not a delta
+	threat: number?, -- the new unlocked level, not a delta; it never goes down
 }
 
 local Transaction = {}
@@ -52,12 +55,22 @@ local function checkGrants(name: string, ids: { string }?, owned: { [string]: tr
 	return nil
 end
 
+local function checkCount(name: string, value: number?, min: number): string?
+	if value ~= nil and (not isWhole(value) or value < min) then
+		return `{name} must be a whole number of at least {min}, got {value}`
+	end
+	return nil
+end
+
 -- Returns the reason the change cannot be applied, or nil if it can.
 function Transaction.validate(profile: ProfileSchema.Profile, change: Change): string?
 	return checkDelta("credits", change.credits, profile.credits)
 		or checkDelta("isotopes", change.isotopes, profile.isotopes)
 		or checkGrants("blueprint", change.blueprints, profile.blueprints)
 		or checkGrants("part", change.parts, profile.parts)
+		or checkCount("missions", change.missions, 0)
+		or checkCount("pity", change.pity, 0)
+		or checkCount("threat", change.threat, profile.threat)
 end
 
 -- Validates, then applies the whole change in place. Returns false and the reason
@@ -76,6 +89,9 @@ function Transaction.apply(profile: ProfileSchema.Profile, change: Change): (boo
 	for _, id in change.parts or {} do
 		profile.parts[id] = true
 	end
+	profile.missions += change.missions or 0
+	profile.pity = change.pity or profile.pity
+	profile.threat = change.threat or profile.threat
 	return true, nil
 end
 

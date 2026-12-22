@@ -1,9 +1,9 @@
 --!strict
 -- The prompt of a base station (docs/ui-ux.md, "Avisos de interacción"): a ProximityPrompt with
 -- Style = Custom drawn as an inventory tag. The station code and name on top ("DSP-01 ·
--- DESPLIEGUE"), then the key and the action ("[E] DESPLEGAR"), and a line that fills while the
--- key is held. With touch the whole tag is the button. The action is the screen's primary
--- action, so it carries the base's one accent.
+-- DESPLIEGUE"), then the key and the action ("[E] DESPLEGAR"), and, if it takes
+-- holding the key, a bar that fills meanwhile. With touch the whole tag is the button. The action
+-- is the screen's primary action, so it carries the base's one accent.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -17,16 +17,17 @@ export type Props = {
 	objectText: string,
 	actionText: string,
 	keyLabel: string?, -- nil with touch: the tag is the button
-	progress: any, -- binding or number, 0 to 1: how much of the hold is done
+	progress: any?, -- binding or number, 0 to 1: how much of the hold is done; nil if one press is enough
 	onPress: (() -> ())?,
 	onRelease: (() -> ())?,
 }
 
 local WIDTH = 256
 local KEY_SIZE = Tokens.space.s24
-local BAR_HEIGHT = 2
+local BAR_HEIGHT = Tokens.space.s8 -- like a Button's hold bar
 
 local function StationPrompt(props: Props)
+	local progress = props.progress
 	local touch = props.keyLabel == nil
 	return e(if touch then "TextButton" else "Frame", {
 		Size = UDim2.fromOffset(WIDTH, 0),
@@ -104,22 +105,24 @@ local function StationPrompt(props: Props)
 				Text = props.actionText,
 			}),
 		}),
-		Hold = e("Frame", {
-			LayoutOrder = 3,
-			Size = UDim2.new(1, 0, 0, BAR_HEIGHT),
-			BackgroundColor3 = color.acero700,
-			BorderSizePixel = 0,
-		}, {
-			Fill = e("Frame", {
-				Size = if type(props.progress) == "number"
-					then UDim2.fromScale(math.clamp(props.progress, 0, 1), 1)
-					else props.progress:map(function(value: number)
-						return UDim2.fromScale(math.clamp(value, 0, 1), 1)
-					end),
-				BackgroundColor3 = color.amarilloObra,
+		Hold = if progress == nil
+			then nil
+			else e("Frame", {
+				LayoutOrder = 3,
+				Size = UDim2.new(1, 0, 0, BAR_HEIGHT),
+				BackgroundColor3 = color.acero700,
 				BorderSizePixel = 0,
+			}, {
+				Fill = e("Frame", {
+					Size = if type(progress) == "number"
+						then UDim2.fromScale(math.clamp(progress, 0, 1), 1)
+						else progress:map(function(value: number)
+							return UDim2.fromScale(math.clamp(value, 0, 1), 1)
+						end),
+					BackgroundColor3 = color.amarilloObra,
+					BorderSizePixel = 0,
+				}),
 			}),
-		}),
 	})
 end
 

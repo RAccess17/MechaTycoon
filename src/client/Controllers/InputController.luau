@@ -39,6 +39,10 @@ local clientContext: InputContext? = nil
 local menuContext: InputContext? = nil
 local baseContext: InputContext? = nil
 local padRunning = false
+local menuActions = Instance.new("BindableEvent")
+
+-- Fires ("Back" | "Confirm") while a menu is open.
+InputController.MenuAction = menuActions.Event
 
 local function scriptable(action: Instance, name: string): InputBinding
 	local binding = Instance.new("InputBinding")
@@ -128,6 +132,11 @@ function InputController.setMenuOpen(open: boolean)
 	end
 end
 
+-- Whether a menu is open: the cockpit camera lets go of the mouse (CameraController).
+function InputController.menuOpen(): boolean
+	return menuContext ~= nil and menuContext.Enabled
+end
+
 -- Out of the Frame, on foot in the base (FrameController; Roblox's own touch controls are on).
 function InputController.setOnFoot(onFoot: boolean)
 	if baseContext then
@@ -167,7 +176,17 @@ function InputController.Init()
 	end)
 
 	menuContext = context("Menu", InputTuning.MENU_PRIORITY, true, false)
-	action(menuContext :: InputContext, "Back", { Key.ButtonB, Key.Backspace })
+	local menuKeys: { [string]: { Enum.KeyCode } } = {
+		Back = { Key.ButtonB, Key.Backspace },
+		Confirm = { Key.Return, Key.ButtonY },
+	}
+	for name, keys in menuKeys do
+		-- On release: acting on the press closes the menu, and so its context, before the key comes
+		-- up. The action then stayed pressed and closed the next menu as it opened.
+		action(menuContext :: InputContext, name, keys).Released:Connect(function()
+			menuActions:Fire(name)
+		end)
+	end
 	-- One action holding every combat key: with Sink on, none of them reaches combat.
 	action(menuContext :: InputContext, "BlockCombat", CombatInputs.keyCodes())
 

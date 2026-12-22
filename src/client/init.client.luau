@@ -20,6 +20,7 @@ local controllers: { Bootstrap.Entry } = {
 	{ name = "ArrivalFxController", module = require(script.Controllers.ArrivalFxController) },
 	{ name = "MissionController", module = require(script.Controllers.MissionController) },
 	{ name = "StationPromptController", module = require(script.Controllers.StationPromptController) },
+	{ name = "MenuController", module = require(script.Controllers.MenuController) },
 	{ name = "HudController", module = require(script.Controllers.HudController) },
 	{ name = "StressController", module = require(script.Controllers.StressController) },
 }
