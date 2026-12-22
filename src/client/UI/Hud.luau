@@ -5,6 +5,7 @@
 -- (docs/mockups/hud-cabina.html) that already have real data. The rest comes in Phase 1. Laid
 -- out in Offset at the 1920 x 1080 reference inside one root UIScale.
 
+local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
@@ -97,6 +98,10 @@ local function Hud(props: Props)
 	local mission = useAtom(MissionStatus.status)
 	local viewport = useViewport()
 	local scale = viewport.Y / Tokens.REFERENCE_HEIGHT
+	-- On a small screen the base and mission panels stop shrinking with the rest.
+	local grow = math.max(1, Tokens.MIN_PANEL_SCALE / scale)
+	-- The base panel hangs below Roblox's top bar, whose buttons sit in that corner.
+	local top = math.max(EDGE, GuiService.TopbarInset.Max.Y / scale + Tokens.space.s8)
 	local bottom = if input == Enum.PreferredInput.Touch then TOUCH_LIFT else EDGE
 	return e("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
@@ -109,7 +114,10 @@ local function Hud(props: Props)
 			then nil
 			else e(DamageDirection, { clock = clock, marks = marks, forward = cameraForward }),
 		Reticle = if down or onFoot then nil else e(Reticle, { clock = clock, hit = hit, kill = kill }),
-		SystemLog = e(SystemLog, { clock = clock, scale = scale, lines = lines, down = down }),
+		SystemLog = e(
+			SystemLog,
+			{ clock = clock, scale = scale, lines = lines, down = down, out = mission ~= nil and mission.out }
+		),
 		Integrity = status and e("Frame", {
 			AnchorPoint = Vector2.new(0, 1),
 			Position = UDim2.new(0, EDGE, 1, -bottom),
@@ -160,6 +168,7 @@ local function Hud(props: Props)
 				AutomaticSize = Enum.AutomaticSize.XY,
 				BackgroundTransparency = 1,
 			}, {
+				Scale = e("UIScale", { Scale = grow }),
 				Panel = e(MissionPanel, {
 					clock = clock,
 					state = mission.state,
@@ -175,10 +184,11 @@ local function Hud(props: Props)
 			else nil,
 		Base = if onFoot
 			then e("Frame", {
-				Position = UDim2.fromOffset(EDGE, EDGE),
+				Position = UDim2.fromOffset(EDGE, top),
 				AutomaticSize = Enum.AutomaticSize.XY,
 				BackgroundTransparency = 1,
 			}, {
+				Scale = e("UIScale", { Scale = grow }),
 				Panel = e(BaseHud, { bay = wallet.bay, credits = wallet.credits, isotopes = wallet.isotopes }),
 			})
 			else nil,
@@ -189,6 +199,7 @@ local function Hud(props: Props)
 				AutomaticSize = Enum.AutomaticSize.XY,
 				BackgroundTransparency = 1,
 			}, {
+				Scale = e("UIScale", { Scale = grow }),
 				Tag = e(StationPrompt, {
 					objectText = prompt.objectText,
 					actionText = prompt.actionText,

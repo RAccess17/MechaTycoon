@@ -17,9 +17,11 @@ local Workspace = game:GetService("Workspace")
 
 local Blast = require(ReplicatedStorage.Shared.Logic.Blast)
 local CombatService = require(script.Parent.CombatService)
+local Destruction = require(ReplicatedStorage.Shared.Data.Destruction)
 local Enemies = require(ReplicatedStorage.Shared.Data.Enemies)
 local EnemyBrain = require(ReplicatedStorage.Shared.Logic.EnemyBrain)
 local Fairness = require(ReplicatedStorage.Shared.Logic.Fairness)
+local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
 local Frames = require(ReplicatedStorage.Shared.Frames)
 local Hitscan = require(ReplicatedStorage.Shared.Logic.Hitscan)
 local Net = require(ReplicatedStorage.Shared.Net.Server)
@@ -42,6 +44,7 @@ export type Encounter = {
 	threat: number, -- 1 to 3 (Data/Enemies.FAIR)
 	onRelayHit: (damage: number) -> (),
 	onKilled: (id: number) -> (), -- shot down or blown up: gone either way
+	onDamaged: (by: Player, amount: number) -> (), -- health a player took off an enemy
 }
 
 type State = "Approach" | "Circle" | "Relay" | "Dive" | "Recover"
@@ -98,9 +101,19 @@ local function asset(path: string): Model?
 	return if node and node:IsA("Model") then node else nil
 end
 
+-- The Root of a Frame that may be hunted, or nil: a wreck is nobody's target, and neither is a
+-- Frame still dropping from the sky, whose pilot cannot dodge yet. Both make every enemy forget
+-- it (seenSince), so its reaction time starts over once the Frame has landed.
 local function frameRoot(player: Player): BasePart?
+	if player:GetAttribute(Destruction.DOWN) == true then
+		return nil
+	end
 	local frame = Frames.of(player)
-	return frame and frame.PrimaryPart
+	local root = frame and frame.PrimaryPart
+	if root and root:GetAttribute(FrameSimulation.Attr.Arriving) == true then
+		return nil
+	end
+	return root
 end
 
 local sight = ShotGroups.params(ShotGroups.SIGHT)
@@ -472,6 +485,10 @@ local function applyDamage(id: number, amount: number, by: Player, at: Vector3)
 	local drone = drones[id]
 	if drone == nil or amount <= 0 then
 		return
+	end
+	local current = encounter
+	if current then
+		current.onDamaged(by, math.min(amount, drone.health))
 	end
 	drone.health -= amount
 	local killed = drone.health <= 0

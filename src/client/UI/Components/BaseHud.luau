@@ -43,7 +43,7 @@ local function readout(order: number, tag: string, value: string)
 			BackgroundTransparency = 1,
 			FontFace = Tokens.font.etiqueta,
 			TextSize = Tokens.text.tEtiqueta,
-			TextColor3 = color.acero500,
+			TextColor3 = color.acero200,
 			Text = tag,
 		}),
 		Value = e("TextLabel", {

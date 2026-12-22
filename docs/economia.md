@@ -51,10 +51,13 @@ Valores de partida para afinar en playtest.
 | Misión PvE de Defensa, 10 oleadas (8 a 12 min) | 1.500 + 250 por oleada superada | 20 % por élite derrotado; 3 seguros por jefe (Fase 3) | 30 % al terminar, del grupo de su nivel de amenaza |
 | Partida PvP | 1.500, +500 si ganas | 2 si ganas, 1 si pierdes con participación, × multiplicador de racha | No da planos |
 
-- La primera misión da un plano Especial seguro (es parte del tutorial).
+- La primera misión da un plano Especial seguro (es parte del tutorial). Decidido por RAccess17 el 21 de diciembre de 2026, para que la primera parte esté fabricada antes del minuto 10:
+  - **Corta:** 5 oleadas en vez de 10, solo si todo el escuadrón está en su primera misión.
+  - **Garantizada:** ganes o pierdas, si participaste recibes el plano y tus Créditos suben hasta los 3.000 que cuesta fabricarlo.
+  - **Plano:** el Lanzacohetes. La Escopeta Pesada llega al final de la Fase 1.
 - Sistema de lástima: si llevas 4 misiones seguidas sin plano, la siguiente lo garantiza.
 - Cada nivel de amenaza tiene su grupo de planos (I: Especiales, II: chasis, III: Prototipos). El plano se elige entre los que aún no tienes de ese grupo. Con el grupo completo, cada duplicado vale 5 Isótopos, así ninguna misión se siente vacía al final.
-- Para cobrar el botín hay que participar (un mínimo de daño o de tiempo vivo), así nadie se queda AFK.
+- Para cobrar el botín hay que participar, así nadie se queda AFK. Cuenta el daño: al menos el 10 % de la parte que te toca de la vida total de los enemigos (`Logic/MissionRules`; solo en amenaza I, 600 de daño, unos 3 drones). El tiempo vivo no cuenta: en la prueba del 21 de diciembre de 2026, un Armazón quieto aguantó hasta el final.
 - No hay tope diario de Isótopos en PvP: solo compran cosméticos, así que no protegen ningún balance.
 - La pantalla de botín aparece al terminar la misión, no al volver a la base. No hay que recoger nada.
 
