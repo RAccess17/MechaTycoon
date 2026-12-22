@@ -102,9 +102,20 @@ function CombatInputs.create(): InputContext
 	return context
 end
 
+-- A bot's hands (Shared/Pilots): what it holds down and where it pushes and looks, written by its
+-- brain and read by the simulation exactly as a player's actions and camera are.
+export type Virtual = {
+	down: { [string]: boolean }, -- by action name
+	move: Vector2, -- relative to where it looks, Y ahead
+	look: CFrame,
+}
+
 -- Reads a Bool action; false if the action is missing.
-function CombatInputs.isDown(context: Instance, name: string): boolean
-	local action = context:FindFirstChild(name)
+function CombatInputs.isDown(source: Instance | Virtual, name: string): boolean
+	if type(source) == "table" then
+		return source.down[name] == true
+	end
+	local action = source:FindFirstChild(name)
 	if action and action:IsA("InputAction") then
 		return action:GetState() == true
 	end
@@ -112,8 +123,11 @@ function CombatInputs.isDown(context: Instance, name: string): boolean
 end
 
 -- Reads a Direction2D action; zero if the action is missing.
-function CombatInputs.direction(context: Instance, name: string): Vector2
-	local action = context:FindFirstChild(name)
+function CombatInputs.direction(source: Instance | Virtual, name: string): Vector2
+	if type(source) == "table" then
+		return if name == "Move" then source.move else Vector2.zero
+	end
+	local action = source:FindFirstChild(name)
 	if action and action:IsA("InputAction") then
 		local state = action:GetState()
 		if typeof(state) == "Vector2" then

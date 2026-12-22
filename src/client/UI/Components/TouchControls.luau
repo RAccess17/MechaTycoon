@@ -26,6 +26,9 @@ export type Props = {
 	bindButton: (action: string, button: GuiButton?) -> (),
 	onStick: (direction: Vector2) -> (),
 	onLook: (delta: Vector2) -> (),
+	-- How ready each ability is, by action: 0 just used to 1. Its button fills from the bottom, in place
+	-- of the ability boxes the thumbs would hide (docs/ui-ux.md, "Táctil").
+	ready: { [string]: number }?,
 	-- Story only: draw the stick pushed this far (up to 1) and these buttons pressed.
 	preview: { stick: Vector2?, pressed: { [string]: boolean }? }?,
 }
@@ -94,15 +97,18 @@ local function label(text: string, c: Color3, size: number)
 	})
 end
 
-local function TouchButton(props: {
-	spec: ButtonSpec,
-	grow: number,
-	textSize: number,
-	line: number,
-	forced: boolean?,
-	bindButton: (string, GuiButton?) -> (),
-	onPress: ((InputObject) -> ())?,
-})
+local function TouchButton(
+	props: {
+		spec: ButtonSpec,
+		grow: number,
+		textSize: number,
+		line: number,
+		forced: boolean?,
+		ready: number?, -- nil for a button that does not recharge
+		bindButton: (string, GuiButton?) -> (),
+		onPress: ((InputObject) -> ())?,
+	}
+)
 	local pressed, setPressed = React.useState(false)
 	local ref = React.useRef(nil :: GuiButton?)
 	local spec = props.spec
@@ -113,6 +119,8 @@ local function TouchButton(props: {
 		end
 	end, {})
 	local lit = pressed or props.forced == true
+	local ready = props.ready
+	local waiting = ready ~= nil and ready < 1
 	return e("TextButton", {
 		ref = ref,
 		AnchorPoint = Vector2.new(0.5, 0.5),
@@ -138,8 +146,23 @@ local function TouchButton(props: {
 			end
 		end,
 	}, {
-		Stroke = stroke(if lit then color.luzCabina else color.luzCabinaTenue, props.line),
-		Label = label(spec.label, color.luzCabina, props.textSize),
+		Stroke = stroke(
+			if lit or (ready and not waiting)
+				then color.luzCabina
+				else if waiting then color.acero500 else color.luzCabinaTenue,
+			props.line
+		),
+		Ready = if ready
+			then e("Frame", {
+				AnchorPoint = Vector2.new(0, 1),
+				Position = UDim2.fromScale(0, 1),
+				Size = UDim2.fromScale(1, math.clamp(ready, 0, 1)),
+				BackgroundColor3 = color.luzCabina,
+				BackgroundTransparency = Tokens.HUD_FILL_TRANSPARENCY,
+				BorderSizePixel = 0,
+			})
+			else nil,
+		Label = label(spec.label, if waiting then color.hudContorno else color.luzCabina, props.textSize),
 	})
 end
 
@@ -303,6 +326,7 @@ local function TouchControls(props: Props)
 			textSize = textSize,
 			line = line,
 			forced = pressed[spec.action],
+			ready = props.ready and props.ready[spec.action],
 			bindButton = props.bindButton,
 			-- Holding and dragging the fire button aims.
 			onPress = if spec.action == "Fire"

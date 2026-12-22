@@ -39,7 +39,7 @@ Siete decisiones definen el combate. RAccess17 las cerró todas el 13 de diciemb
 | Ligero | Camuflaje | MVP | Activación de 0,5 s (la animación de oleada de paneles): durante ese medio segundo el Armazón sigue visible y la asistencia de apuntado sí lo apunta. Después, distorsión durante 4 s; se rompe al disparar y la asistencia lo ignora | 18 s |
 | Ligero | Pulso de escaneo | F2 | Revela enemigos en 120 studs durante 3 s para todo el equipo | 20 s |
 | Ligero | Blink | F3 | Teletransporte de hasta 40 studs en línea de vista. Deja una estela del color del equipo, visible 4 s para todos. Sin invulnerabilidad. El servidor valida el destino (línea de vista y sin atravesar geometría) | 22 s |
-| Medio | Repulsor | MVP | Cono de 25 studs: empuja y desvía proyectiles del servidor durante 0,5 s, con un impulso propio hacia atrás | 12 s |
+| Medio | Repulsor | MVP | Cono de 25 studs: empuja y desvía proyectiles del servidor durante 0,7 s, con un impulso propio hacia atrás | 12 s |
 | Medio | Pulso EMP | F2 | Radio de 30 studs: ralentiza un 30 % y bloquea el Táctico enemigo durante 3 s | 20 s |
 | Medio | Dron dirigido | F3 | Apuntas a un aliado (cono de 10°, hasta 80 studs) y pulsas; el dron vuela hasta él y repara el 20 % de su Integridad en 6 s. Sin objetivo, o con doble pulsación, vuelve y te repara a ti. Se puede derribar (vida igual al 15 % de la Integridad del Medio) | 25 s desde que termina o lo derriban |
 | Pesado | Escudo de Placa | MVP | Escudo frontal mientras lo mantienes, 6 s como máximo; absorbe hasta el 30 % de la Integridad del Pesado | 10 s desde que se agota o se suelta |
@@ -47,6 +47,19 @@ Siete decisiones definen el combate. RAccess17 las cerró todas el 13 de diciemb
 | Pesado | Embestida | F2 | Carga de 25 studs en 0,6 s; empuja 15 studs y derriba 0,8 s a quien golpea; se detiene contra paredes | 16 s |
 
 Reglas de control en PvP: ningún aturdimiento dura más de 1 s, ninguna ralentización pasa del 30 %, y tras un efecto de control el objetivo queda inmune a ese mismo efecto durante 3 s, para que no se encadenen.
+
+**Hombros del Medio y detalle del Repulsor (decididos por RAccess17 el 21 de diciembre de 2026; números en `Data/Abilities`, por afinar en playtests):**
+
+- **Repulsor.** Cono de 25 studs y 50° a cada lado durante 0,7 s (eran 0,5; ampliada por RAccess17 el 22 de diciembre de 2026 para que devolver una salva pida menos precisión). Empuja 20 studs en 0,4 s a cada Armazón rival y a cada enemigo que entra, una vez por uso, sin daño; a un dron le corta la picada. Un cohete rival que cruza la onda sale hacia donde mira quien la usó y pasa a ser suyo, así que puede dañar a quien lo disparó. El usuario retrocede 10 studs. No se puede usar en la estabilización tras el dash en carrera.
+- **Microcohetes.** 6 cohetes de 120 de daño, radio de 6 studs, 130 studs/s, 300 studs de vuelo y 18 s de recarga. La fijación es automática: mantener la mira a menos de 6° de un enemigo a la vista, hasta 250 studs, la llena en 0,8 s; se conserva hasta 11° y, si no llegó a completarse, se vacía en 0,3 s. Se mide al centro del torso. Al completo, los cohetes persiguen al blanco (ver "Curvar la salva"); si no, salen rectos. La calcula el servidor y solo la recibe su piloto.
+  - Sin fijación completa, los seis salen en línea recta hacia la mira, sin abanico (RAccess17, 21 de diciembre de 2026). El abanico de 5° queda solo para la salva guiada.
+  - **Curvar la salva** (RAccess17, 22 de diciembre de 2026). Una fijación completa dura 0,3 s más aunque apartes la mira o el rival se cubra (eran 1,5 s; RAccess17 lo vio injusto): da para un giro rápido de la mira, no para esconderse antes. Se comprueba cuando sale el primer cohete, 0,2 s después de pulsar, así que lo natural es pulsar y girar. Volver a mirarlo la renueva. Los cohetes salen hacia donde miras y siguen el arco de círculo que pasa por el blanco, así que llegan desde el mismo lado, con el mismo ángulo con que apartaste la mira. Más de 50° rodea el cono de un Repulsor que te mira a ti; apuntando hacia arriba pasan sobre una cobertura. Giran a 150°/s, o hasta 270°/s si el arco lo pide. Al agotarse el tiempo la fijación se pierde de golpe. Mientras dura, el HUD no marca al rival, sino la mira, con los segundos que quedan: así nadie lo sigue a través de la pared.
+  - **Esquivar con dash** (RAccess17, 22 de diciembre de 2026). Un cohete a 0,35 s o menos de un rival en dash pierde agarre: desde ahí gira 60°/s como máximo. Un dash 0,1 a 0,2 s antes del impacto evita casi toda la salva; uno temprano no sirve, porque los cohetes aún corrigen. Una salva curvada sigue siendo más difícil de evitar.
+  - **Trayectoria en pantalla** (RAccess17, 22 de diciembre de 2026). Cada cohete sale de su propio tubo, en orden (arriba de izquierda a derecha y luego abajo), y sigue la regla de composición de las armas: una sola línea que lleva a la mira. Se junta con la línea real, la del servidor, donde apunta el piloto o en el blanco. Lo mismo vale para el Cañón de Pulso.
+  - Un brazo articulado sostiene el lanzador en la vista de cabina, y un mástil lo une al hombro por fuera, para que no flote (RAccess17, 21 de diciembre de 2026). Al levantar el brazo, el emisor del Repulsor gira y apunta al frente.
+- **Cañón de Pulso.** Una pulsación carga 0,8 s, con una luz que crece en el cañón y que el rival ve, y dispara solo hacia donde apuntes en ese momento: 1.200 de daño, radio de 8 studs, 260 studs/s y 20 s de recarga. No se mantiene pulsado: esa pulsación larga en táctil está reservada para el Núcleo.
+- **Mientras una habilidad actúa no se dispara** (RAccess17, 21 de diciembre de 2026): el Arma sale de la vista al usar el Táctico o el Hombro y vuelve al terminar. Sin poder disparar, desde que pulsas: Repulsor 1,0 s, Microcohetes 1,05 s y Cañón de Pulso 1,45 s, contando los 0,3 s de volver a apuntar. Los Microcohetes salen 0,2 s después de pulsar, cuando el lanzador ya se asomó. El brazo levantado del Repulsor mueve también sus cajas de impacto, en el servidor y en cada cliente.
+- El Hombro se puede usar en la estabilización. Tras un empuje, un Armazón es inmune a otro durante 3 s.
 
 El Repulsor desvía solo proyectiles simulados en el servidor (cohetes), no balas instantáneas. Así el validador de impactos no tiene que comprobar su estado en cada disparo. El tipo vórtice de la Fase 3 sí lo necesitará.
 
@@ -278,11 +291,12 @@ El servidor es la única fuente de verdad del daño; el cliente solo pide y dibu
     - Una pared bloquea el daño solo si tapa todo el Armazón. Probar un solo punto fallaba con un Armazón pegado a la pared donde explota el cohete: ese punto queda dentro del muro, y el muro lo tapaba a sí mismo.
   - **Autodaño reducido:** tu propia explosión te quita el 25 %.
   - **Reducción del dash:** como en los disparos instantáneos, el dash reciente reduce el daño a la mitad.
+- **Hombros:** `RocketService` vuela también los Microcohetes y el Pulso. `AbilityService` decide empujes, desvíos, salvas y fijación; la pulsación, la carga y la recarga van en la simulación (`Logic/Ability`).
 - **Implementado** (`RocketService`, `RocketController`, `Logic/Blast`):
   - El cohete sale del punto de cabina por la línea de la mira. No crea Instances en el servidor: el servidor solo mueve números y lanza rayos contra el mundo y las hitboxes actuales.
   - El cliente lo dibuja desde la `Boca` del arma y en 0,12 s lo lleva a la línea real.
   - El cliente dibuja la explosión al instante donde su cohete toca algo. Es solo visual: el daño y el marcador esperan al servidor (`Hit`), y si el servidor la decide en otro sitio, se dibuja allí. Sin esto, en Studio la explosión llegaba 0,4 s tarde.
-  - Para probar armas antes del Hangar: `/arma lanzacohetes` o `/arma rifle`, solo en Studio o lugares de prueba. Reconstruye el Armazón sin tocar el perfil.
+  - Para probar armas antes del Hangar: `/arma lanzacohetes`, `/arma rifle`, `/arma pulso` o `/arma micro`, solo en Studio o lugares de prueba. Reconstruye el Armazón sin tocar el perfil.
 
 ### Hitboxes
 

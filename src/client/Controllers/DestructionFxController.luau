@@ -17,7 +17,10 @@ local Destruction = require(ReplicatedStorage.Shared.Data.Destruction)
 local FrameBudget = require(script.Parent.Parent.FrameBudget)
 local Frames = require(ReplicatedStorage.Shared.Frames)
 local Net = require(ReplicatedStorage.Shared.Net.Client)
+local Pilots = require(ReplicatedStorage.Shared.Pilots)
 local RocketController = require(script.Parent.RocketController)
+
+type Pilot = Pilots.Pilot
 
 local DestructionFxController = {}
 
@@ -41,7 +44,7 @@ type Piece = {
 
 -- A destroyed Frame's pieces: since when, the last smoke block, and the model holding them.
 type Wreck = { frame: Model, holder: Model, pieces: { Piece }, lastSmoke: number, smokeAt: BasePart? }
-local wrecks: { [Player]: Wreck } = {}
+local wrecks: { [Pilot]: Wreck } = {}
 
 type Effect = { part: BasePart, born: number, life: number, update: (age: number) -> () }
 local effects: { Effect } = {}
@@ -194,7 +197,7 @@ local function groups(frame: Model): { [string]: { BasePart } }
 end
 
 -- Breaks `frame` into its pieces at the blast `at` and hides it.
-local function shatter(player: Player, frame: Model, at: Vector3)
+local function shatter(player: Pilot, frame: Model, at: Vector3)
 	local old = wrecks[player]
 	if old then
 		old.holder:Destroy()
@@ -203,7 +206,7 @@ local function shatter(player: Player, frame: Model, at: Vector3)
 	holder.Name = "Wreck"
 	local p = Destruction.PIECES
 	local ignore: { Instance } = { holder }
-	for _, other in Players:GetPlayers() do
+	for _, other in Pilots.all() do
 		local otherFrame = Frames.of(other)
 		if otherFrame then
 			table.insert(ignore, otherFrame)
@@ -311,7 +314,7 @@ local function stepPiece(piece: Piece, dt: number)
 	Workspace:BulkMoveTo(piece.parts, piece.cframes, Enum.BulkMoveMode.FireCFrameChanged)
 end
 
-local function watch(player: Player)
+local function watch(player: Pilot)
 	player:GetAttributeChangedSignal(Destruction.DOWN):Connect(function()
 		if player:GetAttribute(Destruction.DOWN) ~= true then
 			local wreck = wrecks[player]
@@ -329,7 +332,7 @@ end
 local function update(dt: number)
 	local now = os.clock()
 	for player, wreck in wrecks do
-		if player.Parent == nil or (player.Character ~= wreck.frame and player.Character ~= nil) then
+		if player.Parent == nil or (Pilots.body(player) ~= wreck.frame and Pilots.body(player) ~= nil) then
 			wreck.holder:Destroy()
 			wrecks[player] = nil
 			continue
@@ -355,7 +358,7 @@ local function update(dt: number)
 	end
 end
 
-local function onExploded(value: { Player: Player, At: Vector3, Radius: number })
+local function onExploded(value: { Player: Pilot, At: Vector3, Radius: number })
 	RocketController.blast(value.At, value.Radius)
 	task.delay(Destruction.BLAST_SECOND_DELAY, function()
 		RocketController.blast(value.At + Vector3.new(0, 2, 0), value.Radius * Destruction.BLAST_SECOND_SCALE)
@@ -370,18 +373,22 @@ end
 function DestructionFxController.Init() end
 
 function DestructionFxController.Start()
-	for _, player in Players:GetPlayers() do
-		watch(player)
-	end
-	Players.PlayerAdded:Connect(watch)
-	Players.PlayerRemoving:Connect(function(player)
-		local wreck = wrecks[player]
+	local function forget(pilot: Pilot)
+		local wreck = wrecks[pilot]
 		if wreck then
 			wreck.holder:Destroy()
-			wrecks[player] = nil
+			wrecks[pilot] = nil
 		end
-	end)
-	Net.FrameDestroyed.On(function(value: { Victim: Player, By: Player })
+	end
+	local bots = ReplicatedStorage:WaitForChild(Pilots.FOLDER)
+	for _, pilot in Pilots.all() do
+		watch(pilot)
+	end
+	Players.PlayerAdded:Connect(watch)
+	bots.ChildAdded:Connect(watch)
+	Players.PlayerRemoving:Connect(forget)
+	bots.ChildRemoved:Connect(forget)
+	Net.FrameDestroyed.On(function(value: { Victim: Pilot, By: Pilot })
 		local me = Players.LocalPlayer
 		if value.Victim == me then
 			local now = os.clock()

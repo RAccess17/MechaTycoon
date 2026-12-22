@@ -122,6 +122,7 @@ test("lowered: running, a run-dash and stabilization lower the weapon; a normal 
 	equal(Weapon.lowered(true, false, 0), true, "running")
 	equal(Weapon.lowered(false, true, 0), true, "run-dash")
 	equal(Weapon.lowered(false, false, 0.3), true, "stabilizing")
+	equal(Weapon.lowered(false, false, 0, true), true, "an ability acting")
 	equal(Weapon.lowered(false, false, 0), false, "walking or a normal dash")
 end)
 

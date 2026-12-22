@@ -10,6 +10,8 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
+local Abilities = require("../Data/Abilities")
+local Ability = require("../Logic/Ability")
 local CockpitCamera = require("../Data/CockpitCamera")
 local CombatInputs = require("./CombatInputs")
 local Deploy = require("../Data/Deploy")
@@ -18,10 +20,13 @@ local Frames = require("../Frames")
 local Locomotion = require("../Data/Locomotion")
 local MechaParts = require("../Data/MechaParts")
 local Movement = require("../Logic/Movement")
+local Pilots = require("../Pilots")
 local ShotGroups = require("./ShotGroups")
 local Weapon = require("../Logic/Weapon")
 local WeaponPoses = require("../Data/WeaponPoses")
 local Weapons = require("../Data/Weapons")
+
+type Pilot = Pilots.Pilot
 
 local FrameSimulation = {}
 
@@ -57,21 +62,61 @@ FrameSimulation.Attr = table.freeze({
 	AimPitch = "AimPitch", -- radians, up positive: the pilot's vertical aim, for the body's pose
 	ReloadWas = "ReloadWas",
 	AimIn = "AimIn", -- seconds until the lowered weapon is aimed again (Weapon.aimIn)
+	-- Tactical and Shoulder (Data/Abilities)
+	Tactical = "Tactical", -- part id, set by the server
+	Shoulder = "Shoulder", -- part id, set by the server
+	TacCd = "TacCd", -- seconds until it can be used again
+	TacLeft = "TacLeft", -- seconds it still acts, the left arm up
+	TacUses = "TacUses", -- times used since deploy; also the use's id
+	TacWas = "TacWas",
+	ShoCd = "ShoCd",
+	ShoCharge = "ShoCharge", -- seconds until a charging one fires
+	ShoLeft = "ShoLeft", -- seconds the launcher still stays out after firing
+	ShoUses = "ShoUses",
+	ShoWas = "ShoWas",
+	-- A shove along the ground (Ability.shoveSpeed): the Repulsor's, on its user or on a rival
+	ShoveX = "ShoveX", -- direction times distance, studs
+	ShoveZ = "ShoveZ",
+	ShoveTime = "ShoveTime",
+	ShoveLeft = "ShoveLeft",
 	-- Deploy
 	Arriving = "Arriving", -- dropping from the sky until it touches the ground (Data/Deploy)
 })
 local Attr = FrameSimulation.Attr
 
+FrameSimulation.NO_COOLDOWN = "DevNoCooldown" -- on the pilot, development room only
+
 local MIN_SPEED = 0.05
 local SHOT_ID_RANGE = 65536 -- shot ids travel as u16
 
-export type ShotListener = (player: Player, shot: number, origin: Vector3, direction: Vector3) -> ()
+export type ShotListener = (player: Pilot, shot: number, origin: Vector3, direction: Vector3) -> ()
 -- Server only: told of every shot the simulation fires, on the frame it fires.
 local shotListener: ShotListener? = nil
-export type LandListener = (player: Player, at: Vector3) -> ()
+export type AbilitySlot = "Tactical" | "Shoulder"
+export type AbilityListener = (player: Pilot, slot: AbilitySlot, partId: string, use: number) -> ()
+-- Server only: told of every ability that acts, on the frame it does.
+local abilityListener: AbilityListener? = nil
+export type LandListener = (player: Pilot, at: Vector3) -> ()
 -- Server only: told when a dropping Frame touches the ground.
 local landListener: LandListener? = nil
 local JUMP_AIR_LOCK = 0.2
+
+-- Server only: the bots' hands, by bot (setVirtual).
+local virtual: { [Pilot]: CombatInputs.Virtual } = {}
+
+-- Server only. Gives a bot its hands; nil takes them away. The table is read on every step.
+function FrameSimulation.setVirtual(pilot: Pilot, inputs: CombatInputs.Virtual?)
+	virtual[pilot] = inputs
+end
+
+-- Where a pilot looks: the camera that travels with a player's inputs, or a bot's own.
+function FrameSimulation.lookOf(pilot: Pilot): CFrame
+	local inputs = virtual[pilot]
+	if inputs then
+		return inputs.look
+	end
+	return (pilot :: Player):GetCameraState().CFrame
+end
 
 type FrameParts = {
 	root: BasePart,
@@ -99,9 +144,34 @@ local function frameParts(character: Model?): FrameParts?
 	return { root = root, manager = manager, ground = ground, air = air, sensor = sensor }
 end
 
+local function number(root: BasePart, name: string): number
+	local value = root:GetAttribute(name)
+	return if type(value) == "number" then value else 0
+end
+
 -- Whether a Frame's weapon is down, from its attributes (Weapon.lowered): for the pose drawn
 -- on every client and the server's hitboxes. The simulation decides it from the same values.
 function FrameSimulation.weaponLowered(root: BasePart): boolean
+	return FrameSimulation.weaponCarried(root) or Weapon.lowered(false, false, 0, FrameSimulation.acting(root))
+end
+
+-- Whether the left arm is up for the Tactical now, and whether the Shoulder's launcher is out.
+function FrameSimulation.tacticalBusy(root: BasePart): boolean
+	return number(root, Attr.TacLeft) > 0
+end
+
+function FrameSimulation.shoulderBusy(root: BasePart): boolean
+	return number(root, Attr.ShoCharge) > 0 or number(root, Attr.ShoLeft) > 0
+end
+
+-- Whether an ability keeps the weapon away.
+function FrameSimulation.acting(root: BasePart): boolean
+	return FrameSimulation.tacticalBusy(root) or FrameSimulation.shoulderBusy(root)
+end
+
+-- Whether it is down because of how the Frame moves: running, a run-dash or its stabilization. From
+-- its own cockpit it then hangs in Rest; for an ability it leaves the view instead (MechaFx).
+function FrameSimulation.weaponCarried(root: BasePart): boolean
 	local dashLeft = root:GetAttribute(Attr.DashLeft)
 	local stabilize = root:GetAttribute(Attr.Stabilize)
 	return Weapon.lowered(
@@ -123,11 +193,6 @@ function FrameSimulation.statsFor(root: BasePart): Movement.Stats?
 		return nil
 	end
 	return Movement.stats(Locomotion.Legs[legs.legsType], Locomotion.Chassis[chassis.chassisClass], weight)
-end
-
-local function number(root: BasePart, name: string): number
-	local value = root:GetAttribute(name)
-	return if type(value) == "number" then value else 0
 end
 
 local function flat(vector: Vector3): Vector3
@@ -164,6 +229,11 @@ function FrameSimulation.eye(root: BasePart, wanted: Vector3?): Vector3
 	return anchor + reach * (math.max(hit.Distance - clearance, 0) / length)
 end
 
+-- Whether a Frame is dashing now.
+function FrameSimulation.dashing(root: BasePart): boolean
+	return number(root, Attr.DashLeft) > 0
+end
+
 -- Where a shot starts and where it goes: from the cockpit eye (the crosshair is at the center
 -- of the screen), along the camera's aim plus this shot's spread. The Rifle's muzzle converges
 -- on that line, so validation only needs this ray.
@@ -175,9 +245,9 @@ function FrameSimulation.shotRay(root: BasePart, look: CFrame, shot: number, spr
 end
 
 local function stepWeapon(
-	player: Player,
+	player: Pilot,
 	frame: FrameParts,
-	context: Instance,
+	context: Instance | CombatInputs.Virtual,
 	look: CFrame,
 	lowered: boolean,
 	down: boolean,
@@ -214,10 +284,82 @@ local function stepWeapon(
 	end
 end
 
-local function stepFrame(player: Player, frame: FrameParts, dt: number)
+-- Shoves a Frame `distance` studs along the flat unit `direction` in `time` seconds, on top of its
+-- own movement. The simulation calls it for the user's recoil, the server for a rival's push.
+function FrameSimulation.shove(root: BasePart, direction: Vector3, distance: number, time: number)
+	root:SetAttribute(Attr.ShoveX, direction.X * distance)
+	root:SetAttribute(Attr.ShoveZ, direction.Z * distance)
+	root:SetAttribute(Attr.ShoveTime, time)
+	root:SetAttribute(Attr.ShoveLeft, time)
+end
+
+-- The shove's velocity on this step, and its time running out.
+local function stepShove(root: BasePart, dt: number): Vector2
+	local left = number(root, Attr.ShoveLeft)
+	if left <= 0 then
+		return Vector2.zero
+	end
+	root:SetAttribute(Attr.ShoveLeft, math.max(0, left - dt))
+	local way = Vector2.new(number(root, Attr.ShoveX), number(root, Attr.ShoveZ))
+	local distance = way.Magnitude
+	if distance < 1e-3 then
+		return Vector2.zero
+	end
+	return way / distance * Ability.shoveSpeed(distance, number(root, Attr.ShoveTime), left)
+end
+
+type AbilityNames = { was: string, cooldown: string, charge: string?, uses: string }
+
+-- One ability slot: its button, charge and cooldown. Returns the ability on the step it acts.
+local function stepAbility(
+	player: Pilot,
+	root: BasePart,
+	context: Instance | CombatInputs.Virtual,
+	slot: AbilitySlot,
+	names: AbilityNames,
+	locked: boolean,
+	blocked: boolean,
+	dt: number
+): Abilities.Ability?
+	local partId = root:GetAttribute(if slot == "Tactical" then Attr.Tactical else Attr.Shoulder) :: string
+	local ability = Abilities[partId]
+	if ability == nil then
+		return nil
+	end
+	local down = not locked and CombatInputs.isDown(context, slot)
+	local pressed = down and not blocked and root:GetAttribute(names.was) ~= true
+	root:SetAttribute(names.was, down)
+	local charge = if names.charge then number(root, names.charge) else 0
+	local state, acted =
+		Ability.step({ cooldown = number(root, names.cooldown), charge = charge }, ability, pressed, locked, dt)
+	-- In the development room a pilot may ask for no recharges (ZoneService).
+	root:SetAttribute(
+		names.cooldown,
+		if player:GetAttribute(FrameSimulation.NO_COOLDOWN) == true then 0 else state.cooldown
+	)
+	if names.charge then
+		root:SetAttribute(names.charge, state.charge)
+	end
+	if not acted then
+		return nil
+	end
+	local use = (number(root, names.uses) + 1) % SHOT_ID_RANGE
+	root:SetAttribute(names.uses, use)
+	if abilityListener then
+		abilityListener(player, slot, partId, use)
+	end
+	return ability
+end
+
+local TACTICAL_NAMES: AbilityNames = { was = Attr.TacWas, cooldown = Attr.TacCd, uses = Attr.TacUses }
+local SHOULDER_NAMES: AbilityNames =
+	{ was = Attr.ShoWas, cooldown = Attr.ShoCd, charge = Attr.ShoCharge, uses = Attr.ShoUses }
+
+local function stepFrame(player: Pilot, frame: FrameParts, dt: number)
 	local root = frame.root
 	local stats = FrameSimulation.statsFor(root)
-	local context = player:FindFirstChild(CombatInputs.CONTEXT_NAME)
+	local context: (Instance | CombatInputs.Virtual)? = virtual[player]
+		or player:FindFirstChild(CombatInputs.CONTEXT_NAME)
 	if stats == nil or context == nil then
 		return
 	end
@@ -250,7 +392,7 @@ local function stepFrame(player: Player, frame: FrameParts, dt: number)
 	local jumpDown = not locked and CombatInputs.isDown(context, "Jump")
 	-- Down, it keeps facing where it fell: the destruction camera orbits the wreck with the
 	-- mouse, and the Frame turning and aiming after it spun the wreck around.
-	local look = if down then root.CFrame else player:GetCameraState().CFrame
+	local look = if down then root.CFrame else FrameSimulation.lookOf(player)
 	local forward = flat(look.LookVector)
 	if forward == Vector3.zero then
 		forward = flat(root.CFrame.LookVector)
@@ -322,6 +464,23 @@ local function stepFrame(player: Player, frame: FrameParts, dt: number)
 	local speed = planned.Magnitude
 	local runTime = if running then Movement.updateRunTime(number(root, Attr.RunTime), speed, stats, dt) else 0
 
+	-- The Tactical waits out the stabilization after a run-dash (C7); the Shoulder does not.
+	root:SetAttribute(Attr.TacLeft, math.max(0, number(root, Attr.TacLeft) - dt))
+	root:SetAttribute(Attr.ShoLeft, math.max(0, number(root, Attr.ShoLeft) - dt))
+	local tactical = stepAbility(player, root, context, "Tactical", TACTICAL_NAMES, locked, stabilize > 0, dt)
+	if tactical then
+		root:SetAttribute(Attr.TacLeft, tactical.hold)
+	end
+	local repulse = tactical and tactical.repulse
+	if repulse then
+		FrameSimulation.shove(root, -forward, repulse.recoil.distance, repulse.recoil.time)
+	end
+	local shoulder = stepAbility(player, root, context, "Shoulder", SHOULDER_NAMES, locked, false, dt)
+	if shoulder then
+		root:SetAttribute(Attr.ShoLeft, shoulder.hold)
+	end
+	local shove = stepShove(root, dt)
+
 	-- Ground or air. A jump keeps the air controller for a moment so the ground
 	-- controller does not pull the Frame back down while the sensor still sees the floor.
 	local grounded = frame.sensor.SensedPart ~= nil and airLock <= 0
@@ -348,13 +507,16 @@ local function stepFrame(player: Player, frame: FrameParts, dt: number)
 	-- controllers to reach it with limited force let client and server physics drift apart
 	-- (a 1.3 stud correction after a run-dash at 150 ms ping). The controllers still hold
 	-- the Frame upright, at its ground offset, and turn it.
-	root.AssemblyLinearVelocity = Vector3.new(planned.X, verticalSpeed, planned.Y)
+	-- A shove adds to it and stays out of the plan, so the Frame takes its own pace up again after.
+	local moving = planned + shove
+	root.AssemblyLinearVelocity = Vector3.new(moving.X, verticalSpeed, moving.Y)
 
 	local manager = frame.manager
 	manager.ActiveController = if grounded then frame.ground else frame.air
-	if speed > MIN_SPEED then
-		manager.MovingDirection = Vector3.new(planned.X / speed, 0, planned.Y / speed)
-		manager.BaseMoveSpeed = speed
+	local movingSpeed = moving.Magnitude
+	if movingSpeed > MIN_SPEED then
+		manager.MovingDirection = Vector3.new(moving.X / movingSpeed, 0, moving.Y / movingSpeed)
+		manager.BaseMoveSpeed = movingSpeed
 	else
 		manager.MovingDirection = Vector3.zero
 		manager.BaseMoveSpeed = 0
@@ -364,7 +526,8 @@ local function stepFrame(player: Player, frame: FrameParts, dt: number)
 	manager.BaseTurnSpeed = math.rad(stats.turnRate)
 
 	local runDashing = dashing and root:GetAttribute(Attr.RunDash) == true
-	stepWeapon(player, frame, context, look, Weapon.lowered(running, runDashing, stabilize), locked, dt)
+	local lowered = Weapon.lowered(running, runDashing, stabilize, FrameSimulation.acting(root))
+	stepWeapon(player, frame, context, look, lowered, locked, dt)
 	-- Every client tilts this Frame's chassis and weapon toward it (Logic/WeaponPose), and the
 	-- server places the hitboxes the same way. Rounded so a still aim does not replicate.
 	local aimPitch = math.asin(math.clamp(look.LookVector.Y, -1, 1))
@@ -392,6 +555,12 @@ function FrameSimulation.setShotListener(listener: ShotListener)
 	shotListener = listener
 end
 
+-- Server only. What an ability does to others is decided outside the simulation (AbilityService).
+function FrameSimulation.setAbilityListener(listener: AbilityListener)
+	assert(RunService:IsServer(), "abilities are only listened to on the server")
+	abilityListener = listener
+end
+
 -- Server only. The landing's blast is applied outside the simulation (DeployService).
 function FrameSimulation.setLandListener(listener: LandListener)
 	assert(RunService:IsServer(), "landings are only listened to on the server")
@@ -407,7 +576,7 @@ function FrameSimulation.start()
 	local isServer = RunService:IsServer()
 	RunService:BindToSimulation(function(dt: number)
 		if isServer then
-			for _, player in Players:GetPlayers() do
+			for _, player in Pilots.all() do
 				local frame = frameParts(Frames.of(player))
 				if frame then
 					stepFrame(player, frame, dt)

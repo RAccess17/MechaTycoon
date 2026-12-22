@@ -1,6 +1,6 @@
 --!strict
--- Development commands that are not a stress test. "/arma lanzacohetes" (or "rifle") rebuilds
--- the caller's Frame with that weapon, to try weapons before the Hangar exists (decided by
+-- Development commands that are not a stress test. "/arma lanzacohetes" (or "rifle", "pulso", "micro") rebuilds
+-- the caller's Frame with that part, to try it without fabricating it (decided by
 -- RAccess17 on 2026-12-15). Nothing is saved: the profile and its parts stay as they are.
 -- "/base" takes the caller back to their bay on foot. "/mision" starts the Relay Defense now
 -- instead of waiting SQUAD_WINDOW seconds for others to join; "/mision 3" with that many waves. "/oleada 30" adds that many drones
@@ -24,6 +24,8 @@ local WEAPON_ALIASES: { [string]: string } = {
 	rifle = "rifle_assault_kestrel",
 	lanzacohetes = "launcher_rocket_shrike",
 	cohetes = "launcher_rocket_shrike",
+	pulso = "sh_pulse_cannon",
+	micro = "sh_microrockets",
 }
 
 local function onWeaponCommand(source: TextSource, text: string)
@@ -34,11 +36,11 @@ local function onWeaponCommand(source: TextSource, text: string)
 	local name = string.lower(string.match(text, "^%S+%s+(%S+)") or "")
 	local weaponId = WEAPON_ALIASES[name] or name
 	local part = MechaParts[weaponId]
-	if part == nil or part.slot ~= "Weapon" then
-		warn(`[DevService] /arma {name}: unknown weapon (try rifle or lanzacohetes)`)
+	if part == nil then
+		warn(`[DevService] /arma {name}: unknown part (try rifle, lanzacohetes, pulso or micro)`)
 		return
 	end
-	local problem = DeployService.deploy(player, { Weapon = weaponId })
+	local problem = DeployService.deploy(player, { [part.slot :: string] = weaponId })
 	if problem then
 		warn(`[DevService] /arma {name}: {problem}`)
 	end

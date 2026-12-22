@@ -34,7 +34,7 @@ local REQUIRED: { [Kind]: { string } } = {
 	-- Weapons are two-handed: Montaje on the right hand's Agarre, Agarre_Apoyo for the left hand.
 	Weapon = { "Montaje", "Agarre_Apoyo", "Boca" },
 	Tactical = { "Montaje" },
-	Shoulder = { "Montaje" },
+	Shoulder = { "Montaje", "Boca" },
 }
 
 local ZONES = HitZones.ZONES

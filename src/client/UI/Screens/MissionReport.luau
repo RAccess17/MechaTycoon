@@ -82,7 +82,7 @@ local function MissionReport(props: Props)
 		local part = if report.blueprint then MechaParts[report.blueprint] else nil
 		if part then
 			line("Blueprint", "Body Good", `PLANO REGISTRADO: {Format.upper(part.displayName)}`)
-			line("Craft", "Tag", `FABRÍCALO EN EL TALLER · {Format.thousands(Crafting.cost(part))} CRÉD.`)
+			line("Craft", "Tag", `FABRÍCALO EN EL HANGAR · {Format.thousands(Crafting.cost(part))} CRÉD.`)
 		elseif report.pityLeft == 1 then
 			line("Pity", "Tag", "PLANO GARANTIZADO EN LA PRÓXIMA VICTORIA")
 		else

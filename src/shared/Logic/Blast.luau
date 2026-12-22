@@ -14,8 +14,8 @@ export type Shape = {
 }
 
 -- Seconds a rocket flies before it falls apart without hitting anything.
-function Blast.lifetime(weapon: Weapons.Weapon, rocket: Weapons.Rocket): number
-	return weapon.maxRange / rocket.speed
+function Blast.lifetime(projectile: Weapons.Projectile): number
+	return projectile.range / projectile.rocket.speed
 end
 
 -- Damage multiplier at `distance` studs from the center: 1 at the center, `edge` at the radius,

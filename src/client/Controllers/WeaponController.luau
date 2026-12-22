@@ -26,12 +26,15 @@ local Frames = require(ReplicatedStorage.Shared.Frames)
 local GameFeel = require(ReplicatedStorage.Shared.Data.GameFeel)
 local HitZones = require(ReplicatedStorage.Shared.Data.HitZones)
 local Net = require(ReplicatedStorage.Shared.Net.Client)
+local Pilots = require(ReplicatedStorage.Shared.Pilots)
 local RocketController = require(script.Parent.RocketController)
 local ShotGroups = require(ReplicatedStorage.Shared.Simulation.ShotGroups)
 local SoundController = require(script.Parent.SoundController)
 local Sounds = require(ReplicatedStorage.Shared.Data.Sounds)
 local Teams = require(ReplicatedStorage.Shared.Teams)
 local Weapons = require(ReplicatedStorage.Shared.Data.Weapons)
+
+type Pilot = Pilots.Pilot
 
 local WeaponController = {}
 
@@ -55,7 +58,7 @@ local ZONE_MODEL: { [HitZones.Zone]: string } = {
 }
 local TINT_COLOR = Color3.fromHex("FF8A3D")
 
-local tint: (victim: Player, zone: HitZones.Zone, weakSpot: boolean, at: Vector3) -> ()
+local tint: (victim: Pilot, zone: HitZones.Zone, weakSpot: boolean, at: Vector3) -> ()
 
 local lastShot: number? = nil
 local lastRoot: BasePart? = nil
@@ -136,8 +139,8 @@ local function fireShot(character: Model, root: BasePart, shot: number)
 		end
 		return
 	end
-	local target: Player? = nil
-	for _, other in Players:GetPlayers() do
+	local target: Pilot? = nil
+	for _, other in Pilots.all() do
 		local otherFrame = Frames.of(other)
 		if other ~= player and otherFrame and hitbox:IsDescendantOf(otherFrame) then
 			target = other
@@ -232,8 +235,8 @@ end
 
 -- Tints the struck zone of the victim's Frame for an instant: one Highlight per victim, reused,
 -- because Roblox limits how many Highlights draw at once.
-local tints: { [Player]: { highlight: Highlight, token: number } } = {}
-tint = function(victim: Player, zone: HitZones.Zone, weakSpot: boolean, at: Vector3)
+local tints: { [Pilot]: { highlight: Highlight, token: number } } = {}
+tint = function(victim: Pilot, zone: HitZones.Zone, weakSpot: boolean, at: Vector3)
 	local character = Frames.of(victim)
 	local model = character and character:FindFirstChild(ZONE_MODEL[zone])
 	if model == nil then
@@ -270,7 +273,7 @@ tint = function(victim: Player, zone: HitZones.Zone, weakSpot: boolean, at: Vect
 end
 
 -- Another Frame fired: draw its tracer to whatever its ray meets on this screen.
-local function onShotFx(value: { Shooter: Player, Origin: Vector3, Direction: Vector3 })
+local function onShotFx(value: { Shooter: Pilot, Origin: Vector3, Direction: Vector3 })
 	local shooter = Frames.of(value.Shooter)
 	local root = shooter and shooter.PrimaryPart
 	if shooter == nil or root == nil or value.Shooter == player then
@@ -287,7 +290,12 @@ local function onShotFx(value: { Shooter: Player, Origin: Vector3, Direction: Ve
 	tracer(muzzleOf(shooter, value.Origin), endPoint)
 end
 
-local function onHit(value: { Shooter: Player, Victim: Player, Zone: HitZones.Zone, Damage: number, At: Vector3 })
+local hitSeen = Instance.new("BindableEvent")
+-- Fires (shooter, victim, zone, damage) for every hit on a Frame the server confirms.
+WeaponController.HitSeen = hitSeen.Event
+
+local function onHit(value: { Shooter: Pilot, Victim: Pilot, Zone: HitZones.Zone, Damage: number, At: Vector3 })
+	hitSeen:Fire(value.Shooter, value.Victim, value.Zone, value.Damage)
 	if value.Victim == player then
 		CombatFeedback.markZone(value.Zone)
 		-- Where it came from, frozen now: the shooter's Root at the moment of the hit.
@@ -298,7 +306,7 @@ local function onHit(value: { Shooter: Player, Victim: Player, Zone: HitZones.Zo
 		if from and root then
 			local flat = Vector3.new(from.Position.X - root.Position.X, 0, from.Position.Z - root.Position.Z)
 			if flat.Magnitude > 1e-3 then
-				CombatFeedback.addDamage(value.Shooter.UserId, flat.Unit.X, flat.Unit.Z)
+				CombatFeedback.addDamage(Pilots.id(value.Shooter), flat.Unit.X, flat.Unit.Z)
 			end
 		end
 	end
@@ -324,7 +332,7 @@ end
 
 -- This player's shot or rocket hit an enemy (EnemyService): the same marker and sound as on a
 -- Frame, and the kill marker when it went down.
-local function onEnemyHit(value: { Shooter: Player, Enemy: number, Damage: number, At: Vector3, Killed: boolean })
+local function onEnemyHit(value: { Shooter: Pilot, Enemy: number, Damage: number, At: Vector3, Killed: boolean })
 	if value.Shooter ~= player then
 		return
 	end

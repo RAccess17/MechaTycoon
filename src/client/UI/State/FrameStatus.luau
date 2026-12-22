@@ -1,6 +1,6 @@
 --!strict
 -- What the cockpit HUD shows about the player's own Frame, as a Charm atom: Integrity, the
--- weapon's magazine and reload, and the dash charges. HudController copies it every frame from
+-- weapon's magazine and reload, the dash charges and the abilities. HudController copies it every frame from
 -- the attributes on the Frame and the Player (the server's, and this client's prediction of the
 -- simulation); the UI only draws it. nil while the player has no Frame.
 
@@ -24,7 +24,16 @@ export type Status = {
 	chargesMax: number,
 	recharge: number, -- seconds toward the next charge
 	rechargeTime: number,
+	tacticalId: string,
+	tacticalReady: number, -- 0 just used to 1 ready, in steps of READY_STEPS
+	tacticalBlocked: boolean, -- waiting out the stabilization after a run-dash
+	shoulderId: string,
+	shoulderReady: number,
+	shoulderCharging: boolean,
 }
+
+-- Recharges take many seconds: the HUD redraws at each of these steps, not on every frame.
+FrameStatus.READY_STEPS = 24
 
 FrameStatus.status = Charm.atom(nil :: Status?)
 

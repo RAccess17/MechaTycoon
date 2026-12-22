@@ -18,11 +18,18 @@
 -- and the bones (FrameBuilder), so on this client they follow what it draws, and the shots it
 -- reports hit what it sees.
 
+-- An ability (Data/Abilities) raises the left arm for the Tactical, on every screen and in the
+-- server's hitboxes. In the pilot's own view it takes the weapon away, both arms with it, instead of
+-- lowering it to Rest, and the Shoulder's launcher comes into the corner, kicks at each launch and
+-- goes away again (RAccess17, 2026-12-21).
+
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local Abilities = require(ReplicatedStorage.Shared.Data.Abilities)
+local Ability = require(ReplicatedStorage.Shared.Logic.Ability)
 local ArmPose = require(ReplicatedStorage.Shared.Simulation.ArmPose)
 local CameraController = require(script.Parent.CameraController)
 local FrameBudget = require(script.Parent.Parent.FrameBudget)
@@ -30,6 +37,7 @@ local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulat
 local Frames = require(ReplicatedStorage.Shared.Frames)
 local GameFeel = require(ReplicatedStorage.Shared.Data.GameFeel)
 local LegsController = require(script.Parent.LegsController)
+local Pilots = require(ReplicatedStorage.Shared.Pilots)
 local Recoil = require(ReplicatedStorage.Shared.Logic.Recoil)
 local ViewmodelController = require(script.Parent.ViewmodelController)
 local WeaponPose = require(ReplicatedStorage.Shared.Logic.WeaponPose)
@@ -63,6 +71,17 @@ type Tracked = {
 	solvedRun: number?,
 	solvedTwist: number?,
 	solvedAt: number,
+	bones: { [ArmPose.ArmName]: ArmPose.Bones }, -- as last solved, before the ability's move
+	raise: number, -- 0 to 1, the left arm up (Ability.reach)
+	launcher: number, -- 0 to 1, the launcher out
+	pod: Motor6D?, -- the launcher's joint on the chassis
+	swing: Motor6D?, -- the Tactical's joint on the forearm
+	launches: number?, -- last ShoUses seen
+	launchedAt: number, -- os.clock() of the last one
+	appliedRaise: number?,
+	appliedAway: number?,
+	appliedPod: CFrame?,
+	steppedAt: number,
 }
 
 local tracked: { [Model]: Tracked } = {}
@@ -95,7 +114,72 @@ end
 -- Dummy Frames of the development stress test (StressService.DUMMY_TAG): no player, same pose.
 local DUMMY_TAG = "FrameDummy"
 
+local KICK_TIME = 0.07 -- seconds a launch's kick takes to fade to a third
+
+-- How far the launcher is kicked back now, in studs: each projectile of the salvo as it leaves.
+local function launcherKick(entry: Tracked, now: number): number
+	local uses = entry.source:GetAttribute(Attr.ShoUses)
+	local count = if type(uses) == "number" then uses else 0
+	if entry.launches and count > entry.launches then
+		entry.launchedAt = now
+	end
+	entry.launches = count
+	local ability = Abilities[entry.source:GetAttribute(Attr.Shoulder) :: string]
+	local salvo = ability and ability.salvo
+	if salvo == nil then
+		return 0
+	end
+	local since = now - entry.launchedAt
+	local index = if salvo.interval > 0 then math.min(math.floor(since / salvo.interval), salvo.count - 1) else 0
+	local kick = salvo.kick * math.exp(-(since - index * salvo.interval) / KICK_TIME)
+	return if kick > 0.01 then kick else 0
+end
+
+-- Puts the arms where the ability wants them, on top of the pose they were solved for.
+local function moveArms(entry: Tracked, raise: number, away: number)
+	local offset = WeaponPoses.AWAY
+	for _, name in ArmPose.ARMS do
+		local bones = entry.bones[name]
+		if bones == nil then
+			continue
+		end
+		if entry.eye then
+			if away > 0 then
+				bones =
+					ArmPose.moveInView(entry.rig, entry.eye, bones, Vector3.new(offset.x, offset.y, offset.z) * away)
+			end
+			if name == "ArmL" then
+				bones = ArmPose.raiseInView(entry.rig, entry.eye, bones, raise)
+			end
+		elseif name == "ArmL" then
+			bones = ArmPose.raise(entry.rig, bones, raise)
+		end
+		ArmPose.apply(entry.rig, name, bones)
+	end
+end
+
 local function step(entry: Tracked, now: number)
+	local dt = math.min(now - entry.steppedAt, 0.1)
+	entry.steppedAt = now
+	entry.raise = Ability.reach(entry.raise, FrameSimulation.tacticalBusy(entry.source), dt)
+	entry.launcher = Ability.reach(entry.launcher, FrameSimulation.shoulderBusy(entry.source), dt)
+	local raise, launcher = WeaponPose.ease(entry.raise), WeaponPose.ease(entry.launcher)
+	local away = math.max(raise, launcher)
+	local podKick = launcherKick(entry, now)
+	if entry.eye then
+		ViewmodelController.placeLauncher(launcher, podKick)
+	elseif entry.pod then
+		local at = CFrame.new(0, WeaponPoses.LAUNCHER_LIFT * launcher, podKick)
+		if entry.appliedPod ~= at then
+			entry.appliedPod = at
+			entry.pod.Transform = at
+		end
+	end
+	if entry.swing and entry.appliedRaise ~= raise then
+		entry.swing.Transform = CFrame.Angles(math.rad(WeaponPoses.TACTICAL_SWING) * raise, 0, 0)
+	end
+	local moved = entry.appliedRaise ~= raise or entry.appliedAway ~= away
+	entry.appliedRaise, entry.appliedAway = raise, away
 	local shots = entry.source:GetAttribute(Attr.Shots)
 	local count = if type(shots) == "number" then shots else 0
 	if entry.shots and count > entry.shots then
@@ -109,10 +193,10 @@ local function step(entry: Tracked, now: number)
 		then Recoil.amount(entry.recoil, now, GameFeel.RECOIL_RISE, weapon.recoil.recover, GameFeel.RECOIL_MAX)
 		else 0
 	local shudder = if weapon then Recoil.side(entry.recoil, now, GameFeel.RECOIL_RISE, weapon.recoil.recover, 1) else 0
-	local lowered = FrameSimulation.weaponLowered(entry.source)
+	-- From the cockpit only moving lowers it to Rest: an ability takes it out of the view.
 	local alpha = if entry.eye
-		then WeaponPose.stepCockpit(entry.pose, lowered, now)
-		else WeaponPose.step(entry.pose, count, now, lowered)
+		then WeaponPose.stepCockpit(entry.pose, FrameSimulation.weaponCarried(entry.source), now)
+		else WeaponPose.step(entry.pose, count, now, FrameSimulation.weaponLowered(entry.source))
 	local aim = entry.source:GetAttribute(Attr.AimPitch)
 	-- The viewmodel rides the camera, which already turns with the aim.
 	local pitch = if entry.eye == nil and type(aim) == "number" then aim else 0
@@ -133,6 +217,7 @@ local function step(entry: Tracked, now: number)
 	-- and ViewmodelController.place puts its parts from the Transforms written here each frame.
 	if
 		entry.eye == nil
+		and not moved
 		and entry.applied == alpha
 		and entry.appliedPitch == pitch
 		and entry.appliedKick == kick
@@ -178,27 +263,34 @@ local function step(entry: Tracked, now: number)
 		and entry.solvedRun == run
 		and entry.solvedTwist == twist
 	then
+		if moved then
+			moveArms(entry, raise, away)
+		end
 		return
 	end
 	if entry.eye == nil and entry.solvedAlpha ~= nil then
 		local camera = workspace.CurrentCamera
 		local far = camera and (camera.CFrame.Position - entry.root.Position).Magnitude > GameFeel.ARM_SOLVE_RANGE
 		if far and now - entry.solvedAt < 1 / GameFeel.ARM_SOLVE_FAR_RATE then
+			if moved then
+				moveArms(entry, raise, away)
+			end
 			return
 		end
 	end
 	entry.solvedAlpha, entry.solvedPitch, entry.solvedFire = alpha, weaponPitch, fire
 	entry.solvedRun, entry.solvedTwist, entry.solvedAt = run, twist, now
 	for _, name in ArmPose.ARMS do
-		ArmPose.apply(entry.rig, name, ArmPose.bones(entry.rig, name, alpha, weaponPitch, fire, run, twist))
+		entry.bones[name] = ArmPose.bones(entry.rig, name, alpha, weaponPitch, fire, run, twist)
 	end
+	moveArms(entry, raise, away)
 end
 
 local function update()
 	local now = os.clock()
 	local seen: { [Model]: boolean } = {}
 	local frames: { Model } = {}
-	for _, player in Players:GetPlayers() do
+	for _, player in Pilots.all() do
 		local frame = Frames.of(player)
 		if frame then
 			table.insert(frames, frame)
@@ -228,6 +320,8 @@ local function update()
 				local shift = WeaponPoses.VIEW_SHOULDERS
 				ArmPose.shiftShoulders(rig, Vector3.new(0, shift.y, shift.z))
 			end
+			local pod = character:FindFirstChild("ShoulderMount", true)
+			local swing = character:FindFirstChild("TacticalMount", true)
 			entry = {
 				root = root,
 				source = source,
@@ -244,6 +338,14 @@ local function update()
 				appliedStance = nil,
 				appliedRun = nil,
 				solvedAt = 0,
+				bones = {},
+				raise = 0,
+				launcher = 0,
+				pod = if pod and pod:IsA("Motor6D") then pod else nil,
+				swing = if swing and swing:IsA("Motor6D") then swing else nil,
+				launches = nil,
+				launchedAt = -math.huge,
+				steppedAt = now,
 			} :: Tracked
 			tracked[character] = entry
 		end

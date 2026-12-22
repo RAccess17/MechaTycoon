@@ -26,6 +26,7 @@ local function cell(y: number, scale: number, preview: any)
 			bindButton = noop,
 			onStick = noop,
 			onLook = noop,
+			ready = { Tactical = 0.4, Shoulder = 1 },
 			preview = preview,
 		}),
 	})

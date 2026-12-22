@@ -635,6 +635,82 @@ function ArmPose.restBone(rig: Rig, name: ArmName, bone: BoneName): CFrame
 	return rig.arms[name].rest[bone]
 end
 
+-- The arm moved from `bones` toward joint directions `toward`, `amount` of the way: each bone turns, and
+-- each hangs from the one before, so the arm never comes apart on the way.
+local function turnBones(arm: Arm, bones: Bones, toward: { [BoneName]: CFrame }, amount: number): Bones
+	local rest = arm.rest
+	local clavicle = bones.Clavicle:Lerp(rest.Clavicle, amount)
+	local function hang(parent: CFrame, parentRest: CFrame, name: BoneName): CFrame
+		local at = parent * parentRest:ToObjectSpace(rest[name]).Position
+		return CFrame.new(at) * bones[name].Rotation:Lerp(toward[name], amount)
+	end
+	local upper = hang(clavicle, rest.Clavicle, "UpperArm")
+	local fore = hang(upper, rest.UpperArm, "Forearm")
+	return { Clavicle = clavicle, UpperArm = upper, Forearm = fore, Hand = hang(fore, rest.Forearm, "Hand") }
+end
+
+local function vector(v: { x: number, y: number, z: number }): Vector3
+	return Vector3.new(v.x, v.y, v.z)
+end
+
+-- The left arm `amount` of the way from `bones` to raised for the Tactical (WeaponPoses.RAISED), in
+-- chassis space: on every other screen, and where the server puts the arm's hitboxes.
+function ArmPose.raise(rig: Rig, bones: Bones, amount: number): Bones
+	if amount <= 0 then
+		return bones
+	end
+	local arm = rig.arms.ArmL
+	local upperWay, foreWay = vector(WeaponPoses.RAISED.upper).Unit, vector(WeaponPoses.RAISED.fore).Unit
+	-- The hinge of a bent elbow, as solveArm has it: across the plane of both bones.
+	local hinge = upperWay:Cross(upperWay + foreWay).Unit
+	local base = arm.base.Rotation
+	local function frame(way: Vector3, neutral: CFrame): CFrame
+		return CFrame.fromMatrix(Vector3.zero, hinge, -way) * base * neutral
+	end
+	return turnBones(arm, bones, {
+		UpperArm = frame(upperWay, arm.neutral.UpperArm),
+		Forearm = frame(foreWay, arm.neutral.Forearm),
+		Hand = frame(foreWay, arm.neutral.Hand),
+	}, amount)
+end
+
+-- The same from the own cockpit (WeaponPoses.RAISED_VIEW), placed from the eye: the viewmodel hides
+-- the upper arm, so the forearm goes straight to where it frames well.
+function ArmPose.raiseInView(rig: Rig, eye: Vector3, bones: Bones, amount: number): Bones
+	if amount <= 0 then
+		return bones
+	end
+	local arm = rig.arms.ArmL
+	local view = WeaponPoses.RAISED_VIEW
+	local fromEye = ArmPose.chassis(rig, 0):Inverse() * CFrame.new(eye)
+	local way, outer = vector(view.fore).Unit, vector(view.outer).Unit
+	-- The bones' own axes: Y back toward the elbow, X in, away from the arm's outer side.
+	local y = -way
+	local x = (-outer - y * -outer:Dot(y)).Unit
+	local turn = fromEye.Rotation * CFrame.fromMatrix(Vector3.zero, x, y) * arm.base.Rotation
+	local elbow = fromEye * vector(view.elbow)
+	local fore = CFrame.new(elbow) * turn * arm.neutral.Forearm
+	local hand = CFrame.new(fore * arm.rest.Forearm:ToObjectSpace(arm.rest.Hand).Position) * turn * arm.neutral.Hand
+	return {
+		Clavicle = bones.Clavicle,
+		UpperArm = bones.UpperArm,
+		Forearm = bones.Forearm:Lerp(fore, amount),
+		Hand = bones.Hand:Lerp(hand, amount),
+	}
+end
+
+-- An arm, with whatever its hand holds, moved `offset` studs as the pilot's eye sees it.
+function ArmPose.moveInView(rig: Rig, eye: Vector3, bones: Bones, offset: Vector3): Bones
+	local fromEye = ArmPose.chassis(rig, 0):Inverse() * CFrame.new(eye)
+	local by = fromEye:VectorToWorldSpace(offset)
+	return {
+		Clavicle = bones.Clavicle + by,
+		UpperArm = bones.UpperArm + by,
+		Forearm = bones.Forearm + by,
+		Hand = bones.Hand + by,
+	}
+end
+
 -- Drives the arm's Girdle, Shoulder, Elbow and Wrist joints (Motor6D.Transform) to `bones`.
 function ArmPose.apply(rig: Rig, name: ArmName, bones: Bones)
 	local arm = rig.arms[name]

@@ -30,6 +30,22 @@ export type Rocket = {
 	read self: number, -- damage multiplier on the shooter's own Frame
 }
 
+-- How a target's dash shakes a guided projectile: one dashing with it `window` seconds away or less
+-- leaves it turning at most `turn` radians per second for the rest of its flight.
+export type Shake = { read window: number, read turn: number }
+
+-- One projectile as the server flies it, from a weapon or a Shoulder part (Data/Abilities).
+export type Projectile = {
+	read damage: number, -- at the center of its blast
+	read range: number, -- studs it flies before it bursts
+	-- Radians per second it steers toward a locked target; nil flies straight. One launched well off its
+	-- target may turn up to `turnMax`, what its arc needs (Logic/Ability.arcTurn).
+	read turn: number?,
+	read turnMax: number?,
+	read shake: Shake?,
+	read rocket: Rocket,
+}
+
 -- Recoil (docs/direccion-arte.md, "Reglas de peso"), drawn by the clients with Logic/Recoil.
 -- The camera only moves along its view and rolls, so aim, spread and the server's checks are
 -- untouched.

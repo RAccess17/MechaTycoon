@@ -24,6 +24,10 @@ local ProfileState = require(script.Parent.Parent.UI.State.ProfileState)
 local React = require(ReplicatedStorage.Packages.React)
 local ReactRoblox = require(ReplicatedStorage.Packages.ReactRoblox)
 local StationPromptController = require(script.Parent.StationPromptController)
+local ZoneController = require(script.Parent.ZoneController)
+local ZonePanel = require(script.Parent.Parent.UI.Screens.ZonePanel)
+local ZoneState = require(script.Parent.Parent.UI.State.ZoneState)
+local Zones = require(ReplicatedStorage.Shared.Data.Zones)
 local useAtom = require(script.Parent.Parent.UI.Hooks.useAtom)
 
 local MenuController = {}
@@ -151,6 +155,69 @@ local function HangarMenu()
 	})
 end
 
+local function ZoneMenu()
+	local menu = useAtom(MenuState.open)
+	local name = useAtom(ZoneState.zone)
+	local room = useAtom(ZoneState.room)
+	local weapon, shoulder = useAtom(ZoneState.weapon), useAtom(ZoneState.shoulder)
+	local boxes, log = useAtom(ZoneState.boxes), useAtom(ZoneState.log)
+	local zone = name and Zones.ZONES[name]
+	if menu ~= "Zone" or zone == nil then
+		return nil
+	end
+	return e(ZonePanel, {
+		title = zone.title,
+		room = if zone.dev then room else nil,
+		weapon = weapon,
+		shoulder = shoulder,
+		boxes = boxes,
+		log = log,
+		onWeapon = ZoneState.weapon,
+		onShoulder = ZoneState.shoulder,
+		onAddBot = function()
+			ZoneController.ask("AddBot")
+		end,
+		onClearBots = function()
+			ZoneController.ask("ClearBots")
+		end,
+		onMode = function(mode: string)
+			ZoneController.ask("Mode", mode)
+		end,
+		onEquip = function()
+			ZoneController.ask("Equip")
+		end,
+		onAid = function(aid: string, on: boolean)
+			if aid == "boxes" then
+				ZoneState.boxes(on)
+			elseif aid == "log" then
+				ZoneState.log(on)
+			elseif aid == "invulnerable" then
+				ZoneController.ask("Invulnerable", nil, on)
+			elseif aid == "noCooldown" then
+				ZoneController.ask("NoCooldown", nil, on)
+			else
+				ZoneController.ask("BotsInvulnerable", nil, on)
+			end
+		end,
+		onLeave = function()
+			ZoneController.leave()
+			open(nil)
+		end,
+		onClose = function()
+			open(nil)
+		end,
+	})
+end
+
+-- The key or the HUD's tag: opens the zone's panel, or closes it.
+function MenuController.toggleZonePanel()
+	if MenuState.open() == "Zone" then
+		open(nil)
+	elseif MenuState.open() == nil and ZoneState.zone() ~= nil then
+		open("Zone")
+	end
+end
+
 local function mountGui(name: string, component: any)
 	local gui = Instance.new("ScreenGui")
 	gui.Name = name
@@ -197,6 +264,8 @@ function MenuController.Init() end
 
 function MenuController.Start()
 	mountGui("CockpitMenus", ReportMenu)
+	mountGui("ZoneMenus", ZoneMenu)
+	InputController.PanelKey:Connect(MenuController.toggleZonePanel)
 	mountGui("BaseMenus", HangarMenu)
 	HangarView.setStick(InputController.menuTurn)
 	Net.ProfileState.On(function(value)
@@ -249,6 +318,7 @@ function MenuController.Start()
 	-- leaves the console out of view, which hides it.
 	player.CharacterAdded:Connect(function()
 		close("Hangar")
+		close("Zone")
 	end)
 	watchMission()
 end

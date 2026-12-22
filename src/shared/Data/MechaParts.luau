@@ -42,7 +42,7 @@ local MechaParts: { [string]: Part } = {
 		integrity = 4000,
 		allowed = {
 			Tactical = { "tac_repulsor" },
-			Shoulder = { "sh_microrockets" },
+			Shoulder = { "sh_microrockets", "sh_pulse_cannon" },
 		},
 		arms = { right = "arm_r_osric", left = "arm_l_osric" },
 	},
@@ -93,6 +93,15 @@ local MechaParts: { [string]: Part } = {
 		cr = 10,
 		weight = 8,
 		model = "MechaParts/Shoulder/sh_microrockets",
+	},
+	sh_pulse_cannon = {
+		slot = "Shoulder",
+		displayName = "Cañón de Pulso",
+		trait = "Un disparo cargado de alto daño",
+		rarity = "Special",
+		cr = 14,
+		weight = 14,
+		model = "MechaParts/Shoulder/sh_pulse_cannon",
 	},
 }
 

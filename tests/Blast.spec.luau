@@ -34,7 +34,8 @@ test("direct hits destroy a Medium chassis with one magazine, faster than the Ri
 end)
 
 test("lifetime: the flight covers the weapon's range", function()
-	near(Blast.lifetime(launcher, rocket) * rocket.speed, launcher.maxRange)
+	local projectile = { damage = launcher.damage, range = launcher.maxRange, rocket = rocket }
+	near(Blast.lifetime(projectile) * rocket.speed, launcher.maxRange)
 end)
 
 test("closest point on a box: inside is 0, outside measures to the nearest face or corner", function()
