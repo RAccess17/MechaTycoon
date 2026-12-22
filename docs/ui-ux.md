@@ -71,7 +71,7 @@ Una UI se ve "vibecodeada" cuando acepta los valores por defecto de Roblox y de 
 | Pop-ups centrados que tapan todo | Paneles laterales que dejan ver el mundo; modal solo para confirmar gastos grandes |
 | Notificaciones con colores arcoíris | Una línea de registro de sistema con prefijo ("SYS", "FAB", "ALERTA") y un único color por gravedad |
 | Barras de vida redondeadas con degradado verde a rojo | Barras segmentadas por bloques, con marca de daño reciente que se vacía con retraso |
-| Textos genéricos ("¡Increíble!", "Cargando...") | Microcopy de máquina: "CALIBRANDO SERVOS", "PLANO REGISTRADO: PIERNA DIGITÍGRADA MK1" |
+| Textos genéricos ("¡Increíble!", "Cargando...") | Microcopy de máquina: "CALIBRANDO SERVOS", "PLANO REGISTRADO: MOTOR TURBO MK1" |
 | Mezclar unidades a ojo (Scale y Offset sin regla) | Rejilla de 4 px en Offset dentro de contenedores con UIScale, ver Multiplataforma |
 
 ## Sistema visual
@@ -152,6 +152,7 @@ Mock-up aprobado como final: [docs/mockups/hud-cabina.html](mockups/hud-cabina.h
 
 - **Integridad**: una sola Integridad con 6 zonas de impacto que multiplican el daño (Cabina ×1,25, Torso frontal ×1, Núcleo trasero ×1,5, cada brazo y piernas ×0,8; las explosiones ignoran zonas), según la spec de combate. Dentro del panel de Integridad, abajo a la izquierda, va la silueta del Armazón: se vacía de abajo arriba al perder Integridad y hace parpadear en rojo la zona golpeada (decisión de RAccess17). La silueta vive en el panel de Integridad, no en una pantalla aparte. La silueta dice *dónde* te golpearon; *de dónde vino* el disparo lo marca un arco rojo con flecha alrededor de la retícula, que apunta hacia la fuente y dura 3 s, junto con un blob rojo en el borde de la pantalla para la visión periférica.
 - **Barras segmentadas** con marca de daño reciente que se vacía con retraso, para leer cuánto daño entró de un vistazo.
+- **Mira y dispersión** (RAccess17, 22 de diciembre de 2026): las marcas de la mira se abren hasta la dispersión real del Arma. Con una escopeta se dibuja el cono completo en cuatro arcos y, tras cada tiro, un punto por perdigón donde salió: encendido si dio, rojo si dio en un punto débil y apagado si falló o lo frenó un escudo. Se borran en 0,8 s. Los puntos salen al instante en la pantalla del tirador; el marcador de acierto sigue esperando al servidor.
 - **Correr y dash**: al correr el Arma baja y la retícula se atenúa, así el jugador ve que no puede disparar. El dash en carrera llega más lejos y deja 0,6 s de estabilización sin disparar ni usar el Táctico. Durante ese tiempo la retícula muestra un arco que se llena, y los iconos de Arma y Táctico se ven bloqueados.
 - **Encendido al subir**: unas líneas breves sobre el monitor principal ("REACTOR EN LÍNEA", "SERVOS CALIBRADOS") mientras la cámara pasa de tercera a primera persona. Dura menos de 1 s y no tapa la pantalla.
 - **Avisos críticos** (arma de calor sobrecalentada, escudo roto) se muestran con un borde de color alrededor de la zona afectada y un sonido, nunca con texto gigante en el centro. El Núcleo listo se ve en su cuadro de habilidad. En combate no hay pantalla de registro.

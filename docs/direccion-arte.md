@@ -42,14 +42,14 @@ Cada método se usa donde un ingeniero de verdad lo usaría. Una pieza nunca se 
 - **Medio (Taller Osric):** mezcla equilibrada. Blindaje de tanque en el frente y en la cabina, estructura CNC y metal impreso visible en articulaciones y laterales.
 - **Ligero (Kestrel Dinámica):** la estructura está hecha (o lo parece) con diseño generativo para la mejor relación entre peso y resistencia, con bastidores de formas de hueso y celosía a la vista. El blindaje se reduce a paneles delgados.
 
-**Por qué solo el Ligero se hace invisible:** los paneles fotorreactivos del Camuflaje son muy caros y poco resistentes. En un chasis más pesado habría que cubrir mucha más superficie, y no compensa. Por eso el Camuflaje es exclusivo del Ligero. Los paneles fotorreactivos solo aparecen cuando el jugador equipa ese Táctico: las Parts de panel del Ligero llevan el atributo \`PanelFoto\`, y al equipar Camuflaje cambian al material PanelFotorreactivo (oscuro, con escamas hexagonales). Con otro Táctico se ven como blindaje normal. Esto además ayuda al rival, que puede saber de lejos qué Ligero lleva Camuflaje. Al activarse, esos paneles cambian a ForceField.
+**Por qué solo el Ligero se hace invisible:** los paneles fotorreactivos del Camuflaje son muy caros y poco resistentes. En un chasis más pesado habría que cubrir mucha más superficie, y no compensa. Por eso el Camuflaje es exclusivo del Ligero. Los paneles fotorreactivos solo aparecen cuando el jugador equipa ese Táctico: las Parts de panel del Ligero llevan el atributo \`PanelFoto\`, y al equipar Camuflaje cambian al material PanelFotorreactivo (oscuro, con escamas hexagonales). Con otro Táctico se ven como blindaje normal. Esto además ayuda al rival, que puede saber de lejos qué Ligero lleva Camuflaje. Al activarse, esos paneles cambian a vidrio.
 
 Una advertencia técnica: las formas orgánicas del diseño generativo son lo más difícil de imitar con Parts. Se resuelven con cilindros delgados que se ramifican y esferas en los nodos, y solo en 2 o 3 piezas destacadas por Ligero (muslos, bastidor del hombro, espalda) para no pasarse de las 250 Parts.
 
 Reglas:
 
 - Las reparaciones y las piezas impresas no se pintan: así se leen como parches aunque el jugador cambie la pintura.
-- Nada de estética sci-fi brillante ni hologramas: la tecnología es futurista pero creíble, del tipo que hoy existe en un taller avanzado.
+- Nada de estética sci-fi brillante: la tecnología es futurista pero creíble, del tipo que hoy existe en un taller avanzado.
 - La cabina no tiene ventanas. Es un casco blindado, y el Operador ve el exterior por pantallas conectadas a sensores.
 
 ## Lenguaje de formas de los Armazones
@@ -58,26 +58,25 @@ Todo Armazón parte de uno de 3 chasis: Ligero, Medio o Pesado. El chasis (torso
 
 | Pieza | Variante | Forma base | Función |
 | --- | --- | --- | --- |
-| Chasis | Ligero | Cabina estrecha y alta, hombros caídos, mucho hueco visible. Altura total 18 a 20 studs | Define hitbox, Integridad y qué Tácticos, Hombros y Núcleos se pueden equipar |
-| Chasis | Medio | Humanoide sin cabeza con torso en V suave: pecho de 9 studs que se estrecha poco hacia una cintura gruesa (6,5 studs; antes 11 y 8, angostado por RAccess17 el 17 de diciembre de 2026 para que los hombros tengan espacio al moverse), compuerta de cabina blindada en el centro del pecho con un grupo de sensores, tope del pecho elevado con biseles a los lados y una cresta central, hombros relajados a la altura del centro del pecho y pegados al torso, con hombreras en caja compactas y un marco abierto de barras encima que queda por debajo del tope del torso, brazos abiertos hacia afuera con antebrazos y puños más gruesos que el brazo superior (largo humano, volumen de mecha), piernas largas, esbeltas y flexionadas. Piernas cerca de 2/3 de la altura (cadera a 16 studs) y torso 1/3; altura total unos 24 studs | Igual |
-| Chasis | Pesado | Bloque bajo y ancho, cabina hundida entre blindaje, placas en capas. Altura total 24 a 26 studs | Igual |
-| Piernas | Bípedas | Rodilla hacia adelante, pies anchos tipo zapata | Sidegrade: estándar, buen dash |
-| Piernas | Digitígradas | Rodilla hacia atrás, pie con garras | Sidegrade: salto y movilidad |
-| Piernas | Reforzadas | Bípedas cortas y anchas, postura abierta, blindaje de tanque, faldones y pistones a la vista | Sidegrade: Carga y Estabilidad altas, lentas |
+| Chasis | Ligero | Cabina estrecha y alta en proa, hombros caídos sobre barras tipo hueso, mucho hueco visible, piernas digitígradas. **22 studs** de alto y unos 15 de ancho (antes 18 a 20) | Define hitbox, Integridad, movimiento y qué Tácticos, Hombros y Núcleos se pueden equipar |
+| Chasis | Medio | Humanoide sin cabeza con torso en V: compuerta clara en proa entre dos mejillas con pernos, sensores en una franja bajo la visera, cintura marcada con pistones, hombreras inclinadas sobre barras a la vista, brazos de proporción humana con antebrazos en bloque y piernas plantígradas flexionadas. **24 studs** de alto y unos 18 de ancho. Rehecho en 3D Builds junto a los otros dos (RAccess17, 22 de diciembre de 2026) | Igual |
+| Chasis | Pesado | Bloque ancho, cabina hundida entre blindaje, placas en capas, piernas de columna casi rectas con pie ancho. **26 studs** de alto y unos 24 de ancho; medía 28, pero así tapaba los mapas, atraía demasiadas balas y no alcanzaba el Arma con las dos manos (RAccess17, 22 de diciembre de 2026) | Igual |
+| Piernas | Las de cada chasis | Ligero: digitígradas, con talón alto, dos garras y espolón. Medio: plantígradas, con puntera partida. Pesado: de columna, cortas y anchas, con faldones y pistones | No se eligen: van con el chasis |
+| Sistema | Uno por build | Pieza en la espalda baja, de 5,4 × 2,6 studs como máximo: toberas (Turbo), celdas (Supercapacitores) o aletas (Refrigeración) | Mejora con ventaja y desventaja |
 | Brazos | Cosméticos | Familias de brazos que respetan siempre dos puntos fijos: mano derecha que sostiene el arma y antebrazo izquierdo con el montaje del módulo Táctico | Solo estética, sin stats. En el MVP cada chasis trae sus brazos de serie; la ranura cosmética abre en Fase 2 |
 | Hombro | Ordnance | Contenedor visible sobre el hombro (cohetes, mortero, cañón) | Habilidad con recarga |
 
 Reglas que salen de esta estructura:
 
-- Cada tipo de pierna se modela una sola vez a la escala del chasis Medio y se escala para Ligero y Pesado con `Model:ScaleTo()`. Por eso las piernas no llevan detalle que se vea mal escalado (tornillos diminutos, placas de 0.2 studs).
+- Cada chasis tiene sus propias piernas, modeladas a su escala (RAccess17, 22 de diciembre de 2026). Los tres cuerpos se diseñaron juntos en 3D Builds para que se lean como una familia: collarines con filo de color, sensores a un lado, franjas en antebrazo y espinilla, y rejillas con luz atrás.
 - Los brazos cosméticos son el escaparate de la personalización: aquí va el detalle fino y la variedad de estilos, como las piezas de armadura de un juego de héroes personalizables.
-- No hay orugas: en su lugar están las piernas Reforzadas, bípedas, cortas y anchas, con blindaje de tanque y faldones.
+- No hay orugas: el papel de tanque lo cubre el Pesado, bípedo, con piernas cortas y anchas, blindaje y faldones.
 
 Cada chasis lo hace un fabricante con su propio lenguaje visual, dentro del tono de maquinaria de obra militar: **Kestrel Dinámica** (Ligero) con estructura de diseño generativo, paneles delgados y luces frías; **Taller Osric** (Medio) industrial con paneles biselados y cables a la vista; **Forja Vardek** (Pesado) con blindaje de tanque inclinado y por capas, remaches, pistones expuestos y franjas naranjas. Los brazos cosméticos de un fabricante se pueden poner en cualquier chasis.
 
 Proporciones de referencia, para que todos los Armazones compartan escala:
 
-- Altura total del Armazón: **18 a 26 studs** (el personaje de Roblox mide unos 5). Esto deja ver al Operador entrar en la cabina sin que el mecha llene la pantalla en móvil.
+- Altura total del Armazón, sin antena: **22, 24 y 26 studs** (Ligero, Medio y Pesado; RAccess17, 22 de diciembre de 2026); el personaje de Roblox mide unos 5). Se eligió midiendo la silueta de frente contra la Integridad: a 19,7 studs el Ligero tenía un 67 % más de vida por área que el Medio, y a 22 tiene un 16 % más. A distancia se distinguen por el ancho y la forma, no por la altura. Esto deja ver al Operador entrar en la cabina sin que el mecha llene la pantalla en móvil.
 - La cabina es un casco blindado sin ventanas. Su "rostro" es un grupo de sensores (cámaras, lidar, antenas) con un acento de luz, y cada fabricante los agrupa de forma distinta.
 - El centro de masa visual va bajo: piernas y pies más anchos de lo realista.
 
@@ -101,7 +100,8 @@ Los nombres siguen el [doc de mechas y partes](mechas-y-partes.md), que es la fu
 - Attachments: el chasis trae sockets para brazos, piernas, Hombro y Núcleo; cada pieza que se encaja lleva `Montaje`. El arma se suelda a `Agarre` en la mano derecha, la mano izquierda toma su `Agarre_Apoyo` y el Táctico va en `Montaje_Tactico` en el antebrazo izquierdo. Las articulaciones animadas (cadera, rodilla, hombro) usan Motor6D.
 - Armas a dos manos (decidido por RAccess17 el 2026-12-14): toda Arma principal se sostiene con las dos manos, como un arma de infantería a escala de máquina.
   - Lleva una empuñadura (`Montaje`, que va a `Agarre`) y un agarre delantero (`Agarre_Apoyo`) entre 4 y 6 studs por delante de la empuñadura.
-  - Mide al menos 18 studs de la culata a la boca, para que se lea como un arma de dos manos y no como una pistola.
+  - Mide al menos 18 studs de la culata a la boca, para que se lea como un arma de dos manos y no como una pistola. Las del Ligero son más cortas (RAccess17, 22 de diciembre de 2026): la Escopeta de doble cañón mide 15,5.
+  - **Excepción, la Minigun** (RAccess17, 22 de diciembre de 2026): lleva el agarre característico de las películas y los videojuegos. Va colgada a la cadera, nunca al hombro: la mano derecha detrás, en un asa de pala con el gatillo, y la izquierda en un asa de transporte sobre el arma, con el codo bajo y hacia afuera y el antebrazo casi horizontal, para no tapar la cabina. Sus poses, su giro de torso (45°) y sus hombros de cabina son propios (`WeaponPoses.HOLDS`); cualquier arma puede traer los suyos. En la cabina la boca queda 10° a la derecha y 17° abajo, y el brazo izquierdo entra por la izquierda para no tapar la mira. Los cañones giran con la articulación `BarrelSpin`, un cañón por disparo.
   - Se sostiene como un arma de infantería, nunca centrada bajo la cámara, con dos poses:
     - **Descanso:** el arma cruza la panza en diagonal, con la boca hacia el frente izquierdo y un poco abajo, sin tapar la compuerta. Los modelos de partes se guardan en esta pose.
     - **Disparo:** el arma sube al lado derecho, a la altura del hombro y junto a la cabina, con el cañón recto al frente y los dos codos abiertos. El torso se perfila 30° (hombro izquierdo adelante, `WeaponPoses.FIRE_TWIST`), como un tirador, y el arma se compensa para que el cañón siga recto (decidido por RAccess17 el 16 de diciembre de 2026): de frente, el arma atravesaba el pecho después de acortar los antebrazos.
@@ -201,7 +201,7 @@ Se pueden crear con la herramienta `generate_material` del MCP de Studio o a man
 ### Reglas de Neon y transparencia
 
 - Neon máximo en el 5 % de la superficie visible de un Armazón: cabina, ventilaciones, carga de arma.
-- Nada de superficies grandes de Neon ni Parts semitransparentes. Roblox recomienda usar solo transparencia 0 o 1 para evitar sobrecoste de dibujo ([guía de rendimiento](https://create.roblox.com/docs/performance-optimization/design)). No hay vidrio de cabina: los sensores llevan lentes de Carbón con un punto de Neon.
+- Nada de superficies grandes de Neon en los modelos. Las Parts semitransparentes y los hologramas se permiten desde el 22 de diciembre de 2026 (RAccess17). Cuestan más de dibujar que las de transparencia 0 o 1, así que se usan donde aportan ([guía de rendimiento](https://create.roblox.com/docs/performance-optimization/design)). No hay vidrio de cabina: los sensores llevan lentes de Carbón con un punto de Neon.
 
 ## Iluminación y post-proceso
 
@@ -295,18 +295,18 @@ RAccess17 pidió usar como referencia la charla de David Helsby (Bungie) "The Ar
 
 
 
-Cada Táctico del MVP tiene un efecto que el rival entiende sin leer nada. Los efectos que ve el enemigo usan el color de equipo del dueño, y ninguno depende de transparencia parcial sostenida.
+Cada Táctico del MVP tiene un efecto que el rival entiende sin leer nada. Los efectos que ve el enemigo usan el color de equipo del dueño.
 
 | Chasis | Táctico | Efecto visual |
 | --- | --- | --- |
-| Ligero | Camuflaje | Las Parts de `Visual` cambian a material ForceField: queda un brillo débil que delata al que se mueve. Activación en oleada: los paneles van en chunks triangulares (pares de WedgePart con el atributo \`CamoChunk\`) que se camuflan de abajo hacia arriba en unos 0.5 s, con un retraso aleatorio pequeño por chunk y un clic metálico en cada uno. La estructura cambia junto con el chunk más cercano. Al desactivarse se revela todo de golpe, para que el rival lo note al instante. Desde la cabina propia los brazos se ven teñidos |
+| Ligero | Camuflaje | Cada Part de `Visual` pasa a vidrio fino (material Glass) que distorsiona lo que hay detrás, en una oleada de los pies hacia arriba de 0,5 s con un retraso aleatorio pequeño por Part; pierde su color y su pintura, las luces se apagan y no hay sombra. Nunca es invisible del todo: se nota más cuanto más cerca está (por debajo de 60 studs) y cuanto más rápido se mueve. Al terminar se revela todo de golpe, para que el rival lo note al instante. Desde la cabina propia los brazos y el Arma se ven como vidrio más claro. El detalle por chunks triangulares (`CamoChunk`), el clic metálico y el material PanelFotorreactivo quedan para el arte final. ForceField, la primera idea, no se ve en una Part lisa |
 | Ligero | Blink | Silueta simplificada (las cajas de la hitbox) que se desvanece en 0.3 s, con un Trail en color de equipo entre origen y destino. Nada de estela arcoíris |
 | Ligero | Escaneo | Anillo plano que se expande desde el Armazón y `Highlight` sobre los enemigos revelados |
 | Medio | Repulsor | Dos aros de Neon que avanzan y se abren con el cono en 0,3 s, con polvo levantado en el suelo. Muestran hasta dónde llega la onda. El Armazón levanta el brazo izquierdo, con el antebrazo vertical y el puño arriba; en cabina ocupa el tercio izquierdo de la vista. La esfera de ForceField prevista antes no se ve en una Part lisa (comprobado en Studio el 21 de diciembre de 2026) |
 | Varios | Hombro (Microcohetes, Cañón de Pulso) | En cabina, el lanzador se asoma por la esquina superior izquierda mientras el Arma está oculta, da un golpe atrás con cada disparo y se retrae fuera de la vista. En los demás Armazones, el lanzador recula sobre el hombro. El Cañón de Pulso acumula una luz en la boca mientras carga |
 | Medio | PEM | Chispas blanco azuladas; el Armazón afectado apaga sus luces de cabina un momento |
 | Medio | Dron dirigido | Dron de Parts (20 como máximo) con luz de equipo y su propia hitbox, porque se puede derribar |
-| Pesado | Escudo de placas | Placas reales de Parts que se despliegan desde el antebrazo izquierdo como un abanico mecánico |
+| Pesado | Escudo de Energía | Campo curvo semitransparente con el borde encendido, que sale del emisor, montado fijo en la cara del antebrazo izquierdo que mira al rival con el brazo levantado (`Montaje_Tactico`) (RAccess17, 22 de diciembre de 2026; antes eran placas). Va de naranja a rojo según lo que le queda y parpadea por debajo del 25 %; cada impacto enciende los paneles cercanos. El antebrazo queda paralelo al suelo y cruza el torso, y el brazo derecho recoge el Arma junto al cuerpo, con la boca hacia abajo. Las dos poses son solo de este Táctico. En cabina se dibuja más lejos y casi transparente, para no perder visibilidad |
 | Pesado | Barrera | Muro de placas y postes que se clava en el suelo, con una franja de color de equipo |
 | Pesado | Embestida | El chasis baja, los pies sueltan chispas y polvo y la cámara tiembla al impactar |
 
@@ -326,14 +326,14 @@ Los cosméticos son la mayor parte del trabajo de arte después del MVP, porque 
 
 Reglas:
 
-- Un cosmético no cambia la silueta del chasis ni la hitbox, y no tapa las piezas que el rival necesita leer (Hombro, Táctico, tipo de pierna).
+- Un cosmético no cambia la silueta del chasis ni la hitbox, y no tapa las piezas que el rival necesita leer (Hombro, Táctico, Sistema).
 - Brazos y cabinas cosméticos se ven desde la cabina en primera persona, así que son el producto estrella: cada familia de brazos necesita buena pinta vista desde dentro.
 - Pinturas animadas: `Texture` con desplazamiento animado o Neon que pulsa en las Parts `Acento`. Nunca partículas permanentes.
 - Trofeos de bahía: maquetas hechas con Parts (una pieza de un jefe derrotado, una placa de liga), 60 Parts como máximo cada uno.
 
 ## Animación
 
-El reto es que los Armazones son modulares: tres tipos de pierna (Bípedas, Digitígradas y Reforzadas) se combinan con 3 chasis de distinto tamaño, más brazos cosméticos de varias familias. Animar cada combinación a mano no escala para un desarrollador solo.
+El reto es que los Armazones son modulares: hay 3 chasis de distinto tamaño, cada uno con sus piernas, más brazos cosméticos de varias familias. Animar cada combinación a mano no escala para un desarrollador solo.
 
 | Opción | Qué hace | Por qué vale la pena | Costo |
 | --- | --- | --- | --- |
@@ -349,6 +349,7 @@ Reglas de "peso" para cualquier opción:
 - El torso llega tarde a los giros (inercia) y se inclina en los dashes.
 - El disparo empuja el brazo y un poco el torso; el arma vuelve a su sitio en unos 0.15 s. El torso y los hombros se echan atrás y giran a un lado distinto en cada disparo (`Recoil.sideOf`), con valores por arma en `Weapons` (`torsoPitch`, `torsoYaw`, `torsoShudder`), para que en ráfaga no se queden quietos.
 - Los aterrizajes y el final de un dash hunden la cadera con las rodillas, y un resorte la levanta pasándose un poco (`Logic/AirPose`).
+- **Postura de tirador** (RAccess17, 22 de diciembre de 2026, según sus referencias): quieto, el Armazón abre las piernas en A. El pie izquierdo va adelante con la rodilla doblada y el derecho, el del lado del Arma, atrás con la pierna casi estirada. Cada pierna gira entera hacia afuera, rodilla y pie juntos, y la cadera baja y se perfila. De lado conserva la postura y mueve una pierna a la vez; caminando adelante guarda un poco de ella, y al correr vuelve a la zancada normal. Vale en combate, en la vitrina y en el Hangar, y las cajas de impacto de las piernas y el torso la siguen (`GameFeel.STAND`, `Simulation/LegPose`).
 - El peso cambia con el chasis: el Ligero da pasos rápidos y cortos, el Pesado pasos lentos con más sacudida. Es el mismo sistema con parámetros distintos.
 
 El Operador a pie usa las animaciones estándar de Roblox. La herramienta `generate_animation` del MCP solo crea animaciones para avatares R15, así que no sirve para los Armazones.
@@ -404,6 +405,7 @@ Estos límites son metas iniciales para que el juego corra en un teléfono de ga
 | --- | --- | --- |
 | Chasis (torso y cabina) | 90 (más Arma 25, Táctico 10, Hombro 15) | 1 luz (cabina) |
 | Piernas (par) | 60 | Sin luces |
+| Sistema | 10 | Sin luces |
 | Brazo cosmético (cada uno) | 25 | Partículas solo al disparar |
 | Armazón completo | 250, más 150 de cabina interior que solo ve su piloto | 2 luces, sin sombras propias |
 | Base común completa (6 bahías) | 5,000 | 20 luces; la bahía es un modelo repetido |

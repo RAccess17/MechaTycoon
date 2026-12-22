@@ -53,6 +53,7 @@ type Rocket = {
 	position: Vector3,
 	direction: Vector3,
 	left: number, -- studs of flight left
+	velocity: Vector3?, -- a lobbed shell's (Weapons.Arc); its direction follows it
 }
 
 -- Who turns back a projectile of `owner` at `position`, and which way.
@@ -65,7 +66,7 @@ local announce: { Rocket } = {}
 local steppedAt: number? = nil
 
 -- Where a rocket's target is now, or nil once there is nothing left to follow.
-local function targetPoint(target: Target): Vector3?
+local function targetPoint(target: Target, from: Vector3): Vector3?
 	if target.enemy then
 		return EnemyService.positionOf(target.enemy)
 	end
@@ -74,7 +75,9 @@ local function targetPoint(target: Target): Vector3?
 		return nil
 	end
 	local frame = Frames.of(player)
-	return frame and frame.PrimaryPart and Frames.chest(frame.PrimaryPart)
+	local root = frame and frame.PrimaryPart
+	-- One that camouflages itself on the way is lost.
+	return if root and not FrameSimulation.hides(root, from) then Frames.chest(root) else nil
 end
 
 function RocketService.launch(
@@ -85,7 +88,8 @@ function RocketService.launch(
 	origin: Vector3,
 	direction: Vector3,
 	projectile: Weapons.Projectile,
-	target: Target?
+	target: Target?,
+	velocity: Vector3? -- of a lobbed shell
 )
 	if math.abs(direction.Magnitude - 1) > 0.01 then
 		return
@@ -102,8 +106,9 @@ function RocketService.launch(
 		position = origin,
 		direction = direction,
 		left = projectile.range,
+		velocity = velocity,
 	}
-	local turn, point = projectile.turn, target and targetPoint(target)
+	local turn, point = projectile.turn, target and targetPoint(target, origin)
 	if turn and point then
 		local d = point - origin
 		local off = Ability.angleOff(direction.X, direction.Y, direction.Z, d.X, d.Y, d.Z)
@@ -143,7 +148,7 @@ local function steer(rocket: Rocket, dt: number)
 	if target == nil or rocket.projectile.turn == nil then
 		return
 	end
-	local point = targetPoint(target)
+	local point = targetPoint(target, rocket.position)
 	local toward = point and point - rocket.position
 	if toward == nil or toward.Magnitude < 1e-3 then
 		rocket.target = nil -- flies on straight
@@ -169,6 +174,7 @@ local function deflect(rocket: Rocket)
 	end
 	rocket.owner = by
 	rocket.direction = direction
+	rocket.velocity = nil
 	rocket.target = nil
 	rocket.left = rocket.projectile.range
 	if rocket.shooter.Parent then
@@ -189,7 +195,15 @@ local function fly(rocket: Rocket, dt: number, sight: RaycastParams): Vector3?
 	deflect(rocket)
 	steer(rocket, dt)
 	local from, direction = rocket.position, rocket.direction
+	local arc, velocity = rocket.projectile.arc, rocket.velocity
 	local length = math.min(rocket.projectile.rocket.speed * dt, rocket.left)
+	if arc and velocity then
+		local step = velocity * dt - Vector3.new(0, arc.gravity * dt * dt / 2, 0)
+		rocket.velocity = velocity - Vector3.new(0, arc.gravity * dt, 0)
+		length = math.min(step.Magnitude, rocket.left)
+		direction = if step.Magnitude > 1e-6 then step.Unit else direction
+		rocket.direction = direction
+	end
 	if length > 0 then
 		local world = Workspace:Raycast(from, direction * length, sight)
 		local worldDistance = if world then (world.Position - from).Magnitude else math.huge
@@ -220,7 +234,8 @@ local function step()
 				Shot = rocket.shot,
 				Index = rocket.index,
 				Origin = rocket.position,
-				Direction = rocket.direction,
+				-- A shell's is its velocity, not a unit: what its screens need to draw the arc.
+				Direction = rocket.velocity or rocket.direction,
 				Target = target and target.player,
 				Enemy = target and target.enemy,
 			})

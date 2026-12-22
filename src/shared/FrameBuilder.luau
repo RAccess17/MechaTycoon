@@ -8,11 +8,12 @@
 -- is its pivot and its box for the validator; once assembled it does not collide or weigh
 -- (decided by RAccess17 on 2026-12-14).
 --
--- Sockets: legs stand on the ground under the movement Root; the chassis fits its
+-- Sockets: the chassis's own legs stand on the ground under the movement Root; the chassis fits its
 -- Anclaje_Piernas onto the legs' Montaje; each arm's Montaje goes on Anclaje_BrazoD /
 -- Anclaje_BrazoI through a Motor6D (the arm will turn to aim); the weapon's Montaje goes on
 -- the right hand's Agarre, the Tactical's on the left forearm's Montaje_Tactico and the
--- Shoulder's on the chassis's Anclaje_Hombro. One without a model yet is a code-built box.
+-- Shoulder's on the chassis's Anclaje_Hombro. One of these two without a model yet is a code-built
+-- box. The System, if any, goes on the chassis's Anclaje_Sistema.
 --
 -- The server builds the Frames that deploy and the ones on show in the bays; the client builds the
 -- one the Hangar previews, with this same code.
@@ -24,6 +25,7 @@ local ArmPose = require(ReplicatedStorage.Shared.Simulation.ArmPose)
 local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
 local Frames = require(ReplicatedStorage.Shared.Frames)
 local HitZones = require(ReplicatedStorage.Shared.Data.HitZones)
+local LegPose = require(ReplicatedStorage.Shared.Simulation.LegPose)
 local MechaParts = require(ReplicatedStorage.Shared.Data.MechaParts)
 local Paint = require(ReplicatedStorage.Shared.Data.Paint)
 local ShotGroups = require(ReplicatedStorage.Shared.Simulation.ShotGroups)
@@ -150,7 +152,17 @@ local function rideArmBoxes(frame: Model, chassis: Model, legsRoot: BasePart)
 				joint:Destroy()
 			end
 		end
-		weld(carrier, box)
+		if carrier == legsRoot then
+			-- A joint: each client leans it with the stance (LegsController), as the server does.
+			local joint = Instance.new("Motor6D")
+			joint.Name = `{box.Name}Mount`
+			joint.Part0 = legsRoot
+			joint.Part1 = box
+			joint.C0 = legsRoot.CFrame:ToObjectSpace(box.CFrame)
+			joint.Parent = legsRoot
+		else
+			weld(carrier, box)
+		end
 	end
 end
 
@@ -195,9 +207,8 @@ end
 -- Returns the unparented Frame model, or why it could not be built.
 function FrameBuilder.build(spec: Spec): (Model?, string?)
 	local chassisData = MechaParts[spec.slots.Chassis]
-	local legsData = MechaParts[spec.slots.Legs]
 	local weaponData = MechaParts[spec.slots.Weapon]
-	if chassisData == nil or legsData == nil or weaponData == nil or chassisData.arms == nil then
+	if chassisData == nil or weaponData == nil or chassisData.arms == nil or chassisData.legs == nil then
 		return nil, "unknown parts in the build"
 	end
 	local arms = chassisData.arms :: { right: string, left: string }
@@ -229,7 +240,7 @@ function FrameBuilder.build(spec: Spec): (Model?, string?)
 	body.Parent = frame
 	weld(root, body)
 
-	local legs, legsProblem = clonePart(legsData.model, "Legs", frame)
+	local legs, legsProblem = clonePart(chassisData.legs :: string, "Legs", frame)
 	local chassis, chassisProblem = clonePart(chassisData.model, "Chassis", frame)
 	local armR, armRProblem = clonePart(`MechaParts/Arms/{arms.right}`, "ArmR", frame)
 	local armL, armLProblem = clonePart(`MechaParts/Arms/{arms.left}`, "ArmL", frame)
@@ -239,6 +250,10 @@ function FrameBuilder.build(spec: Spec): (Model?, string?)
 		frame:Destroy()
 		return nil, problem
 	end
+
+	-- What the body carries is drawn at its size.
+	local size = chassisData.armScale or 1
+	weapon:ScaleTo(size)
 
 	-- Legs: the bottom of their Root box is the ground.
 	local legsRoot = legs.PrimaryPart :: BasePart
@@ -284,10 +299,10 @@ function FrameBuilder.build(spec: Spec): (Model?, string?)
 		local data = MechaParts[spec.slots[name]]
 		local model = if data and asset(data.model) then clonePart(data.model, name, frame) else nil
 		if model then
+			model:ScaleTo(size)
 			fit(model, "Montaje", socket.WorldCFrame)
 			local carrier, modelRoot = socket.Parent :: BasePart, model.PrimaryPart :: BasePart
-			-- Joints, so each client can turn the Tactical toward the rival as the arm comes up, and
-			-- raise the launcher and kick it back as it fires (MechaFx).
+			-- Joints, so each client can raise the launcher and kick it back as it fires (MechaFx).
 			local mount = Instance.new("Motor6D")
 			mount.Name = `{name}Mount`
 			mount.Part0 = carrier
@@ -299,6 +314,16 @@ function FrameBuilder.build(spec: Spec): (Model?, string?)
 		else
 			placeholder(name, socket).Parent = frame
 		end
+	end
+
+	-- The System shows on the lower back, so a rival who gets behind can tell which one it is.
+	local system = MechaParts[spec.slots.System]
+	local systemModel = if system then clonePart(system.model, "System", frame) else nil
+	if systemModel then
+		systemModel:ScaleTo(size)
+		fit(systemModel, "Montaje", findAttachment(chassis, "Anclaje_Sistema").WorldCFrame)
+		weld(chassisRoot, systemModel.PrimaryPart :: BasePart)
+		table.insert(models, systemModel)
 	end
 
 	for _, model in models do
@@ -366,7 +391,7 @@ function FrameBuilder.build(spec: Spec): (Model?, string?)
 	manager.ActiveController = ground
 	manager.Parent = frame
 
-	root:SetAttribute(Attr.Legs, spec.slots.Legs)
+	root:SetAttribute(Attr.System, spec.slots.System)
 	root:SetAttribute(Attr.Chassis, spec.slots.Chassis)
 	root:SetAttribute(Attr.Weight, spec.weight)
 	root:SetAttribute(Attr.Weapon, spec.slots.Weapon)
@@ -385,7 +410,8 @@ function FrameBuilder.build(spec: Spec): (Model?, string?)
 	return frame, nil
 end
 
--- Holds the weapon in both hands, as Rest does in combat (Simulation/ArmPose). Nothing animates a
+-- Holds the weapon in both hands, as Rest does in combat (Simulation/ArmPose), and stands as a shooter
+-- (Simulation/LegPose). Nothing animates a
 -- statue, and a joint's Transform does not replicate, so the pose is written into the joints' C0.
 local function holdWeapon(frame: Model)
 	local rig = ArmPose.read(frame)
@@ -394,6 +420,11 @@ local function holdWeapon(frame: Model)
 	end
 	for _, name in ArmPose.ARMS do
 		ArmPose.apply(rig, name, ArmPose.bones(rig, name, 0, 0))
+	end
+	local legs = frame:FindFirstChild("Legs")
+	local data = MechaParts[(frame.PrimaryPart :: BasePart):GetAttribute(Attr.Chassis) :: string]
+	if legs and legs:IsA("Model") and data and data.chassisClass then
+		LegPose.stand(legs, rig.waist, data.chassisClass)
 	end
 	for _, joint in frame:GetDescendants() do
 		if joint:IsA("Motor6D") then

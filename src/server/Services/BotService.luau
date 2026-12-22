@@ -194,7 +194,7 @@ local function chooseRival(bot: Bot, eye: Vector3): (Player?, boolean)
 	local best: Player?, bestSeen, bestDistance = nil, false, math.huge
 	for _, player in Players:GetPlayers() do
 		local root = if Teams.allies(bot.pilot, player) then nil else rivalRoot(player)
-		if root == nil then
+		if root == nil or FrameSimulation.hides(root, eye) then
 			continue
 		end
 		local toward = root.Position - eye
@@ -236,6 +236,7 @@ local function think(bot: Bot, root: BasePart)
 	local look = bot.hands.look.LookVector
 	local toward = other and aimPoint(root, eye, other) - eye
 	local shoulder = Abilities[bot.slots.Shoulder]
+	local held = Weapons[root:GetAttribute(Attr.Weapon) :: string]
 	local hands = BotBrain.think(
 		mode(),
 		bot.memory,
@@ -243,9 +244,14 @@ local function think(bot: Bot, root: BasePart)
 			clock = time() - bot.bornAt,
 			distance = toward and toward.Magnitude,
 			visible = sees,
+			close = held ~= nil and held.maxRange < Bots.FIGHT.closeReach,
 			off = if toward then Ability.angleOff(look.X, look.Y, look.Z, toward.X, toward.Y, toward.Z) else math.pi,
 			reacted = bot.seenSince ~= nil and time() - bot.seenSince >= Enemies.FAIR.reaction[THREAT],
 			tacticalReady = number(root, Attr.TacCd) <= 0,
+			guard = FrameSimulation.guardOf(root) ~= nil,
+			cloak = FrameSimulation.cloakOf(root) ~= nil,
+			cloaked = number(root, Attr.Cloak) > 0,
+			guarding = FrameSimulation.guarding(root),
 			shoulderReady = number(root, Attr.ShoCd) <= 0 and not FrameSimulation.shoulderBusy(root),
 			shoulderLocks = shoulder ~= nil and shoulder.salvo ~= nil and shoulder.salvo.lock ~= nil,
 			lock = if rival then AbilityService.lockOn(bot.pilot, rival) else 0,
@@ -269,7 +275,7 @@ end
 -- Turns the bot's look toward its rival, as fast as it may. The dummies keep looking their way.
 local function turn(bot: Bot, root: BasePart, dt: number)
 	local now = mode()
-	local rival = if now == "Shoot" or now == "Fight" then bot.rival else nil
+	local rival = if now == "Shoot" or now == "Guard" or now == "Fight" then bot.rival else nil
 	local other = rival and rivalRoot(rival)
 	local eye = FrameSimulation.eye(root)
 	local want = if other then CFrame.lookAt(eye, aimPoint(root, eye, other)).Rotation else bot.home.Rotation

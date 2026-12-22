@@ -53,7 +53,7 @@ function Loot.credits(mission: Mission): number
 	return math.floor(earned * Economy.LOSS_SHARE + 0.5)
 end
 
--- Whether a chassis the Operator owns can carry the part. Chassis, legs and weapons always can.
+-- Whether a chassis the Operator owns can carry the part. Chassis and Systems always can.
 local function usable(partId: string, part: MechaParts.Part, owned: { [string]: true }, parts: Parts): boolean
 	if not table.find(BuildRules.CHASSIS_FILTERED_SLOTS, part.slot) then
 		return true

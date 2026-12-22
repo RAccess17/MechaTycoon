@@ -9,23 +9,29 @@ local Bots = require("../Data/Bots")
 local BotBrain = {}
 
 -- Still: a dummy. Strafe: a dummy that walks from side to side. Shoot: stands and fires. Fight:
--- everything a player does.
-export type Mode = "Still" | "Strafe" | "Shoot" | "Fight"
-BotBrain.MODES = table.freeze({ "Still", "Strafe", "Shoot", "Fight" }) :: { Mode }
+-- everything a player does. Guard: stands and uses its Tactical whenever it is ready.
+export type Mode = "Still" | "Strafe" | "Shoot" | "Guard" | "Fight"
+BotBrain.MODES = table.freeze({ "Still", "Strafe", "Shoot", "Guard", "Fight" }) :: { Mode }
 
 export type Memory = {
 	side: number, -- -1 or 1: the way it strafes
 	sideLeft: number, -- seconds until it turns the other way
 	dashIn: number, -- seconds until it may dash
+	guardLeft: number, -- seconds it still wants its energy shield up
 }
 
 export type Sense = {
 	clock: number, -- seconds since it stood up
 	distance: number?, -- studs to its rival; nil with none
 	visible: boolean,
+	close: boolean, -- its weapon only works up close
 	off: number, -- radians from its aim to the rival
 	reacted: boolean, -- it has seen the rival for its reaction time
 	tacticalReady: boolean,
+	guard: boolean, -- its Tactical is an energy shield, held up
+	guarding: boolean, -- and it is up now
+	cloak: boolean, -- its Tactical is a camouflage
+	cloaked: boolean, -- and it is on, or coming on
 	shoulderReady: boolean,
 	shoulderLocks: boolean, -- its Shoulder part guides on a lock
 	lock: number, -- 0 to 1
@@ -43,7 +49,7 @@ export type Hands = {
 }
 
 function BotBrain.new(): Memory
-	return { side = 1, sideLeft = 0, dashIn = Bots.FIGHT.dashMin }
+	return { side = 1, sideLeft = 0, dashIn = Bots.FIGHT.dashMin, guardLeft = 0 }
 end
 
 local function still(): Hands
@@ -62,8 +68,14 @@ function BotBrain.think(mode: Mode, memory: Memory, sense: Sense, dt: number, ro
 		hands.moveX = if turn % 2 == 0 then 1 else -1
 		return hands
 	end
+	if mode == "Guard" then
+		hands.tactical = sense.guarding or sense.tacticalReady
+		return hands
+	end
 	local fight = Bots.FIGHT
 	local distance = sense.distance
+	local near = if sense.close then fight.closeNear else fight.near
+	local far = if sense.close then fight.closeFar else fight.far
 	local may = distance ~= nil and sense.visible and sense.reacted
 	hands.fire = may and sense.off <= fight.aimed
 	if mode == "Shoot" then
@@ -80,19 +92,34 @@ function BotBrain.think(mode: Mode, memory: Memory, sense: Sense, dt: number, ro
 		return hands -- nobody to fight: waits
 	end
 	hands.moveX = memory.side
-	hands.moveY = if not sense.visible or distance > fight.far then 1 elseif distance < fight.near then -1 else 0
+	hands.moveY = if not sense.visible or distance > far then 1 elseif distance < near then -1 else 0
 	-- It runs only to close a long way: running takes its weapon down.
 	hands.run = distance > fight.runFrom or not sense.visible
 	if hands.run then
 		hands.moveX = 0
 		hands.fire = false
 	end
+	if sense.cloaked then
+		-- It goes around its rival, running, and shoots only once seen again.
+		hands.moveX, hands.run, hands.fire = memory.side, true, false
+		return hands
+	end
 	if memory.dashIn <= 0 and (sense.incoming or sense.visible) then
 		hands.dash = true
 		memory.dashIn = fight.dashMin + (fight.dashMax - fight.dashMin) * roll()
 	end
+	if sense.guard then
+		memory.guardLeft = if sense.incoming then fight.guard else math.max(0, memory.guardLeft - dt)
+		hands.tactical = memory.guardLeft > 0 and (sense.guarding or sense.tacticalReady)
+		if hands.tactical then
+			hands.fire, hands.run = false, false
+			return hands
+		end
+	end
 	if may then
-		hands.tactical = sense.tacticalReady and (sense.incoming or distance <= fight.repulse)
+		hands.tactical = not sense.guard
+			and sense.tacticalReady
+			and (sense.incoming or (if sense.cloak then distance >= fight.near / 2 else distance <= fight.repulse))
 		hands.shoulder = sense.shoulderReady
 			and not hands.tactical
 			and (if sense.shoulderLocks then sense.lock >= 1 else sense.off <= fight.aimed)

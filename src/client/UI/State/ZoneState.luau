@@ -28,8 +28,10 @@ ZoneState.room = Charm.atom({
 } :: Room)
 
 -- The picks: what the next bot carries, and the aids drawn on this screen only.
+ZoneState.chassis = Charm.atom("chassis_medium_osric")
 ZoneState.weapon = Charm.atom("rifle_assault_kestrel")
 ZoneState.shoulder = Charm.atom("sh_microrockets")
+ZoneState.system = Charm.atom("sys_supercapacitors") -- empty for none
 ZoneState.boxes = Charm.atom(false) -- draw every Frame's hitboxes
 ZoneState.log = Charm.atom(false) -- a system line for each hit
 

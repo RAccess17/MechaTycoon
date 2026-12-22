@@ -99,7 +99,7 @@ Fuera del MVP: PvP, consola, clanes, intercambio entre jugadores y cualquier mon
 
 El look "vibecodeado" viene de usar lo que Roblox da por defecto. Estas reglas lo evitan sin salir del estilo de Parts:
 
-- **Silueta por clase de parte.** Piernas Bípedas, Digitígradas o Reforzadas; chasis Ligero, Medio y Pesado. Cada combinación se distingue a 100 studs.
+- **Silueta por clase de parte.** Chasis Ligero, Medio y Pesado, cada uno con sus piernas. Cada uno se distingue a 100 studs.
 - **Kitbash con Parts.** Pistones, cables (Beams y RopeConstraints), placas con bisel, luces Neon pequeñas como acento, nunca superficies enteras de Neon.
 - **Materiales propios.** MaterialVariants en MaterialService (metal gastado, placa industrial, pintura descascarada) en lugar de los materiales de serie.
 - **Paleta propia.** Gris acero, naranja de seguridad y un color de equipo; nada de verde lima ni azul brillante de serie.

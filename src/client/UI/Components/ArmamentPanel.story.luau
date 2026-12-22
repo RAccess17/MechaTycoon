@@ -62,13 +62,20 @@ return {
 				)
 			),
 			LastRound = row(
-				0.33,
+				0.25,
 				e(
 					ArmamentPanel,
 					{ scale = 1, name = "Rifle de Asalto", ammo = 1, magazine = 40, reload = 0, reloadTime = 2 }
 				)
 			),
-			Reloading = row(0.66, e(Reloading)),
+			Reloading = row(0.5, e(Reloading)),
+			Large = row(
+				0.75,
+				e(
+					ArmamentPanel,
+					{ scale = 1, name = "Minigun", ammo = 74, magazine = 120, reload = 0, reloadTime = 4.5 }
+				)
+			),
 		})
 	end,
 }

@@ -1,6 +1,7 @@
 --!strict
 -- What the cockpit HUD shows about hits, as Charm atoms. Only the server's Hit event fills them
--- (WeaponController): the UI reads, never decides.
+-- (WeaponController), but for the pellets, which this screen throws and marks at once: the UI reads,
+-- never decides.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -29,6 +30,12 @@ export type SystemLine = { id: number, prefix: string, text: string, alarm: bool
 -- fall), and when it deploys again.
 export type Down = { by: string?, at: number, respawnAt: number }
 
+-- Where each pellet of this player's last shotgun shot went, radians off the crosshair (right and up),
+-- and what it met on this screen. The hit marker still waits for the server.
+export type Pellet = { x: number, y: number, hit: boolean, weakSpot: boolean }
+export type Pellets = { at: number, list: { Pellet } }
+
+CombatFeedback.pellets = Charm.atom(nil :: Pellets?)
 CombatFeedback.hitConfirm = Charm.atom(nil :: HitConfirm?)
 CombatFeedback.zoneHit = Charm.atom(nil :: ZoneHit?)
 CombatFeedback.killConfirm = Charm.atom(nil :: number?) -- os.clock() of this player's last kill
@@ -64,6 +71,10 @@ CombatFeedback.damageMarks = Charm.atom({} :: { DamageMark })
 
 function CombatFeedback.confirmHit(weakSpot: boolean)
 	CombatFeedback.hitConfirm({ at = os.clock(), weakSpot = weakSpot })
+end
+
+function CombatFeedback.markPellets(list: { Pellet })
+	CombatFeedback.pellets({ at = os.clock(), list = list })
 end
 
 function CombatFeedback.markZone(zone: HitZones.Zone)

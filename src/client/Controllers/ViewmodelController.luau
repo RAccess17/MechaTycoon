@@ -63,6 +63,7 @@ type Launcher = {
 	offsets: { CFrame }, -- from the launcher's Root
 	boca: Vector3?, -- in its Root's space
 	tubes: { [string]: Vector3 }, -- the mouth of each of its tubes, by name
+	scale: number, -- the body's (MechaParts' armScale): it is drawn that much nearer, so it looks the same
 	shown: boolean,
 }
 
@@ -141,7 +142,7 @@ local function clear()
 end
 
 -- A copy of the Frame's launcher, out of the world until it is shown.
-local function buildLauncher(character: Model): Launcher?
+local function buildLauncher(character: Model, scale: number): Launcher?
 	local source = character:FindFirstChild("Shoulder")
 	local sourceRoot = source and source:IsA("Model") and source.PrimaryPart
 	if source == nil or not sourceRoot then
@@ -175,10 +176,11 @@ local function buildLauncher(character: Model): Launcher?
 	-- The arm that holds it: two struts, an elbow and a piston, up and out of the view.
 	local arm = WeaponPoses.LAUNCHER_VIEW.arm
 	local function point(p: { x: number, y: number, z: number }): Vector3
-		return Vector3.new(p.x, p.y, p.z)
+		return Vector3.new(p.x, p.y, p.z) * scale
 	end
 	local from, elbow, to = point(arm.from), point(arm.elbow), point(arm.to)
-	local aside = Vector3.new(0, 0, arm.width)
+	local thick = arm.width * scale
+	local aside = Vector3.new(0, 0, thick)
 	local function strut(a: Vector3, b: Vector3, width: number, color: Color3)
 		local part = Instance.new("Part")
 		part.Anchored = true
@@ -194,23 +196,25 @@ local function buildLauncher(character: Model): Launcher?
 		local offset: CFrame = CFrame.lookAt(a:Lerp(b, 0.5), b)
 		table.insert(offsets, offset)
 	end
-	strut(from, elbow, arm.width, ARM_STEEL)
-	strut(elbow, to, arm.width, ARM_STEEL)
-	strut(elbow - aside * 0.8, elbow + aside * 0.8, arm.width * 1.5, ARM_JOINT)
-	strut(from + aside, elbow:Lerp(to, 0.35) + aside, arm.width * 0.4, ARM_PISTON)
+	strut(from, elbow, thick, ARM_STEEL)
+	strut(elbow, to, thick, ARM_STEEL)
+	strut(elbow - aside * 0.8, elbow + aside * 0.8, thick * 1.5, ARM_JOINT)
+	strut(from + aside, elbow:Lerp(to, 0.35) + aside, thick * 0.4, ARM_PISTON)
 	return {
 		model = model,
 		parts = parts,
 		offsets = offsets,
 		boca = if boca and boca:IsA("Attachment") then boca.Position else nil,
 		tubes = tubes,
+		scale = scale,
 		shown = false,
 	}
 end
 
 local function build(character: Model): View?
 	local vista = character.PrimaryPart and character.PrimaryPart:FindFirstChild("Vista")
-	if not (vista and vista:IsA("Attachment") and ArmPose.read(character)) then
+	local rig = ArmPose.read(character)
+	if not (vista and vista:IsA("Attachment") and rig) then
 		return nil -- not all of the Frame has replicated yet: next frame
 	end
 	-- A character is not Archivable: Clone would return nil.
@@ -255,16 +259,19 @@ local function build(character: Model): View?
 	for _, name in HIDDEN do
 		hide(copy:FindFirstChild(name))
 	end
-	local shift = WeaponPoses.VIEW_SHOULDERS
-	for _, side in { { "ArmR", "ShoulderR", -1 }, { "ArmL", "ShoulderL", 1 } } do
-		local arm = copy:FindFirstChild(side[1] :: string)
+	local shoulders = rig.hold.viewShoulders
+	for _, side in { "R", "L" } do
+		local shift = if side == "R" then shoulders.right else shoulders.left
+		local arm = copy:FindFirstChild(`Arm{side}`)
 		local visual = arm and arm:FindFirstChild("Visual")
 		for _, shell in HIDDEN_SHELLS do
 			hide(visual and visual:FindFirstChild(shell))
 		end
-		local joint = copy:FindFirstChild(side[2] :: string, true)
+		local joint = copy:FindFirstChild(`Shoulder{side}`, true)
 		if joint and joint:IsA("Motor6D") then
-			joint.C0 += Vector3.new(shift.inward * (side[3] :: number), shift.y, shift.z)
+			local from = joint.C0.Position
+			local out = shift.out * rig.scale * (if side == "R" then 1 else -1)
+			joint.C0 += Vector3.new(out - from.X, shift.y * rig.scale, shift.z * rig.scale)
 		end
 	end
 	local links = linksOf(copy, root)
@@ -283,7 +290,7 @@ local function build(character: Model): View?
 		links = links,
 		parts = parts,
 		cframes = cframes,
-		launcher = buildLauncher(character),
+		launcher = buildLauncher(character, rig.scale),
 	}
 end
 
@@ -371,10 +378,11 @@ function ViewmodelController.placeLauncher(out: number, kick: number)
 		return
 	end
 	local view = WeaponPoses.LAUNCHER_VIEW
-	local half = view.depth * math.tan(math.rad(camera.FieldOfView) / 2)
+	local depth = view.depth * launcher.scale
+	local half = depth * math.tan(math.rad(camera.FieldOfView) / 2)
 	local size = camera.ViewportSize
-	local at = Vector3.new(half * size.X / math.max(size.Y, 1) * view.right, half * view.up, -view.depth)
-	local away = Vector3.new(view.hidden.x, view.hidden.y, view.hidden.z) * (1 - out)
+	local at = Vector3.new(half * size.X / math.max(size.Y, 1) * view.right, half * view.up, -depth)
+	local away = Vector3.new(view.hidden.x, view.hidden.y, view.hidden.z) * (launcher.scale * (1 - out))
 	launcherAt = camera.CFrame
 		* CFrame.lookAt(at, Vector3.new(0, 0, -view.converge))
 		* CFrame.new(away + Vector3.new(0, 0, kick))

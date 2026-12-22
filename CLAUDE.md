@@ -95,13 +95,13 @@ snapshots/    copias del place para syncback (ignorado)
 
 **HUD de cabina:** sigue el mock-up final (`docs/mockups/hud-cabina.html`). Visión de máquina: cada caja, número o etiqueta corresponde a un dato real; lo que no comunica nada se quita. Poca carga visual: RAccess17 prefiere quitar lo que sobra. Nada de hologramas cian ni de IA compañera hablando.
 
-**Modelos y mundo:** tono "maquinaria de obra militar"; paleta propia (`#4A4F55`, `#D9A43A`, `#FF8A3D`), nunca colores de serie (Bright blue, Lime green, Really red); MaterialVariants propias; Neon ≤ 5 % de la superficie; transparencia solo 0 o 1; asimetría controlada; cada pieza visible "hace algo"; sin copias 1:1 de un mecha conocido.
+**Modelos y mundo:** tono "maquinaria de obra militar"; paleta propia (`#4A4F55`, `#D9A43A`, `#FF8A3D`), nunca colores de serie (Bright blue, Lime green, Really red); MaterialVariants propias; Neon ≤ 5 % de la superficie; asimetría controlada; cada pieza visible "hace algo"; sin copias 1:1 de un mecha conocido.
 
 ## Fases
 
 Detalle y criterios de salida en `docs/fases.md`. Trabaja solo en la fase actual.
 
 - **Fase 0 (cerrada el 21 de diciembre de 2026):** toolchain completa, cargadores, DataService, Armazón gris con Server Authority (caminar, correr, dash, dash en carrera, salto, Rifle validado con rebobinado), cámara en cabina, game feel. Salida: dash simultáneo a 150 ms sin tirones, 8 Armazones a 45 FPS en móvil, RAccess17 dice que se siente bien. Si Server Authority falla, se pasa al modelo clásico y se avisa a RAccess17.
-- **Fase 1 (MVP, actual):** base con 6 bahías, Hangar, Taller, 15 piezas, Defensa del Relé de 10 oleadas, botín y planos, HUD y UI. PC y móvil.
+- **Fase 1 (MVP, actual):** base con 6 bahías, Hangar, Taller, 16 piezas, Defensa del Relé de 10 oleadas, botín y planos, HUD y UI. PC y móvil.
 - **Fase 2:** place Arena, Desgaste / Todos contra todos / duelos, MMR y Puntos de Liga, racha, Ajustes, cosméticos, mando y consola, monetización inicial.
 - **Fase 3:** Núcleos, contratos, Incursión, jefes. **Fase 4:** temporadas y pase.

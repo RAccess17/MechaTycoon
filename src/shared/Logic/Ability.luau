@@ -55,9 +55,10 @@ function Ability.reach(current: number, busy: boolean, dt: number): number
 	return math.clamp(current + (if busy then dt / Ability.RAISE_TIME else -dt / Ability.LOWER_TIME), 0, 1)
 end
 
--- How ready it is, 0 just used to 1 ready.
-function Ability.readiness(cooldown: number, ability: Abilities.Ability): number
-	return if ability.cooldown > 0 then 1 - math.clamp(cooldown / ability.cooldown, 0, 1) else 1
+-- How ready it is, 0 just used to 1 ready. `scale` is what the Frame's System does to its cooldown.
+function Ability.readiness(cooldown: number, ability: Abilities.Ability, scale: number): number
+	local full = ability.cooldown * scale
+	return if full > 0 then 1 - math.clamp(cooldown / full, 0, 1) else 1
 end
 
 -- Speed of a shove with `left` of its time to go: it starts at twice the mean and falls evenly to

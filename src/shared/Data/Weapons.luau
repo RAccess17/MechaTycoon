@@ -17,7 +17,15 @@ export type Weapon = {
 	-- Projectile weapons only (docs/combate-controles.md, "Proyectiles"): the server flies the
 	-- rocket and decides the explosion. Their falloff fields stay flat: the blast has its own.
 	rocket: Rocket?,
+	spin: Spin?, -- rotary weapons only
+	-- Shotguns only: rays thrown at once, spread evenly over the cone. `damage` is each one's.
+	pellets: number?,
 }
+
+-- Turning barrels: holding the trigger takes them to speed in `up` seconds, and only then do they
+-- fire; let go, they stop in `down`, so a short pause costs only part of the wait. They turn one
+-- barrel per shot.
+export type Spin = { read up: number, read down: number, read barrels: number }
 
 -- A rocket flies straight at `speed` until it meets the world or a Frame, or `maxRange`. Its
 -- explosion ignores zones (x1.0): `damage` at the center, falling linearly to `edge` times that
@@ -34,6 +42,15 @@ export type Rocket = {
 -- leaves it turning at most `turn` radians per second for the rest of its flight.
 export type Shake = { read window: number, read turn: number }
 
+-- A lobbed shell (Logic/Arc): it goes to a point the pilot aims at, up to `reach` studs away, over what
+-- is between.
+export type Arc = {
+	read gravity: number, -- studs/s²
+	read time: number, -- seconds of flight to a point at its feet
+	read perStud: number, -- more for each stud away
+	read reach: number,
+}
+
 -- One projectile as the server flies it, from a weapon or a Shoulder part (Data/Abilities).
 export type Projectile = {
 	read damage: number, -- at the center of its blast
@@ -43,6 +60,7 @@ export type Projectile = {
 	read turn: number?,
 	read turnMax: number?,
 	read shake: Shake?,
+	read arc: Arc?, -- nil flies straight; turned back by a Repulsor, it does from there
 	read rocket: Rocket,
 }
 
@@ -113,6 +131,56 @@ local Weapons: { [string]: Weapon } = {
 			edge = 0.3,
 			self = 0.25,
 		}),
+	},
+	-- The Light's own (RAccess17, 2026-12-22): two barrels, then a reload it spends moving. Starting
+	-- values: 500 a shot with every pellet, 7.3 s for a Medium's front torso at the end of its cone, and
+	-- next to nothing from afar.
+	shotgun_double_kestrel = {
+		damage = 50,
+		fireRate = 3,
+		magazine = 2,
+		reloadTime = 2,
+		falloffStart = 30,
+		falloffEnd = 90,
+		falloffMin = 0.2,
+		maxRange = 140,
+		spread = 5,
+		recoil = table.freeze({
+			kickBack = 1.5,
+			kickPitch = 9,
+			cameraPush = 0.3,
+			cameraRoll = 1,
+			recover = 0.3,
+			torsoPitch = 3.5,
+			torsoYaw = 4,
+			torsoShudder = 1.5,
+		}),
+		pellets = 10,
+	},
+	-- The Heavy's own (RAccess17, 2026-12-22). Starting values: inside the same 7 to 9 s against a
+	-- Medium's front torso, all of it in one magazine (112 shots, 7.4 s, plus the spin up), but only
+	-- up close: it loses damage from 80 studs on, and its cone is over twice the Rifle's.
+	minigun_heavy_vardek = {
+		damage = 36,
+		fireRate = 15,
+		magazine = 120,
+		reloadTime = 4.5,
+		falloffStart = 80,
+		falloffEnd = 220,
+		falloffMin = 0.4,
+		maxRange = 260,
+		spread = 1.4,
+		recoil = table.freeze({
+			kickBack = 0.2,
+			kickPitch = 0.8,
+			cameraPush = 0.05,
+			cameraRoll = 0.2,
+			recover = 0.1,
+			torsoPitch = 0.7,
+			torsoYaw = 0.8,
+			torsoShudder = 0.8,
+		}),
+		spin = table.freeze({ up = 0.7, down = 1.2, barrels = 6 }),
 	},
 }
 

@@ -24,6 +24,7 @@ local FrameBudget = require(script.Parent.Parent.FrameBudget)
 local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
 local Frames = require(ReplicatedStorage.Shared.Frames)
 local GameFeel = require(ReplicatedStorage.Shared.Data.GameFeel)
+local GuardFxController = require(script.Parent.GuardFxController)
 local HitZones = require(ReplicatedStorage.Shared.Data.HitZones)
 local Net = require(ReplicatedStorage.Shared.Net.Client)
 local Pilots = require(ReplicatedStorage.Shared.Pilots)
@@ -32,6 +33,7 @@ local ShotGroups = require(ReplicatedStorage.Shared.Simulation.ShotGroups)
 local SoundController = require(script.Parent.SoundController)
 local Sounds = require(ReplicatedStorage.Shared.Data.Sounds)
 local Teams = require(ReplicatedStorage.Shared.Teams)
+local Weapon = require(ReplicatedStorage.Shared.Logic.Weapon)
 local Weapons = require(ReplicatedStorage.Shared.Data.Weapons)
 
 type Pilot = Pilots.Pilot
@@ -93,6 +95,46 @@ end
 
 local muzzleOf = RocketController.muzzleOf
 
+-- What a ray strikes on this screen: a Frame's pilot or an enemy's id, its zone and where.
+type Strike = { target: Pilot?, enemy: number?, seen: Vector3, zone: HitZones.Zone, at: Vector3, guard: boolean }
+
+local function strikeOf(result: RaycastResult): Strike?
+	-- Hitboxes live in <Frame>/Chassis/Hitbox/<Zone> or <Zone>_<Suffix> (ArmR_Inferior).
+	local hitbox = result.Instance
+	local folder = hitbox.Parent
+	local zone = HitZones.zoneOf(hitbox.Name)
+	if folder == nil or folder.Name ~= "Hitbox" or zone == nil then
+		return nil
+	end
+	local guard = hitbox.Name == GuardFxController.HITBOX
+	-- An enemy (EnemyService): its hitbox names it.
+	local enemyId = hitbox:GetAttribute("EnemyId")
+	if type(enemyId) == "number" then
+		local enemy = folder.Parent
+		if enemy and enemy:IsA("Model") then
+			local seen = enemy:GetPivot().Position
+			return { target = nil, enemy = enemyId, seen = seen, zone = zone, at = result.Position, guard = guard }
+		end
+		return nil
+	end
+	for _, other in Pilots.all() do
+		local frame = Frames.of(other)
+		local root = frame and frame.PrimaryPart
+		-- Friendly fire is off (Shared/Teams): an ally takes no damage, so no tint and no report.
+		if other ~= player and frame and root and hitbox:IsDescendantOf(frame) and not Teams.allies(player, other) then
+			return {
+				target = other,
+				enemy = nil,
+				seen = root.Position,
+				zone = zone,
+				at = result.Position,
+				guard = guard,
+			}
+		end
+	end
+	return nil
+end
+
 local function fireShot(character: Model, root: BasePart, shot: number)
 	local weapon = Weapons[root:GetAttribute(Attr.Weapon) :: string]
 	if weapon == nil then
@@ -104,70 +146,52 @@ local function fireShot(character: Model, root: BasePart, shot: number)
 		return
 	end
 	local camera = Workspace.CurrentCamera
-	local _, direction = FrameSimulation.shotRay(root, camera.CFrame, shot, weapon.spread)
+	local _, direction = FrameSimulation.shotRay(root, camera.CFrame, shot, Weapon.aimSpread(weapon))
 	local origin = camera.CFrame.Position
-	local result =
-		Workspace:Raycast(origin, direction * weapon.maxRange, ShotGroups.params(ShotGroups.SHOT, { character }))
-	local endPoint = if result then result.Position else origin + direction * weapon.maxRange
-
-	tracer(muzzleOf(character, origin), endPoint)
-
-	if result == nil then
-		return
-	end
-	-- Hitboxes live in <Frame>/Chassis/Hitbox/<Zone> or <Zone>_<Suffix> (ArmR_Inferior).
-	local hitbox = result.Instance
-	local folder = hitbox.Parent
-	local zone = HitZones.zoneOf(hitbox.Name)
-	if folder == nil or folder.Name ~= "Hitbox" or zone == nil then
-		return
-	end
-	-- An enemy (EnemyService): its hitbox names it.
-	local enemyId = hitbox:GetAttribute("EnemyId")
-	if type(enemyId) == "number" then
-		local enemy = folder.Parent
-		if enemy and enemy:IsA("Model") then
-			Net.ShotReport.Fire({
-				Shot = shot,
-				Origin = origin,
-				Direction = direction,
-				Target = nil,
-				Enemy = enemyId,
-				Seen = enemy:GetPivot().Position,
-				Zone = zone,
-			})
+	local muzzle = muzzleOf(character, origin)
+	local params = ShotGroups.params(ShotGroups.SHOT, { character })
+	-- One report for each one struck, whatever the pellets: the server works them out again.
+	local struck: { [any]: Strike } = {}
+	local count = weapon.pellets or 1
+	local pellets: { CombatFeedback.Pellet } = {}
+	for index = 1, count do
+		local ray = if weapon.pellets
+			then FrameSimulation.pelletRay(direction, shot, index, count, weapon.spread)
+			else direction
+		local result = Workspace:Raycast(origin, ray * weapon.maxRange, params)
+		tracer(muzzle, if result then result.Position else origin + ray * weapon.maxRange)
+		local strike = result and strikeOf(result)
+		if weapon.pellets then
+			local yaw, pitch = Weapon.pelletOffset(shot, index, count, weapon.spread)
+			-- One an energy shield stopped did no harm: it counts as a miss.
+			local hit = strike ~= nil and not strike.guard
+			local weak = strike ~= nil and strike.target ~= nil and (strike.zone == "Cockpit" or strike.zone == "Core")
+			table.insert(pellets, { x = -yaw, y = pitch, hit = hit, weakSpot = weak })
 		end
-		return
-	end
-	local target: Pilot? = nil
-	for _, other in Pilots.all() do
-		local otherFrame = Frames.of(other)
-		if other ~= player and otherFrame and hitbox:IsDescendantOf(otherFrame) then
-			target = other
+		if strike then
+			local key: any = strike.target or strike.enemy
+			struck[key] = struck[key] or strike
 		end
 	end
-	local targetCharacter = target and Frames.of(target)
-	local targetRoot = targetCharacter and targetCharacter.PrimaryPart
-	if target == nil or targetRoot == nil then
-		return
+	if #pellets > 0 then
+		CombatFeedback.markPellets(pellets)
 	end
-	-- Friendly fire is off (Shared/Teams): an ally takes no damage, so no tint and no report.
-	if Teams.allies(player, target) then
-		return
+	for _, strike in struck do
+		local target = strike.target
+		local integrity = target and target:GetAttribute("Integrity")
+		if target and type(integrity) == "number" and integrity > 0 and not strike.guard then
+			tint(target, strike.zone, strike.zone == "Cockpit" or strike.zone == "Core", strike.at)
+		end
+		Net.ShotReport.Fire({
+			Shot = shot,
+			Origin = origin,
+			Direction = direction,
+			Target = target,
+			Enemy = strike.enemy,
+			Seen = strike.seen,
+			Zone = strike.zone,
+		})
 	end
-	local integrity = target:GetAttribute("Integrity")
-	if type(integrity) == "number" and integrity > 0 then
-		tint(target, zone, zone == "Cockpit" or zone == "Core", result.Position)
-	end
-	Net.ShotReport.Fire({
-		Shot = shot,
-		Origin = origin,
-		Direction = direction,
-		Target = target,
-		Enemy = nil,
-		Seen = targetRoot.Position,
-		Zone = zone,
-	})
 end
 
 local function update()
@@ -284,10 +308,18 @@ local function onShotFx(value: { Shooter: Pilot, Origin: Vector3, Direction: Vec
 	if weapon == nil or math.abs(direction.Magnitude - 1) > 0.01 then
 		return
 	end
-	local result =
-		Workspace:Raycast(value.Origin, direction * weapon.maxRange, ShotGroups.params(ShotGroups.SHOT, { shooter }))
-	local endPoint = if result then result.Position else value.Origin + direction * weapon.maxRange
-	tracer(muzzleOf(shooter, value.Origin), endPoint)
+	local muzzle = muzzleOf(shooter, value.Origin)
+	local params = ShotGroups.params(ShotGroups.SHOT, { shooter })
+	local count = weapon.pellets or 1
+	-- Only a look: the pattern's turn need not be this shot's.
+	local pattern = math.random(1, 1000)
+	for index = 1, count do
+		local ray = if weapon.pellets
+			then FrameSimulation.pelletRay(direction, pattern, index, count, weapon.spread)
+			else direction
+		local result = Workspace:Raycast(value.Origin, ray * weapon.maxRange, params)
+		tracer(muzzle, if result then result.Position else value.Origin + ray * weapon.maxRange)
+	end
 end
 
 local hitSeen = Instance.new("BindableEvent")

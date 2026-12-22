@@ -60,6 +60,7 @@ return {
 			input = (Enum.PreferredInput :: any)[controls.input],
 			onCraft = nothing,
 			onMount = nothing,
+			onUnmount = nothing,
 			onSelect = nothing,
 			onBuySlot = nothing,
 			onPaint = nothing,

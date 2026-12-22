@@ -31,6 +31,7 @@ local Frames = require(ReplicatedStorage.Shared.Frames)
 local Net = require(ReplicatedStorage.Shared.Net.Client)
 local Pilots = require(ReplicatedStorage.Shared.Pilots)
 local ShotGroups = require(ReplicatedStorage.Shared.Simulation.ShotGroups)
+local Teams = require(ReplicatedStorage.Shared.Teams)
 local ViewmodelController = require(script.Parent.ViewmodelController)
 local WeaponPose = require(ReplicatedStorage.Shared.Logic.WeaponPose)
 local Weapons = require(ReplicatedStorage.Shared.Data.Weapons)
@@ -58,6 +59,17 @@ local BLAST_GROW = 0.6 -- the flash reaches this share of the damage radius
 local SHAKE_TRAUMA = 0.7
 local SHAKE_RANGE = 3
 
+-- A shell's landing mark.
+local MARK_OWN = Color3.fromHex("FF8A3D")
+local MARK_RIVAL = Color3.fromHex("E5484D")
+local MARK_FAINT = 0.85
+local MARK_SIDES = 20
+local MARK_LIFT = 0.15 -- studs off the ground
+local MARK_FLAT = 0.6 -- of the ground's normal, up: steeper is a wall
+local MARK_STEP = 0.05 -- seconds between two looks along its path
+local MARK_STEPS = 80
+local LOB_MEET = 30 -- studs of flight in which a shell goes from its tube onto its true arc
+
 type Source = "Weapon" | "Shoulder"
 -- What is needed to draw one, from the Frame that launched it.
 type Look = { projectile: Weapons.Projectile, bolt: boolean, width: number, length: number }
@@ -80,6 +92,8 @@ type Drawn = {
 	body: Part,
 	flame: Part?,
 	length: number,
+	velocity: Vector3?, -- a lobbed shell's
+	mark: { Part }?, -- where it comes down
 }
 
 local drawn: { [string]: Drawn } = {}
@@ -153,6 +167,54 @@ local function piece(size: Vector3, color: Color3, material: Enum.Material): Par
 	return part
 end
 
+local function unmark(rocket: Drawn)
+	for _, part in rocket.mark or {} do
+		part:Destroy()
+	end
+	rocket.mark = nil
+end
+
+-- Marks the ground where a shell comes down, as wide as its blast: a faint disc and a bright rim,
+-- alarm red under a rival's. Everyone sees it, so everyone can leave.
+local function markLanding(owner: Pilot, origin: Vector3, velocity: Vector3, projectile: Weapons.Projectile): { Part }?
+	local arc = projectile.arc
+	if arc == nil then
+		return nil
+	end
+	local params = ShotGroups.params(ShotGroups.SIGHT)
+	local at, v = origin, velocity
+	local landing: RaycastResult? = nil
+	for _ = 1, MARK_STEPS do
+		local step = v * MARK_STEP - Vector3.new(0, arc.gravity * MARK_STEP * MARK_STEP / 2, 0)
+		landing = Workspace:Raycast(at, step, params)
+		if landing then
+			break
+		end
+		at += step
+		v -= Vector3.new(0, arc.gravity * MARK_STEP, 0)
+	end
+	if landing == nil or landing.Normal.Y < MARK_FLAT then
+		return nil -- against a wall: nothing to mark
+	end
+	local friendly = owner == player or Teams.allies(owner, player)
+	local color = if friendly then MARK_OWN else MARK_RIVAL
+	local radius = projectile.rocket.radius
+	local center = CFrame.new(landing.Position + Vector3.new(0, MARK_LIFT, 0))
+	local parts: { Part } = {}
+	local disc = piece(Vector3.new(0.1, radius * 2, radius * 2), color, Enum.Material.Neon)
+	disc.Shape = Enum.PartType.Cylinder
+	disc.CFrame = center * CFrame.Angles(0, 0, math.pi / 2)
+	disc.Transparency = MARK_FAINT
+	table.insert(parts, disc)
+	local side = 2 * radius * math.tan(math.pi / MARK_SIDES)
+	for index = 1, MARK_SIDES do
+		local rim = piece(Vector3.new(side, 0.15, 0.45), color, Enum.Material.Neon)
+		rim.CFrame = center * CFrame.Angles(0, 2 * math.pi * index / MARK_SIDES, 0) * CFrame.new(0, 0, -radius)
+		table.insert(parts, rim)
+	end
+	return parts
+end
+
 local function remove(key: string)
 	local rocket = drawn[key]
 	if rocket then
@@ -160,6 +222,7 @@ local function remove(key: string)
 		if rocket.flame then
 			rocket.flame:Destroy()
 		end
+		unmark(rocket)
 		drawn[key] = nil
 	end
 end
@@ -203,8 +266,17 @@ local function start(
 	end
 	local projectile = look.projectile
 	local point = targetPoint(target, enemy)
+	local arc = projectile.arc
+	-- A shell comes with its velocity in place of a direction.
+	local velocity: Vector3? = nil
+	if arc and direction.Magnitude > 1.01 then
+		velocity = direction
+		direction = direction.Unit
+	end
 	local meet: number? = nil
-	if source == "Shoulder" then
+	if velocity then
+		meet = LOB_MEET
+	elseif source == "Shoulder" then
 		if point then
 			meet = (point - origin).Magnitude
 		else
@@ -247,6 +319,8 @@ local function start(
 			else piece(size, BODY_COLOR, Enum.Material.Metal),
 		flame = if look.bolt then nil else piece(Vector3.one * look.width * 0.75, FLAME_COLOR, Enum.Material.Neon),
 		length = look.length,
+		velocity = velocity,
+		mark = if velocity then markLanding(shooter, origin, velocity, projectile) else nil,
 	}
 end
 
@@ -264,7 +338,7 @@ end
 function RocketController.predictShoulder(root: BasePart, use: number)
 	local ability = Abilities[root:GetAttribute(Attr.Shoulder) :: string]
 	local salvo = ability and ability.salvo
-	if salvo == nil or salvo.lock then
+	if salvo == nil or salvo.lock or salvo.projectile.arc then -- the server picks where a shell goes
 		return
 	end
 	local origin, direction = FrameSimulation.eye(root), Workspace.CurrentCamera.CFrame.LookVector
@@ -314,6 +388,8 @@ local function onDeflected(value: {
 	rocket.last = value.Origin
 	rocket.offset, rocket.meet = Vector3.zero, nil
 	rocket.direction = value.Direction
+	rocket.velocity = nil
+	unmark(rocket)
 	rocket.left = rocket.projectile.range
 	rocket.target, rocket.enemy = nil, nil
 	-- This screen may have stopped it against the Frame it was about to hit.
@@ -388,6 +464,13 @@ local function draw(key: string, rocket: Drawn, now: number, dt: number)
 	end
 	local before = rocket.at
 	local length = math.min(rocket.projectile.rocket.speed * dt, rocket.left)
+	local arc, velocity = rocket.projectile.arc, rocket.velocity
+	if arc and velocity then
+		local fall = velocity * dt - Vector3.new(0, arc.gravity * dt * dt / 2, 0)
+		rocket.velocity = velocity - Vector3.new(0, arc.gravity * dt, 0)
+		length = fall.Magnitude
+		rocket.direction = if length > 1e-6 then fall.Unit else rocket.direction
+	end
 	rocket.at += rocket.direction * length
 	rocket.left -= length
 	if rocket.left <= 0 then
@@ -416,6 +499,7 @@ local function draw(key: string, rocket: Drawn, now: number, dt: number)
 			end
 			local at = hit.Position - rocket.direction * 0.5
 			rocket.blastAt = at
+			unmark(rocket)
 			RocketController.blast(at, rocket.projectile.rocket.radius)
 			return
 		end

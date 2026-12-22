@@ -10,9 +10,14 @@ local function sense(over: { [string]: any }?): BotBrain.Sense
 		clock = 0,
 		distance = 100,
 		visible = true,
+		close = false,
 		off = 0,
 		reacted = true,
 		tacticalReady = true,
+		guard = false,
+		guarding = false,
+		cloak = false,
+		cloaked = false,
 		shoulderReady = true,
 		shoulderLocks = true,
 		lock = 1,
@@ -106,6 +111,40 @@ test("its aim settles on a rival and a dash shakes it off", function()
 	equal(BotBrain.hitChance(0, false), Bots.HIT.from)
 	equal(BotBrain.hitChance(10, false), Bots.HIT.to)
 	equal(BotBrain.hitChance(10, true), Bots.HIT.to * Bots.HIT.dashing)
+end)
+
+test("a bot with an energy shield raises it at a projectile, keeps it a while and holds its fire", function()
+	local memory = BotBrain.new()
+	local hands = BotBrain.think("Fight", memory, sense({ guard = true }), 0.1, half)
+	equal(hands.tactical, false, "nothing coming")
+	hands = BotBrain.think("Fight", memory, sense({ guard = true, incoming = true }), 0.1, half)
+	equal(hands.tactical and not hands.fire, true)
+	local up = sense({ guard = true, guarding = true, tacticalReady = false })
+	equal(BotBrain.think("Fight", memory, up, 0.1, half).tactical, true, "still up")
+	equal(BotBrain.think("Fight", memory, up, Bots.FIGHT.guard, half).tactical, false, "down again")
+end)
+
+test("a guarding bot holds its Tactical whenever it can", function()
+	local memory = BotBrain.new()
+	equal(BotBrain.think("Guard", memory, sense(), 0.1, half).tactical, true)
+	equal(BotBrain.think("Guard", memory, sense({ tacticalReady = false }), 0.1, half).tactical, false)
+	equal(BotBrain.think("Guard", memory, sense({ tacticalReady = false, guarding = true }), 0.1, half).tactical, true)
+end)
+
+test("a bot camouflages itself at a distance, then circles without firing", function()
+	local memory = BotBrain.new()
+	local hands = BotBrain.think("Fight", memory, sense({ cloak = true, distance = 100 }), 0.1, half)
+	equal(hands.tactical, true)
+	hands = BotBrain.think("Fight", memory, sense({ cloak = true, cloaked = true, tacticalReady = false }), 0.1, half)
+	equal(hands.run and hands.moveX ~= 0, true)
+	equal(hands.fire or hands.shoulder, false)
+end)
+
+test("a bot with a shotgun closes in", function()
+	local memory = BotBrain.new()
+	equal(BotBrain.think("Fight", memory, sense({ distance = 80 }), 0.1, half).moveY, 0, "a rifle's distance")
+	equal(BotBrain.think("Fight", memory, sense({ distance = 80, close = true }), 0.1, half).moveY, 1)
+	equal(BotBrain.think("Fight", memory, sense({ distance = 10, close = true }), 0.1, half).moveY, -1)
 end)
 
 TestKit.finish()

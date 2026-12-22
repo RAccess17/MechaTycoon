@@ -16,7 +16,7 @@
 --
 -- Drawing only: Motor6D.Transform is never simulated nor replicated. No Animator either: one in
 -- the Humanoid would reset every Transform each frame, the arms' aim pose included. The Legs
--- hitboxes ride on the legs Root (FrameBuilder), which neither the steps nor the pelvis move.
+-- hitboxes ride on the legs Root (FrameBuilder): the steps do not move them, only the stance does.
 -- The own Frame keeps a still body: its cockpit has its own step sway (CameraController).
 
 local CollectionService = game:GetService("CollectionService")
@@ -26,7 +26,6 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local AirPose = require(ReplicatedStorage.Shared.Logic.AirPose)
-local ArmIK = require(ReplicatedStorage.Shared.Logic.ArmIK)
 local ArmPose = require(ReplicatedStorage.Shared.Simulation.ArmPose)
 local BodySway = require(ReplicatedStorage.Shared.Logic.BodySway)
 local FrameBudget = require(script.Parent.Parent.FrameBudget)
@@ -35,6 +34,8 @@ local Frames = require(ReplicatedStorage.Shared.Frames)
 local Gait = require(ReplicatedStorage.Shared.Logic.Gait)
 local GameFeel = require(ReplicatedStorage.Shared.Data.GameFeel)
 local LegIK = require(ReplicatedStorage.Shared.Logic.LegIK)
+local LegPose = require(ReplicatedStorage.Shared.Simulation.LegPose)
+local Locomotion = require(ReplicatedStorage.Shared.Data.Locomotion)
 local MechaParts = require(ReplicatedStorage.Shared.Data.MechaParts)
 local Pilots = require(ReplicatedStorage.Shared.Pilots)
 local RunPose = require(ReplicatedStorage.Shared.Logic.RunPose)
@@ -44,36 +45,24 @@ local Sounds = require(ReplicatedStorage.Shared.Data.Sounds)
 local LegsController = {}
 
 local Attr = FrameSimulation.Attr
-local SIDES = { "L", "R" }
 local DUMMY_TAG = "FrameDummy" -- StressService.DUMMY_TAG
-local POLE_AHEAD = 20 -- studs ahead of the knee: the knees bend forward
 -- Bounds on the body pendulum's step length (seconds): a dash or a stop would stretch it out.
 local STEP_TIME_MIN = 0.2
 local STEP_TIME_MAX = 1.5
 local VY_EASE = 25 -- 1/s: how fast the measured vertical speed follows the real one
 
-type Leg = {
-	hip: Motor6D,
-	knee: Motor6D,
-	ankle: Motor6D,
-	side: number, -- -1 left, 1 right
-	-- Rest pose in the legs Root's space.
-	thighRest: CFrame,
-	shinRest: CFrame,
-	footRest: CFrame,
-	ankleInShin: Vector3, -- the ankle in the shin's space
-	hinge: Vector3, -- the knee's axis at rest
-	pole: Vector3,
-	limits: LegIK.Limits,
-	ground: Vector3?, -- where the ankle last stood on the ground, pelvis-at-rest space
-}
+type Box = { joint: Motor6D, half: Vector3, side: number }
 
 type Tracked = {
 	legsRoot: BasePart,
 	root: BasePart,
 	pelvis: Motor6D,
 	pelvisRest: CFrame, -- the Pelvis bone in the legs Root's space, at rest
-	legs: { Leg },
+	legs: { LegPose.Leg },
+	class: Locomotion.ChassisClass,
+	stride: number, -- its class's; `params` has it shorter sideways
+	boxes: { Box }, -- the legs' hitboxes, which take the stance too, as on the server
+	standing: number, -- 0 walking to 1 in the shooter's stance (GameFeel.STAND)
 	gait: Gait.State,
 	params: Gait.Params,
 	body: BodySway.State,
@@ -99,40 +88,6 @@ local lastSpot: { [Model]: Vector3 } = {} -- each Frame's Root last frame (GameF
 local rayParams = RaycastParams.new()
 rayParams.FilterType = Enum.RaycastFilterType.Exclude
 
-local function motor(parent: Instance?, name: string): Motor6D?
-	local found = parent and parent:FindFirstChild(name)
-	return if found and found:IsA("Motor6D") then found else nil
-end
-
--- A joint's offset from Part0 to Part1 at rest.
-local function restOffset(joint: Motor6D): CFrame
-	return joint.C0 * joint.C1:Inverse()
-end
-
-local function toVec(v: Vector3): ArmIK.Vec
-	return ArmIK.vec(v.X, v.Y, v.Z)
-end
-
-local function fromVec(v: ArmIK.Vec): Vector3
-	return Vector3.new(v.x, v.y, v.z)
-end
-
--- A rotation whose Y axis runs along the bone and X axis along the knee's hinge.
-local function boneBasis(along: Vector3, hinge: Vector3): CFrame
-	local y = along.Unit
-	local x = hinge - y * hinge:Dot(y)
-	if x.Magnitude < 1e-6 then
-		x = if math.abs(y.X) < 0.9 then Vector3.xAxis else Vector3.zAxis
-		x -= y * x:Dot(y)
-	end
-	return CFrame.fromMatrix(Vector3.zero, x.Unit, y)
-end
-
-local function hingeOf(hip: Vector3, knee: Vector3, ankle: Vector3): Vector3?
-	local axis = (knee - hip):Cross(ankle - knee)
-	return if axis.Magnitude > 1e-4 then axis.Unit else nil
-end
-
 local function rest(entry: Tracked)
 	if entry.resting then
 		return
@@ -155,84 +110,57 @@ end
 local function build(character: Model, root: BasePart): Tracked?
 	local legsModel = character:FindFirstChild("Legs")
 	local legsRoot = legsModel and (legsModel :: Model).PrimaryPart
-	local rig = legsModel and legsModel:FindFirstChild("Rig")
-	local legsData = MechaParts[root:GetAttribute(Attr.Legs) :: string]
+	local posed = legsModel and LegPose.read(legsModel :: Model)
+	local chassis = MechaParts[root:GetAttribute(Attr.Chassis) :: string]
 	local stats = FrameSimulation.statsFor(root)
-	local pelvis = motor(legsRoot, "Pelvis")
-	local pelvisBone = rig and rig:FindFirstChild("Pelvis")
-	if not (legsRoot and rig and pelvis and pelvisBone and legsData and legsData.legsType and stats) then
+	if not (legsRoot and posed and chassis and chassis.chassisClass and stats) then
 		return nil
 	end
-	local pelvisRest = restOffset(pelvis)
+	local pelvisRest = posed.pelvisRest
 
-	local legs: { Leg } = {}
 	local homes: { { number } } = {}
-	local ankle = 0
-	for _, side in SIDES do
-		local thigh = rig:FindFirstChild("Thigh" .. side)
-		local hip = motor(pelvisBone, "Hip" .. side)
-		local knee = motor(thigh, "Knee" .. side)
-		local ankleJoint = motor(rig:FindFirstChild("Shin" .. side), "Ankle" .. side)
-		if not (hip and knee and ankleJoint) then
-			return nil
-		end
-		local thighRest = pelvisRest * restOffset(hip)
-		local shinRest = thighRest * restOffset(knee)
-		local footRest = shinRest * restOffset(ankleJoint)
-		local hinge = hingeOf(thighRest.Position, shinRest.Position, footRest.Position)
-		if hinge == nil then
-			return nil -- a leg built straight gives no knee axis
-		end
-		ankle = footRest.Y + legsRoot.Size.Y / 2
-		table.insert(legs, {
-			hip = hip,
-			knee = knee,
-			ankle = ankleJoint,
-			side = if thighRest.X < 0 then -1 else 1,
-			thighRest = thighRest,
-			shinRest = shinRest,
-			footRest = footRest,
-			ankleInShin = shinRest:PointToObjectSpace(footRest.Position),
-			hinge = hinge,
-			pole = shinRest.Position + Vector3.new(0, 0, -POLE_AHEAD),
-			limits = {
-				upper = (shinRest.Position - thighRest.Position).Magnitude,
-				lower = (footRest.Position - shinRest.Position).Magnitude,
-				reach = GameFeel.LEG_REACH,
-				kneeMax = GameFeel.LEG_KNEE_MAX,
-				footGap = GameFeel.LEG_FOOT_GAP,
-				lateral = GameFeel.LEG_LATERAL,
-			},
-		})
-		local world = legsRoot.CFrame * footRest
+	for _, leg in posed.legs do
+		local world = legsRoot.CFrame * leg.footRest
 		table.insert(homes, { world.X, world.Z })
 	end
 
+	local boxes: { Box } = {}
+	for _, joint in legsRoot:GetChildren() do
+		local box = joint:IsA("Motor6D") and joint.Part1
+		if joint:IsA("Motor6D") and box and box.Parent and box.Parent.Name == "Hitbox" then
+			table.insert(boxes, { joint = joint, half = box.Size / 2, side = LegPose.boxSide(box.Name) })
+		end
+	end
+
 	local params: Gait.Params = {
-		stride = GameFeel.STRIDE[legsData.legsType],
+		stride = GameFeel.STRIDE[chassis.chassisClass],
 		stance = GameFeel.GAIT_STANCE,
 		refSpeed = stats.walkSpeed,
-		runStride = GameFeel.RUN_STRIDE[legsData.legsType],
+		runStride = GameFeel.RUN_STRIDE[chassis.chassisClass],
 		runSpeed = stats.runSpeed,
 		settle = GameFeel.GAIT_SETTLE,
 		swingMin = GameFeel.GAIT_SWING_MIN,
 		swingMax = GameFeel.GAIT_SWING_MAX,
-		lift = GameFeel.GAIT_LIFT[legsData.legsType],
+		lift = GameFeel.GAIT_LIFT[chassis.chassisClass],
 		liftPeak = GameFeel.GAIT_LIFT_PEAK,
 		liftTime = GameFeel.GAIT_LIFT_TIME,
 	}
 	return {
 		legsRoot = legsRoot,
 		root = root,
-		pelvis = pelvis,
+		pelvis = posed.pelvis,
 		pelvisRest = pelvisRest,
-		legs = legs,
+		legs = posed.legs,
+		class = chassis.chassisClass,
+		boxes = boxes,
+		stride = params.stride,
+		standing = 0,
 		gait = Gait.new(homes),
 		params = params,
 		body = BodySway.new(),
 		sways = character ~= Frames.of(Players.LocalPlayer),
 		torso = CFrame.identity,
-		ankle = ankle,
+		ankle = posed.ankle,
 		motion = BodySway.newMotion(),
 		omega = math.sqrt(Workspace.Gravity / math.max(pelvisRest.Y + legsRoot.Size.Y / 2, 1)),
 		support = nil,
@@ -251,41 +179,6 @@ end
 local function groundBelow(x: number, top: number, z: number): number?
 	local hit = Workspace:Raycast(Vector3.new(x, top, z), Vector3.new(0, -60, 0), rayParams)
 	return hit and hit.Position.Y
-end
-
---[[
-	Poses one leg so its ankle reaches `target` with the foot turned `footTurn`. Both are in the
-	space of the pelvis at rest (the legs Root's space as if the pelvis had not moved): the
-	solve and the limits use the rest pose as built, and the Pelvis joint carries the hips to
-	where the sway put them.
-]]
-local function pose(entry: Tracked, leg: Leg, target: Vector3, footTurn: CFrame)
-	local hipPos = leg.thighRest.Position
-	local knee = fromVec(LegIK.knee(toVec(hipPos), toVec(target), toVec(leg.pole), leg.limits))
-	local hinge = hingeOf(hipPos, knee, target) or leg.hinge
-	if hinge:Dot(leg.hinge) < 0 then
-		hinge = -hinge
-	end
-
-	local thighTurn = boneBasis(knee - hipPos, hinge) * boneBasis(leg.shinRest.Position - hipPos, leg.hinge):Inverse()
-	local thigh = CFrame.new(hipPos) * thighTurn * leg.thighRest.Rotation
-	local shinTurn = boneBasis(target - knee, hinge)
-		* boneBasis(leg.footRest.Position - leg.shinRest.Position, leg.hinge):Inverse()
-	local shin = CFrame.new(knee) * shinTurn * leg.shinRest.Rotation
-
-	-- The foot stays flat while the ankle allows it.
-	local restRelative = leg.shinRest.Rotation:Inverse() * leg.footRest.Rotation
-	local relative = shin.Rotation:Inverse() * footTurn
-	local axis, angle = (restRelative:Inverse() * relative):ToAxisAngle()
-	if angle > GameFeel.LEG_ANKLE_MAX then
-		relative = restRelative * CFrame.fromAxisAngle(axis, GameFeel.LEG_ANKLE_MAX)
-	end
-	local foot = CFrame.new((shin:PointToWorldSpace(leg.ankleInShin))) * shin.Rotation * relative
-
-	-- Part1 = Part0 * C0 * Transform * C1:Inverse(); the hip's Part0 is the Pelvis bone at rest.
-	leg.hip.Transform = leg.hip.C0:Inverse() * entry.pelvisRest:Inverse() * thigh * leg.hip.C1
-	leg.knee.Transform = leg.knee.C0:Inverse() * thigh:Inverse() * shin * leg.knee.C1
-	leg.ankle.Transform = leg.ankle.C0:Inverse() * shin:Inverse() * foot * leg.ankle.C1
 end
 
 -- The body's sway this frame from the steps and how the Frame moves.
@@ -359,10 +252,27 @@ local function step(entry: Tracked, dt: number)
 	local frame = legsRoot.CFrame
 	local position = frame.Position
 
+	-- A shooter's stance, one foot ahead and one behind: kept standing and stepping sideways, less of it
+	-- walking ahead, none running (LegPose.hold).
+	local stand = GameFeel.STAND
+	local moving = frame:VectorToObjectSpace(Vector3.new(entry.motion.vx, 0, entry.motion.vz))
+	local hold, sideways = LegPose.hold(-moving.Z, moving.X, entry.params.refSpeed, entry.params.runSpeed)
+	entry.standing = LegPose.settle(entry.standing, hold, dt)
+	local standing = entry.standing
+	local still = LegPose.still(moving.Magnitude, entry.params.refSpeed)
+	entry.params.stride = entry.stride * (1 - (1 - stand.shuffle[entry.class]) * sideways * hold * (1 - still))
+	-- Shorter steps are quicker ones, so the trailing foot never waits far behind.
+	entry.params.swingMin = GameFeel.GAIT_SWING_MIN * math.sqrt(entry.params.stride / entry.stride)
+	-- The feet step straight to where they will stand; the rest of the body eases there.
+	local spread = Vector3.new(hold, 0, hold * (stand.closer + (1 - stand.closer) * still))
+	local narrow = Vector3.new(-stand.narrow[entry.class] * (1 - hold), 0, 0)
 	local homes: { { number } } = {}
 	for _, leg in entry.legs do
-		local home = frame * leg.footRest
+		local home = frame
+			* (leg.footRest.Position + LegPose.stanceOffset(leg, entry.class) * spread + narrow * leg.side)
 		table.insert(homes, { home.X, home.Z })
+		leg.limits.footGap = GameFeel.LEG_FOOT_GAP + (-stand.cross - GameFeel.LEG_FOOT_GAP) * standing
+		leg.limits.lateral = GameFeel.LEG_LATERAL + (stand.reach - GameFeel.LEG_LATERAL) * standing
 	end
 
 	local bottom = position.Y - legsRoot.Size.Y / 2
@@ -387,11 +297,13 @@ local function step(entry: Tracked, dt: number)
 
 	-- Where each ankle goes tucked in the air: drawn up and back, the left a little more, so
 	-- the legs never hang as one block.
-	local function tucked(leg: Leg): Vector3
+	local function tucked(leg: LegPose.Leg): Vector3
 		local p = GameFeel.AIR_POSE
 		local share = if leg.side < 0 then 1 else 0.75
 		local wanted = leg.footRest.Position + Vector3.new(0, p.tuck * tuck * share, p.back * tuck * share)
-		return fromVec((LegIK.limitFoot(toVec(leg.thighRest.Position), toVec(wanted), leg.side, leg.limits)))
+		return LegPose.fromVec(
+			(LegIK.limitFoot(LegPose.toVec(leg.thighRest.Position), LegPose.toVec(wanted), leg.side, leg.limits))
+		)
 	end
 
 	if airborne then
@@ -404,7 +316,7 @@ local function step(entry: Tracked, dt: number)
 		entry.torso = entry.torso:Lerp(CFrame.identity, 1 - math.exp(-GameFeel.BODY_INPUT_EASE * dt))
 		for _, leg in entry.legs do
 			local from = leg.ground or leg.footRest.Position
-			pose(entry, leg, from:Lerp(tucked(leg), air), leg.footRest.Rotation)
+			LegPose.pose(entry.pelvisRest, leg, from:Lerp(tucked(leg), air), leg.footRest.Rotation)
 		end
 		return
 	end
@@ -444,7 +356,18 @@ local function step(entry: Tracked, dt: number)
 		entry.torso = CFrame.new(0, drop * GameFeel.AIR_TORSO_SHARE, 0) * entry.torso
 	end
 
-	-- From the legs Root's space to the space of the pelvis at rest (see pose).
+	-- The stance bends the knees a little, so both feet reach the ground; the torso comes along.
+	local crouch = GameFeel.STAND.drop[entry.class] * standing
+	entry.pelvis.Transform = LegPose.stanceHips(entry.class, standing) * entry.pelvis.Transform
+	entry.torso = CFrame.new(0, -crouch, 0) * entry.torso
+
+	for _, box in entry.boxes do
+		local at = box.joint.C0
+		local stood = LegPose.standBox(at, box.half, box.side, entry.class, standing)
+		box.joint.Transform = at:Inverse() * stood
+	end
+
+	-- From the legs Root's space to the space of the pelvis at rest (LegPose.pose).
 	local moved = entry.pelvisRest * entry.pelvis.Transform * entry.pelvisRest:Inverse()
 	local footTurn = moved.Rotation:Inverse()
 	for i, leg in entry.legs do
@@ -452,8 +375,10 @@ local function step(entry: Tracked, dt: number)
 		local ground = groundBelow(foot.x, top, foot.z) or bottom
 		local height = ground + entry.ankle + Gait.height(foot, entry.params)
 		local wanted = moved:PointToObjectSpace(frame:PointToObjectSpace(Vector3.new(foot.x, height, foot.z)))
-		local limited, clamped = LegIK.limitFoot(toVec(leg.thighRest.Position), toVec(wanted), leg.side, leg.limits)
-		local target = fromVec(limited)
+		local turn = LegPose.stanceTurn(leg, entry.class, standing)
+		local limited, clamped =
+			LegIK.limitFoot(LegPose.toVec(leg.thighRest.Position), LegPose.toVec(wanted), leg.side, leg.limits)
+		local target = LegPose.fromVec(limited)
 		if clamped and foot.swing == nil then
 			-- A planted foot the body pulled past its limits drags along with it.
 			local world = frame:PointToWorldSpace(moved:PointToWorldSpace(target))
@@ -464,7 +389,7 @@ local function step(entry: Tracked, dt: number)
 			-- Just landed: the feet come down from the tuck onto the ground.
 			target = target:Lerp(tucked(leg), air)
 		end
-		pose(entry, leg, target, footTurn * leg.footRest.Rotation)
+		LegPose.pose(entry.pelvisRest, leg, target, footTurn * turn * leg.footRest.Rotation, footTurn * turn)
 	end
 end
 
@@ -488,7 +413,7 @@ local function update(dt: number)
 	local seen: { [Model]: boolean } = {}
 	for _, character in frames do
 		local root = character.PrimaryPart
-		if root == nil or root:GetAttribute(Attr.Legs) == nil then
+		if root == nil or root:GetAttribute(Attr.Chassis) == nil then
 			continue
 		end
 		local entry = tracked[character]

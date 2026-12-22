@@ -8,6 +8,7 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Format = require(ReplicatedStorage.Shared.Logic.Format)
 local React = require(ReplicatedStorage.Packages.React)
 local Tokens = require(script.Parent.Parent.Styles.Tokens)
 
@@ -28,7 +29,9 @@ local LAST_WIDTH = Tokens.space.s8
 local LAST_HEIGHT = 26
 local SEGMENT_HEIGHT = 18
 local GAP = 2 -- as in the mock-up: up to 40 rounds must fit in the meter
+local MAX_SEGMENTS = 40 -- a bigger magazine shows several rounds in each segment
 local COUNT_WIDTH = 64
+local DIGIT_WIDTH = 27 -- of the count's type: three digits need more room
 local NAME_HEIGHT = Tokens.space.s16
 
 local function shadow()
@@ -52,14 +55,16 @@ local function ArmamentPanel(props: Props)
 			BorderSizePixel = 0,
 		}, { Shadow = shadow() }),
 	}
-	local rest = magazine - 1
+	local perSegment = math.max(1, magazine / MAX_SEGMENTS)
+	local rest = math.ceil(magazine / perSegment - 1e-6) - 1
+	local countWidth = math.max(COUNT_WIDTH, #tostring(magazine) * DIGIT_WIDTH)
 	if rest > 0 then
 		local width = (METER_WIDTH - LAST_WIDTH - rest * GAP) / rest
 		for i = 1, rest do
 			meter["Round" .. i] = e("Frame", {
 				Position = UDim2.fromOffset(LAST_WIDTH + GAP + (i - 1) * (width + GAP), LAST_HEIGHT - SEGMENT_HEIGHT),
 				Size = UDim2.fromOffset(width, SEGMENT_HEIGHT),
-				BackgroundColor3 = if i + 1 <= lit then tone else color.hudVacio,
+				BackgroundColor3 = if lit > i * perSegment then tone else color.hudVacio,
 				BorderSizePixel = 0,
 			}, { Shadow = shadow() })
 		end
@@ -68,7 +73,7 @@ local function ArmamentPanel(props: Props)
 	local nameSize = math.max(Tokens.text.tEtiqueta, Tokens.MIN_TEXT_REAL / props.scale)
 	local height = NAME_HEIGHT + Tokens.space.s12 + LAST_HEIGHT
 	return e("Frame", {
-		Size = UDim2.fromOffset(METER_WIDTH + Tokens.space.s16 + COUNT_WIDTH, height),
+		Size = UDim2.fromOffset(METER_WIDTH + Tokens.space.s16 + countWidth, height),
 		BackgroundTransparency = 1,
 	}, {
 		Name = e("TextLabel", {
@@ -80,7 +85,7 @@ local function ArmamentPanel(props: Props)
 			TextStrokeColor3 = color.acero900,
 			TextStrokeTransparency = 0.5,
 			TextXAlignment = Enum.TextXAlignment.Left,
-			Text = string.upper(props.name),
+			Text = Format.upper(props.name),
 		}),
 		Meter = e("Frame", {
 			Position = UDim2.fromOffset(0, height - LAST_HEIGHT),
@@ -90,7 +95,7 @@ local function ArmamentPanel(props: Props)
 		Count = e("TextLabel", {
 			AnchorPoint = Vector2.new(1, 1),
 			Position = UDim2.new(1, 0, 1, 6),
-			Size = UDim2.fromOffset(COUNT_WIDTH, Tokens.text.tNumeroHud),
+			Size = UDim2.fromOffset(countWidth, Tokens.text.tNumeroHud),
 			BackgroundTransparency = 1,
 			FontFace = Tokens.font.mono,
 			TextSize = Tokens.text.tNumeroHud,

@@ -157,15 +157,16 @@ Estructura de cada pieza (blockout de Fase 0):
 
 - **`Root`:** `PrimaryPart` invisible, la caja que cuenta para el validador. Al ensamblar no choca ni pesa: el Armazón se mueve con un `Root` de movimiento aparte (8×18×7, de 4 a 22 studs sobre el suelo) que crea `FrameBuilder`. Junto a él va una caja `Body` (18×18×10, sin masa ni consultas, grupo de colisión `Body`) que solo choca con la `Body` de otros Armazones: así dos Armazones se detienen hombro con hombro en vez de meterse uno en otro, y contra paredes, coberturas y escalones manda el `Root` estrecho (pedido por RAccess17 el 17 de diciembre de 2026). La spec permite 1 o 2 colisiones por mecha.
 - **`Visual`:** el detalle, soldado y `Massless`, con `CanCollide`, `CanTouch` y `CanQuery` apagados.
-- **Sockets:** el chasis lleva `Anclaje_Piernas`, `Anclaje_BrazoD`, `Anclaje_BrazoI`, `Anclaje_Hombro`, `Anclaje_Nucleo` y `Vista`. Las demás piezas llevan `Montaje`; el brazo derecho lleva `Agarre`, el izquierdo `Montaje_Tactico` y el arma `Agarre_Apoyo` (agarre delantero para la mano izquierda) y `Boca`. Cada brazo tiene tres cajas de impacto ajustadas a sus Parts, `ArmR_Hombro` en la unión con el torso y la hombrera, `ArmR_Superior` alineada con el torso e `ArmR_Inferior` a lo largo del antebrazo (igual para `ArmL`), para no tapar la cabina cuando los brazos sostienen el arma delante del pecho. Los attachments van sin rotación respecto a su Part, así que encajar una pieza solo junta posiciones; el arma sí gira con la mano, porque `Agarre` vive en el hueso `Hand`, que toma la orientación de la pose del arma (`src/shared/Data/WeaponPoses.luau`).
+- **Sockets:** el chasis lleva `Anclaje_Piernas`, `Anclaje_BrazoD`, `Anclaje_BrazoI`, `Anclaje_Hombro`, `Anclaje_Nucleo`, `Anclaje_Sistema` y `Vista`. Las demás piezas llevan `Montaje`; el brazo derecho lleva `Agarre`, el izquierdo `Montaje_Tactico` y el arma `Agarre_Apoyo` (agarre delantero para la mano izquierda) y `Boca`. Cada brazo tiene tres cajas de impacto ajustadas a sus Parts, `ArmR_Hombro` en la unión con el torso y la hombrera, `ArmR_Superior` alineada con el torso e `ArmR_Inferior` a lo largo del antebrazo (igual para `ArmL`), para no tapar la cabina cuando los brazos sostienen el arma delante del pecho. Los attachments van sin rotación respecto a su Part, así que encajar una pieza solo junta posiciones; el arma sí gira con la mano, porque `Agarre` vive en el hueso `Hand`, que toma la orientación de la pose del arma (`src/shared/Data/WeaponPoses.luau`).
 - **Brazos:** dos modelos aparte en `MechaParts/Arms` (`arm_r_osric`, `arm_l_osric`). El chasis nombra los suyos en `MechaParts.luau` (`arms`).
+- **Tamaño por chasis** (RAccess17, 22 de diciembre de 2026). Las poses de arma, la cabina y los brazos se midieron con el primer Medio. Cada chasis guarda `armScale`, el largo de sus brazos respecto a aquel (Ligero 0,87, Medio 0,918, Pesado 1,07), y `ArmPose`, el viewmodel y `FrameBuilder` dibujan poses, Arma, Táctico y Sistema a ese tamaño. El daño, el alcance y la puntería no cambian. Ninguna pieza visual puede llamarse como una articulación (`Elbow`, `KneeR`...): el código busca las articulaciones por nombre.
 - **Huesos:** carpeta `Rig` con partes invisibles y Motor6D (`HipL/R`, `KneeL/R`, `AnkleL/R` en piernas; `Elbow` y `Wrist` en brazos). `FrameBuilder` añade `ShoulderR` y `ShoulderL`.
 - **Hitbox:** solo el chasis tiene la carpeta `Hitbox` con las 6 zonas (`Cockpit`, `Front`, `Core`, `ArmR`, `ArmL`, `Legs`), cajas invisibles con etiqueta `AimTarget`. `CombatService` lee sus posiciones respecto al `Root` de movimiento al desplegar.
-- **Táctico y Hombro:** su `Montaje` va en `Montaje_Tactico` (antebrazo izquierdo; el modelo se extiende hacia -X y apunta a la mano, -Y) y en `Anclaje_Hombro` (el modelo sube desde ahí y apunta a -Z). El Hombro lleva además `Boca`, de donde salen sus proyectiles. Una pieza sin modelo todavía es una caja provisional.
+- **Táctico y Hombro:** su `Montaje` va en `Montaje_Tactico` (antebrazo izquierdo, en la cara que mira al rival con el brazo levantado; el modelo se extiende hacia -X, apunta hacia ahí y no gira; RAccess17, 22 de diciembre de 2026) y en `Anclaje_Hombro` (el modelo sube desde ahí y apunta a -Z). El Hombro lleva además `Boca`, de donde salen sus proyectiles. Una pieza sin modelo todavía es una caja provisional.
 - **Modelos escritos con Lune** (como la bahía `assets/Base/Bay.rbxm`):
   - Las posiciones de los Attachments se guardan con `CFrame`, porque Lune no guarda `Position`.
   - `PrimaryPart` va en los atributos `Rojo_Id` y `Rojo_Target_PrimaryPart`. Aun así, Rojo solo lo resuelve en una sincronización completa, así que `BayService` lo pone él mismo en cada copia.
-- **Validador:** `src/server/Frame/ModelValidator.luau`; corre al iniciar en Studio y escribe cada problema en la consola. Presupuesto de Parts visuales: chasis 90, piernas 60, brazo 25, arma 25, táctico 10, hombro 15.
+- **Validador:** `src/server/Frame/ModelValidator.luau`; corre al iniciar en Studio y escribe cada problema en la consola. Presupuesto de Parts visuales: chasis 90, piernas 60, brazo 25, arma 25, táctico 10, hombro 15, sistema 10.
 
 Fuera de syncback: Terrain (syncback no lo puede leer), Lighting y el mapa base. Esos viven en el place publicado y sus ajustes se anotan en `docs/`. Nombres de hermanos repetidos están prohibidos dentro de `Assets`, porque syncback convierte esa carpeta entera en un solo binario.
 
@@ -181,10 +182,10 @@ Un error de guardado borra el progreso de un jugador, y eso mata un juego nuevo 
 
 **Decidido: A.**
 
-Esquema del perfil (versión 2), alineado con la spec de mechas y partes: el chasis (Ligero, Medio o Pesado) va primero y filtra Táctico, Hombro y Núcleo; las partes no tienen niveles ni copias:
+Esquema del perfil (versión 3), alineado con la spec de mechas y partes: el chasis (Ligero, Medio o Pesado) va primero y filtra Táctico, Hombro y Núcleo; las partes no tienen niveles ni copias:
 
 ```lua
--- Perfil v2 (ProfileStore). Claves en inglés; ver docs/consolidacion.md.
+-- Perfil v3 (ProfileStore). La v3 cambió la ranura Legs por System. Claves en inglés; ver docs/consolidacion.md.
 version        -- número de esquema, para migraciones
 credits        -- número
 isotopes       -- número (solo cosméticos)

@@ -3,12 +3,11 @@
 -- Operator and the migrations that bring an older saved profile up to the current version.
 -- Pure functions, no Roblox APIs: tested with Lune (tests/ProfileSchema.spec.luau).
 
-export type SlotName = "Chassis" | "Legs" | "Weapon" | "Tactical" | "Shoulder"
+export type SlotName = "Chassis" | "Weapon" | "Tactical" | "Shoulder" | "System"
 
 export type Loadout = {
 	name: string,
 	slots: { [string]: string }, -- [SlotName] = partId
-	torsoPassive: string?, -- Phase 2
 	adjustmentsBySlot: { [string]: string }, -- Phase 2: [SlotName] = adjustmentId
 	cosmetic: { [string]: string }, -- Phase 2: Arms, Cockpit
 	paint: { [string]: number }, -- PaintZone -> palette index
@@ -60,7 +59,7 @@ export type Profile = {
 
 local ProfileSchema = {}
 
-ProfileSchema.CURRENT_VERSION = 2
+ProfileSchema.CURRENT_VERSION = 3
 ProfileSchema.FREE_LOADOUT_SLOTS = 3
 
 -- The starting build every Operator already has fabricated (docs/mechas-y-partes.md,
@@ -68,10 +67,10 @@ ProfileSchema.FREE_LOADOUT_SLOTS = 3
 -- must match src/shared/Data/MechaParts.luau once it exists (Phase 1).
 local STARTER_SLOTS: { [string]: string } = {
 	Chassis = "chassis_medium_osric",
-	Legs = "legs_biped_osric",
 	Weapon = "rifle_assault_kestrel",
 	Tactical = "tac_repulsor",
 	Shoulder = "sh_microrockets",
+	System = "sys_supercapacitors",
 }
 ProfileSchema.STARTER_SLOTS = table.freeze(STARTER_SLOTS)
 
@@ -98,7 +97,6 @@ function ProfileSchema.new(): Profile
 			{
 				name = "Inicial",
 				slots = table.clone(ProfileSchema.STARTER_SLOTS),
-				torsoPassive = nil,
 				adjustmentsBySlot = {},
 				cosmetic = {},
 				paint = {},
@@ -140,6 +138,19 @@ local MIGRATIONS: { [number]: (data: { [string]: any }) -> () } = {
 	[1] = function(data)
 		data.missions = 0
 		data.threat = 1
+	end,
+	-- v3: each chassis has its own legs, and the System slot takes their place with the part every
+	-- Operator starts with. The torso passives became Systems before any existed.
+	[2] = function(data)
+		for _, owned in { data.parts, data.blueprints } do
+			owned.legs_biped_osric = nil
+			owned.sys_supercapacitors = true
+		end
+		for _, loadout in data.loadouts do
+			loadout.slots.Legs = nil
+			loadout.slots.System = "sys_supercapacitors"
+			loadout.torsoPassive = nil
+		end
 	end,
 }
 

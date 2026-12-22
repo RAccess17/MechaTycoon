@@ -10,6 +10,12 @@ test("a Medium chassis splits 4000 into 1200 shield and 2800 hull", function()
 	equal(hull, 2800)
 end)
 
+test("a System changes the shield and never the hull", function()
+	local shield, hull = Shield.split(4000, 0.3, 1.25)
+	equal(shield, 1500)
+	equal(hull, 2800)
+end)
+
 test("the shield absorbs first", function()
 	local shield, hull = Shield.absorb(1200, 2800, 500)
 	equal(shield, 700)

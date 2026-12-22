@@ -19,6 +19,8 @@ export type GripPlacement = {
 	roll: number,
 }
 
+-- Lengths here fit the arms of the first Medium. Each chassis draws them times its armScale
+-- (Data/MechaParts), so one set of poses serves every body.
 local WeaponPoses = {}
 
 WeaponPoses.GRIP = table.freeze({
@@ -52,6 +54,57 @@ WeaponPoses.GRIP = table.freeze({
 	}),
 } :: { [Pose]: GripPlacement })
 
+-- A weapon's own grips, by weapon id, in place of GRIP and FIRE_TWIST: one that is not held as a
+-- rifle. The minigun hangs at the hip, as films and games show it (RAccess17, 2026-12-22): the right
+-- hand behind it on a spade grip, the left on the carrying handle on top, never at the shoulder. Placed
+-- for the Heavy's arms by a search in Studio: the left elbow low and out and its forearm coming in level over
+-- the weapon, the right arm stretched back along the hip (his two references), no arm part in the torso
+-- and the left palm within 0.4 studs of its handle.
+-- Where a shoulder of the cockpit viewmodel sits: `out` from the middle, whatever the chassis's width,
+-- then how far down and ahead of the real one, studs (VIEW_SHOULDERS).
+export type ViewShoulder = { read out: number, read y: number, read z: number }
+export type Hold = {
+	read grip: { [Pose]: GripPlacement },
+	read twist: number, -- degrees, in place of FIRE_TWIST
+	-- Degrees the left hand turns around the barrel at its grip (Agarre_Apoyo), to the left: which way
+	-- its forearm comes in. `viewTurn` is the same from its own cockpit.
+	read turn: number,
+	read viewTurn: number,
+	read viewShoulders: { read right: ViewShoulder, read left: ViewShoulder },
+}
+WeaponPoses.HOLDS = table.freeze({
+	minigun_heavy_vardek = table.freeze({
+		grip = table.freeze({
+			Rest = table.freeze({
+				position = table.freeze({ x = 4, y = -6, z = -7 }),
+				pitch = 0,
+				yaw = 40,
+				roll = 0,
+			}),
+			Fire = table.freeze({
+				position = table.freeze({ x = 6, y = -6, z = -3 }),
+				pitch = 0,
+				yaw = 0,
+				roll = 0,
+			}),
+			Run = table.freeze({
+				position = table.freeze({ x = 4, y = -5, z = -7 }),
+				pitch = 10,
+				yaw = 40,
+				roll = 0,
+			}),
+		} :: { [Pose]: GripPlacement }),
+		twist = 45,
+		turn = 110,
+		viewTurn = 90,
+		-- Wide and low, both hands exactly on their grips (searched in Studio).
+		viewShoulders = table.freeze({
+			right = table.freeze({ out = 8, y = -6, z = -8 }),
+			left = table.freeze({ out = 6, y = -8, z = -12 }),
+		}),
+	}),
+} :: { [string]: Hold })
+
 -- How far off the straight line the weapon swings halfway between two grips (ArmPose), in the
 -- chassis Root's space: a little up and ahead, so the hands pass in front of the cockpit hatch
 -- instead of through it. Chosen in Studio over the Rest, Fire and Run blends with the Kestrel
@@ -76,26 +129,53 @@ WeaponPoses.VIEWMODEL = table.freeze({
 WeaponPoses.AIMING_ZONE = 10
 
 -- A weapon's own cockpit framing, by weapon id, in place of VIEWMODEL (docs/direccion-arte.md,
--- "Armas pensadas para la primera persona"), for a weapon VIEWMODEL does not show well. None
--- needs one yet.
-WeaponPoses.COCKPIT = table.freeze({} :: { [string]: ViewmodelFraming.Framing })
+-- "Armas pensadas para la primera persona"), for a weapon VIEWMODEL does not show well. The minigun
+-- sits lower and nearer the middle, held at the hip.
+WeaponPoses.COCKPIT = table.freeze({
+	minigun_heavy_vardek = table.freeze({ right = 10, down = 17, depth = 24, converge = 100, cant = 0 }),
+} :: { [string]: ViewmodelFraming.Framing })
 
 -- The cockpit viewmodel's shoulders (ViewmodelController): its upper arms are hidden, so its
--- shoulder joints move this far from the real ones (studs, chassis space: `inward` toward the
+-- shoulder joints move this far from the real ones (studs, chassis space: in toward the
 -- middle, then down and ahead). The hands then reach a weapon held well ahead of the eye, as a
 -- shooter's viewmodel does, without the forearms crossing the view. Since the arms took a
 -- person's proportions and joint limits (2026-12-17) they sit 3 studs further in, 1 higher and 2
 -- further ahead, so the shorter left arm reaches the foregrip and the right wrist holds the
--- framed weapon within its limits. The chassis's shoulders sit 6.3 studs out since the shoulder
--- girdle came in (2026-12-17); `inward` takes the viewmodel's to the same place as before.
-WeaponPoses.VIEW_SHOULDERS = table.freeze({ inward = 4.8, y = -3, z = -8 })
+-- framed weapon within its limits.
+-- `out` is where each shoulder mount ends up from the middle, whatever the chassis's width.
+WeaponPoses.VIEW_SHOULDERS = table.freeze({ out = 1.5, y = -3, z = -8 }) :: ViewShoulder
+
+-- How a weapon without a Hold of its own is held.
+WeaponPoses.DEFAULT_HOLD = table.freeze({
+	grip = WeaponPoses.GRIP,
+	twist = 30, -- the bladed stance, below
+	turn = 0,
+	viewTurn = 0,
+	viewShoulders = table.freeze({ right = WeaponPoses.VIEW_SHOULDERS, left = WeaponPoses.VIEW_SHOULDERS }),
+}) :: Hold
 
 -- The left arm raised for the Tactical (asked by RAccess17 on 2026-12-21, from a reference): the
 -- forearm upright, the fist up. On the Frame itself, as every other screen and the server's hitboxes
 -- have it: the ways the upper arm and the forearm point, chassis space (left is -x, ahead is -z).
 WeaponPoses.RAISED = table.freeze({
-	upper = { x = -0.35, y = -0.5, z = -0.8 },
-	fore = { x = 0.12, y = 0.96, z = -0.25 },
+	upper = { x = 0, y = -0.5, z = -0.86 },
+	fore = { x = 0, y = 1, z = 0 }, -- upright, so the Tactical's face looks straight ahead
+	protract = 0,
+})
+-- The same for an energy shield (RAccess17, 2026-12-22): the forearm level across the chest, as a
+-- riot shield is held, its Tactical's face square to the rival. The shoulder comes forward with it,
+-- `protract` degrees about the girdle's pivot, so the forearm clears the chest.
+WeaponPoses.GUARD_RAISED = table.freeze({
+	upper = { x = 0.1, y = -0.35, z = -0.93 },
+	fore = { x = 1, y = 0, z = 0 },
+	protract = 25,
+})
+-- Behind an energy shield the right arm tucks the weapon along the body, one-handed: the elbow back
+-- and the barrel down and ahead, so it stays short of the field. The ways its upper arm and forearm,
+-- the weapon's barrel with it, point.
+WeaponPoses.STOWED = table.freeze({
+	upper = { x = 0.25, y = -0.55, z = 0.8 },
+	fore = { x = 0.1, y = -0.7, z = -0.7 },
 })
 -- And from its own cockpit, on the left third of the view: where the elbow is from the eye, studs,
 -- which way the forearm points, and which way its outer side, where the Tactical sits, faces.
@@ -105,10 +185,12 @@ WeaponPoses.RAISED_VIEW = table.freeze({
 	outer = { x = -1, y = 0, z = 0.15 },
 })
 
--- The Tactical points along the forearm, at the hand. As the arm comes up it swings this many degrees
--- on its mount, about the axis that leaves the forearm's outer side, and faces the rival
--- (RAccess17, 2026-12-21): the forearm itself never turns (Data/ArmLimits).
-WeaponPoses.TACTICAL_SWING = -90
+-- The same for an energy shield: level along the bottom of the view, under what the pilot has to see.
+WeaponPoses.GUARD_VIEW = table.freeze({
+	elbow = { x = -8, y = -7, z = -9 },
+	fore = { x = 1, y = 0, z = 0 },
+	outer = { x = 0, y = 1, z = 0 },
+})
 
 -- An ability takes the weapon out of the cockpit's view, both arms with it: this far from where they
 -- are, studs from the eye.
@@ -142,7 +224,7 @@ WeaponPoses.LAUNCHER_LIFT = 1.3
 -- so the left hand reaches the foregrip without the stock entering the chest. The weapon keeps
 -- pointing straight ahead. It blends with the raise, on other screens and in the server's
 -- hitboxes alike; the own cockpit (CockpitFire) never turns.
-WeaponPoses.FIRE_TWIST = 30
+WeaponPoses.FIRE_TWIST = WeaponPoses.DEFAULT_HOLD.twist
 
 -- Rest -> Fire on the first shot, Fire -> Rest HOLD seconds after the last one, with a Quad
 -- ease (docs/ui-ux.md: 90 to 240 ms).

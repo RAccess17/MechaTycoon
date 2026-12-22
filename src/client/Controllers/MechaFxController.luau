@@ -75,7 +75,8 @@ type Tracked = {
 	raise: number, -- 0 to 1, the left arm up (Ability.reach)
 	launcher: number, -- 0 to 1, the launcher out
 	pod: Motor6D?, -- the launcher's joint on the chassis
-	swing: Motor6D?, -- the Tactical's joint on the forearm
+	barrels: Motor6D?, -- a rotary weapon's turning barrels
+	turned: number, -- radians they have turned
 	launches: number?, -- last ShoUses seen
 	launchedAt: number, -- os.clock() of the last one
 	appliedRaise: number?,
@@ -149,10 +150,18 @@ local function moveArms(entry: Tracked, raise: number, away: number)
 					ArmPose.moveInView(entry.rig, entry.eye, bones, Vector3.new(offset.x, offset.y, offset.z) * away)
 			end
 			if name == "ArmL" then
-				bones = ArmPose.raiseInView(entry.rig, entry.eye, bones, raise)
+				bones = ArmPose.raiseInView(
+					entry.rig,
+					entry.eye,
+					bones,
+					raise,
+					FrameSimulation.guardOf(entry.source) ~= nil
+				)
 			end
 		elseif name == "ArmL" then
-			bones = ArmPose.raise(entry.rig, bones, raise)
+			bones = ArmPose.raise(entry.rig, bones, raise, FrameSimulation.guardOf(entry.source) ~= nil)
+		elseif FrameSimulation.guardOf(entry.source) then
+			bones = ArmPose.stow(entry.rig, bones, raise)
 		end
 		ArmPose.apply(entry.rig, name, bones)
 	end
@@ -169,14 +178,18 @@ local function step(entry: Tracked, now: number)
 	if entry.eye then
 		ViewmodelController.placeLauncher(launcher, podKick)
 	elseif entry.pod then
-		local at = CFrame.new(0, WeaponPoses.LAUNCHER_LIFT * launcher, podKick)
+		local at = CFrame.new(0, WeaponPoses.LAUNCHER_LIFT * entry.rig.scale * launcher, podKick)
 		if entry.appliedPod ~= at then
 			entry.appliedPod = at
 			entry.pod.Transform = at
 		end
 	end
-	if entry.swing and entry.appliedRaise ~= raise then
-		entry.swing.Transform = CFrame.Angles(math.rad(WeaponPoses.TACTICAL_SWING) * raise, 0, 0)
+	local rotary = Weapons[entry.source:GetAttribute(Attr.Weapon) :: string]
+	local spin = entry.source:GetAttribute(Attr.Spin)
+	if entry.barrels and rotary and rotary.spin and type(spin) == "number" and spin > 0 then
+		-- One barrel per shot at full speed.
+		entry.turned = (entry.turned + dt * spin * rotary.fireRate * 2 * math.pi / rotary.spin.barrels) % (2 * math.pi)
+		entry.barrels.Transform = CFrame.Angles(0, 0, entry.turned)
 	end
 	local moved = entry.appliedRaise ~= raise or entry.appliedAway ~= away
 	entry.appliedRaise, entry.appliedAway = raise, away
@@ -244,13 +257,13 @@ local function step(entry: Tracked, now: number)
 		fire = cockpitGrip(entry, entry.eye)
 		weaponPitch = 0
 	else
-		twist = ArmPose.twist(alpha)
+		twist = ArmPose.twist(entry.rig, alpha)
 		ArmPose.tilt(entry.rig, chassisPitch, body, stance, twist)
 	end
 	if weapon and kick ~= 0 then
 		-- Back along the barrel (+Z in the grip, the muzzle is at -Z) and muzzle up.
 		local recoil = weapon.recoil
-		fire = (fire or ArmPose.GRIP_FIRE)
+		fire = (fire or ArmPose.placement(entry.rig, "Fire"))
 			* CFrame.new(0, 0, recoil.kickBack * kick)
 			* CFrame.Angles(math.rad(recoil.kickPitch) * kick, 0, 0)
 	end
@@ -317,11 +330,11 @@ local function update()
 			if eye then
 				-- The viewmodel's shoulders sit ahead and down (ViewmodelController): its Rest grip,
 				-- the weapon lowered while running, goes with them.
-				local shift = WeaponPoses.VIEW_SHOULDERS
-				ArmPose.shiftShoulders(rig, Vector3.new(0, shift.y, shift.z))
+				local shift = rig.hold.viewShoulders.right
+				ArmPose.shiftShoulders(rig, Vector3.new(0, shift.y, shift.z) * rig.scale)
 			end
 			local pod = character:FindFirstChild("ShoulderMount", true)
-			local swing = character:FindFirstChild("TacticalMount", true)
+			local barrels = character:FindFirstChild("BarrelSpin", true)
 			entry = {
 				root = root,
 				source = source,
@@ -342,7 +355,8 @@ local function update()
 				raise = 0,
 				launcher = 0,
 				pod = if pod and pod:IsA("Motor6D") then pod else nil,
-				swing = if swing and swing:IsA("Motor6D") then swing else nil,
+				barrels = if barrels and barrels:IsA("Motor6D") then barrels else nil,
+				turned = 0,
 				launches = nil,
 				launchedAt = -math.huge,
 				steppedAt = now,

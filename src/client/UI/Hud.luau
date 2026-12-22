@@ -106,10 +106,20 @@ local function lockPoint(lock: LockState.Lock, scale: number): (Vector2?, number
 	return Vector2.new(point.X, point.Y) / scale, half * perStud / scale
 end
 
+-- HUD pixels from the center of the view for a direction whose tangent off it is 1.
+local function perTangent(scale: number): number
+	local camera = Workspace.CurrentCamera
+	if camera == nil then
+		return 0
+	end
+	return camera.ViewportSize.Y / (2 * math.tan(math.rad(camera.FieldOfView) / 2)) / scale
+end
+
 local function Hud(props: Props)
 	local clock = useClock()
 	local input = usePreferredInput()
 	local hit = useAtom(CombatFeedback.hitConfirm)
+	local pellets = useAtom(CombatFeedback.pellets)
 	local marks = useAtom(CombatFeedback.damageMarks)
 	local zoneHit = useAtom(CombatFeedback.zoneHit)
 	local kill = useAtom(CombatFeedback.killConfirm)
@@ -143,7 +153,17 @@ local function Hud(props: Props)
 		DamageDirection = if down or onFoot
 			then nil
 			else e(DamageDirection, { clock = clock, marks = marks, forward = cameraForward }),
-		Reticle = if down or onFoot then nil else e(Reticle, { clock = clock, hit = hit, kill = kill }),
+		Reticle = if down or onFoot
+			then nil
+			else e(Reticle, {
+				clock = clock,
+				hit = hit,
+				kill = kill,
+				spread = if status then status.spread else 0,
+				cone = status ~= nil and status.cone,
+				pellets = pellets,
+				perTangent = perTangent(scale),
+			}),
 		SystemLog = e(
 			SystemLog,
 			{ clock = clock, scale = scale, lines = lines, down = down, out = mission ~= nil and mission.out }
@@ -187,12 +207,14 @@ local function Hud(props: Props)
 				tactical = {
 					partId = status.tacticalId,
 					ready = status.tacticalReady,
+					active = status.tacticalActive,
 					charging = false,
 					blocked = status.tacticalBlocked,
 				},
 				shoulder = {
 					partId = status.shoulderId,
 					ready = status.shoulderReady,
+					active = false,
 					charging = status.shoulderCharging,
 					blocked = false,
 				},

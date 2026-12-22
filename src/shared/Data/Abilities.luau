@@ -44,12 +44,30 @@ export type Salvo = {
 	read length: number,
 }
 
+-- An energy field held ahead of the Frame while its button is down, up to the ability's `hold`
+-- seconds. It is a real box: what crosses it is stopped, whatever goes under it or around it is not.
+export type Guard = {
+	read share: number, -- of the chassis's Integrity it takes before it breaks
+	read least: number, -- seconds it stays up after a short press
+	-- The box, from the movement Root: studs up to its middle, ahead, and its half size.
+	read up: number,
+	read ahead: number,
+	read half: { read x: number, read y: number, read z: number },
+}
+
+-- Optical camouflage. After `rise` seconds, in which the Frame is still seen and aimed at, nothing that
+-- aims on its own sees it from beyond `reach` studs for `time` seconds, and screens draw it as a
+-- distortion. Pressing the trigger or using the Shoulder ends it.
+export type Cloak = { read rise: number, read time: number, read reach: number }
+
 export type Ability = {
-	read cooldown: number, -- seconds, from the moment it acts
+	read cooldown: number, -- seconds, from the moment it acts; a guard's, from the moment it ends
 	read charge: number, -- seconds between the press and that moment
 	read hold: number, -- seconds after it that the arm or the shoulder stays up, the weapon away
 	read repulse: Repulse?,
 	read salvo: Salvo?,
+	read guard: Guard?,
+	read cloak: Cloak?,
 }
 
 local Abilities: { [string]: Ability } = {
@@ -65,6 +83,28 @@ local Abilities: { [string]: Ability } = {
 			recoil = table.freeze({ distance = 10, time = 0.35 }),
 			immunity = 3, -- docs: no control effect chains
 		}),
+	},
+	-- docs/combate-controles.md: up to 6 s, 30 % of the Heavy's Integrity, 10 s from its end. It covers
+	-- the whole front but the feet; the flanks stay open.
+	tac_energy_shield = {
+		cooldown = 10,
+		charge = 0,
+		hold = 6,
+		guard = table.freeze({
+			share = 0.3,
+			least = 0.25,
+			-- Wider than the Heavy's shoulders since 2026-12-22 (RAccess17); it was 19 by 17.
+			up = 3.9,
+			ahead = 12,
+			half = table.freeze({ x = 13, y = 10.5, z = 1.3 }),
+		}),
+	},
+	-- docs/combate-controles.md. Its arm stays down: the pilot keeps the weapon in hand.
+	tac_cloak = {
+		cooldown = 18,
+		charge = 0,
+		hold = 0,
+		cloak = table.freeze({ rise = 0.5, time = 4, reach = 60 }),
 	},
 	-- 720 damage if all six land: 18 % of a Medium. Two destroy a swarm drone.
 	sh_microrockets = {
@@ -83,6 +123,7 @@ local Abilities: { [string]: Ability } = {
 				-- A dash just before the impact gets out of their way; an early one does not (RAccess17,
 				-- 2026-12-22).
 				shake = table.freeze({ window = 0.35, turn = math.rad(60) }),
+				arc = nil :: Weapons.Arc?,
 				rocket = table.freeze({ speed = 130, radius = 6, edge = 0.4, self = 0.25 }),
 			}),
 			lock = table.freeze({
@@ -101,6 +142,34 @@ local Abilities: { [string]: Ability } = {
 			length = 1.4,
 		}),
 	},
+	-- Denies a place: three shells high over any cover, about two seconds in the air, with where they come
+	-- down marked for everyone. Each goes where the pilot aims as it leaves, half a second apart: held on
+	-- a spot they hit it in turn, swept they cover a line (RAccess17, 2026-12-22, asked for more room
+	-- between shells, more damage and a steeper arc). All three on a Medium that stays: half of it.
+	sh_mortar = {
+		cooldown = 22,
+		charge = 0.35,
+		hold = 1.2,
+		salvo = table.freeze({
+			count = 3,
+			interval = 0.45,
+			fan = 0,
+			projectile = table.freeze({
+				damage = 700,
+				range = 1200, -- of path: its reach is the arc's
+				turn = nil :: number?,
+				turnMax = nil :: number?,
+				shake = nil :: Weapons.Shake?,
+				arc = table.freeze({ gravity = 150, time = 1.9, perStud = 0.004, reach = 240 }),
+				rocket = table.freeze({ speed = 130, radius = 15, edge = 0.4, self = 0.25 }),
+			}),
+			lock = nil :: Lock?,
+			bolt = false,
+			kick = 1,
+			width = 1,
+			length = 2.4,
+		}),
+	},
 	-- 30 % of a Medium, announced by its charge.
 	sh_pulse_cannon = {
 		cooldown = 20,
@@ -116,6 +185,7 @@ local Abilities: { [string]: Ability } = {
 				turn = nil :: number?,
 				turnMax = nil :: number?,
 				shake = nil :: Weapons.Shake?,
+				arc = nil :: Weapons.Arc?,
 				rocket = table.freeze({ speed = 260, radius = 8, edge = 0.4, self = 0.25 }),
 			}),
 			lock = nil :: Lock?,

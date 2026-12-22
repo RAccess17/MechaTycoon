@@ -195,7 +195,7 @@ local function think(drone: Drone, current: Encounter)
 	local now = time()
 	for _, player in current.players do
 		local root = frameRoot(player)
-		if root and sees(here, root.Position) then
+		if root and sees(here, root.Position) and not FrameSimulation.hides(root, here) then
 			local distance = (root.Position - here).Magnitude
 			if drone.seenSince[player] == nil then
 				drone.seenSince[player] = now
@@ -203,7 +203,7 @@ local function think(drone: Drone, current: Encounter)
 			if distance < bestDistance then
 				best, bestDistance = player, distance
 			end
-		elseif root == nil then
+		elseif root == nil or FrameSimulation.hides(root, here) then
 			drone.seenSince[player] = nil
 		end
 	end
@@ -267,7 +267,9 @@ local function moveDrone(drone: Drone, dt: number, current: Encounter)
 			return
 		end
 		local toward = root.Position - here
-		local want = if toward.Magnitude > 1e-3 then toward.Unit else drone.heading
+		-- One that camouflages itself is no longer followed: the dive goes on straight.
+		local lost = toward.Magnitude <= 1e-3 or FrameSimulation.hides(root, here)
+		local want = if lost then drone.heading else toward.Unit
 		local h = drone.heading
 		local x, y, z = Fairness.steer(h.X, h.Y, h.Z, want.X, want.Y, want.Z, data.diveTurn * dt)
 		drone.heading = Vector3.new(x, y, z)

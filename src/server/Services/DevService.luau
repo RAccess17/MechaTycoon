@@ -24,6 +24,8 @@ local WEAPON_ALIASES: { [string]: string } = {
 	rifle = "rifle_assault_kestrel",
 	lanzacohetes = "launcher_rocket_shrike",
 	cohetes = "launcher_rocket_shrike",
+	minigun = "minigun_heavy_vardek",
+	escopeta = "shotgun_double_kestrel",
 	pulso = "sh_pulse_cannon",
 	micro = "sh_microrockets",
 }

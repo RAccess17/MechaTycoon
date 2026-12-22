@@ -121,7 +121,7 @@ function DeployService.deploy(player: Player, devSlots: { [string]: string }?, z
 	if devSlots then
 		slots, owned = table.clone(slots), table.clone(owned)
 		for slot, partId in devSlots do
-			slots[slot] = partId
+			slots[slot] = if partId ~= "" then partId else nil -- an empty id empties the slot
 			owned[partId] = true
 		end
 	end

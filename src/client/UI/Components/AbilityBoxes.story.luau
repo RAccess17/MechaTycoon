@@ -1,5 +1,6 @@
 --!strict
--- UI Labs story: the ability boxes ready, recharging, blocked by the stabilization and charging.
+-- UI Labs story: the ability boxes ready, recharging, blocked by the stabilization, charging and with a
+-- energy shield up.
 -- Control: the forced input.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -10,10 +11,14 @@ local ReactRoblox = require(ReplicatedStorage.Packages.ReactRoblox)
 
 local e = React.createElement
 
-local function state(partId: string, over: { ready: number?, charging: boolean?, blocked: boolean? }): AbilityBoxes.Box
+local function state(
+	partId: string,
+	over: { ready: number?, active: boolean?, charging: boolean?, blocked: boolean? }
+): AbilityBoxes.Box
 	return {
 		partId = partId,
 		ready = over.ready or 1,
+		active = over.active == true,
 		charging = over.charging == true,
 		blocked = over.blocked == true,
 	}
@@ -39,6 +44,12 @@ return {
 			Recharging = at(174, state("tac_repulsor", { ready = 0.4 }), state("sh_microrockets", { ready = 0.6 })),
 			Blocked = at(324, state("tac_repulsor", { blocked = true }), state("sh_pulse_cannon", {})),
 			Charging = at(474, state("tac_repulsor", { ready = 0.1 }), state("sh_pulse_cannon", { charging = true })),
+			Cloaked = at(774, state("tac_cloak", { ready = 0.5, active = true }), state("sh_microrockets", {})),
+			Shielding = at(
+				624,
+				state("tac_energy_shield", { ready = 0.6, active = true }),
+				state("sh_pulse_cannon", {})
+			),
 		})
 	end,
 }

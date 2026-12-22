@@ -31,6 +31,14 @@ local MODELS: { [string]: { string } } = { Chassis = { "Chassis", "ArmR", "ArmL"
 local BACKDROP = "Chassis"
 
 local STEP = "HangarView"
+-- The slot whose part is on the Frame's back: choosing it turns the Frame around.
+local BEHIND = "System"
+local SLOTS: { string } = {}
+for _, slots in { BuildRules.REQUIRED_SLOTS, BuildRules.OPTIONAL_SLOTS } do
+	for _, slot in slots do
+		table.insert(SLOTS, slot)
+	end
+end
 local player = Players.LocalPlayer
 
 type View = {
@@ -41,6 +49,8 @@ type View = {
 	wearing: string, -- the build `model` was made for
 	marked: string, -- what the outlines in `model` were made for
 	yaw: number,
+	turnTo: number?, -- the yaw it is turning to on its own
+	facing: string?, -- the slot chosen when it last turned
 	from: CFrame, -- the avatar's camera when it opened
 	openedAt: number,
 	hidden: { [Instance]: boolean },
@@ -96,7 +106,21 @@ local function update(dt: number)
 		return
 	end
 	hideTheRest(current)
-	current.yaw += turnStick() * Tuning.STICK_TURN * dt
+	local stick = turnStick()
+	local turnTo = current.turnTo
+	if stick ~= 0 then
+		current.turnTo = nil
+	elseif turnTo then
+		-- The short way around.
+		local left = (turnTo - current.yaw + math.pi) % (2 * math.pi) - math.pi
+		local step = Tuning.FACE_TURN * dt
+		if math.abs(left) <= step then
+			current.yaw, current.turnTo = turnTo, nil
+		else
+			current.yaw += math.sign(left) * step
+		end
+	end
+	current.yaw += stick * Tuning.STICK_TURN * dt
 	local root = current.model and current.model.PrimaryPart
 	if root then
 		root.CFrame = current.spot * CFrame.Angles(0, current.yaw, 0) * CFrame.new(0, FrameBuilder.ROOT_HEIGHT, 0)
@@ -242,6 +266,14 @@ end
 function HangarView.mark(chosen: string?, hovered: string?)
 	local current = view
 	local model = current and current.model
+	if current and current.facing ~= chosen then
+		if chosen == BEHIND then
+			current.turnTo = Tuning.START_YAW + math.pi
+		elseif current.facing == BEHIND then
+			current.turnTo = Tuning.START_YAW
+		end
+		current.facing = chosen
+	end
 	local marked = `{chosen or ""}/{hovered or ""}`
 	if current == nil or model == nil or current.marked == marked then
 		return
@@ -292,7 +324,7 @@ function HangarView.slotAt(point: Vector2): string?
 	if hit == nil then
 		return nil
 	end
-	for _, slot in BuildRules.REQUIRED_SLOTS do
+	for _, slot in SLOTS do
 		for _, name in modelsOf(slot) do
 			local item = model:FindFirstChild(name)
 			if item and (hit.Instance == item or hit.Instance:IsDescendantOf(item)) then
@@ -312,6 +344,7 @@ end
 function HangarView.drag(pixels: number)
 	if view then
 		view.yaw += pixels * Tuning.DRAG_TURN
+		view.turnTo = nil
 	end
 end
 

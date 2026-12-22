@@ -17,6 +17,8 @@ local Workspace = game:GetService("Workspace")
 
 local Abilities = require(ReplicatedStorage.Shared.Data.Abilities)
 local Ability = require(ReplicatedStorage.Shared.Logic.Ability)
+local Arc = require(ReplicatedStorage.Shared.Logic.Arc)
+local CombatService = require(script.Parent.CombatService)
 local Destruction = require(ReplicatedStorage.Shared.Data.Destruction)
 local EnemyService = require(script.Parent.EnemyService)
 local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
@@ -32,6 +34,7 @@ type Pilot = Pilots.Pilot
 local AbilityService = {}
 
 local Attr = FrameSimulation.Attr
+local GROUND_DEPTH = 300 -- studs below the aim where a lobbed salvo looks for the ground
 local LOCK_PERIOD = 0.05 -- seconds between two looks for each pilot's target
 
 type Use = { player: Pilot, slot: FrameSimulation.AbilitySlot, partId: string, use: number }
@@ -175,6 +178,21 @@ local function begin(use: Use)
 	end
 end
 
+-- The ground a lobbed shell goes to: under whatever the pilot aims at, no further than its reach.
+local function groundAt(player: Pilot, eye: Vector3, look: Vector3, reach: number): Vector3
+	local far = reach
+	local wall = Workspace:Raycast(eye, look * reach, sight)
+	if wall then
+		far = wall.Distance
+	end
+	local rival, _, rivalFar = CombatService.castFrames(eye, look, far, player)
+	local enemy, enemyFar = CombatService.castEnemies(eye, look, far)
+	far = math.min(far, if rival then rivalFar else far, if enemy then enemyFar else far)
+	local at = eye + look * far
+	local ground = Workspace:Raycast(at - look + Vector3.yAxis, Vector3.new(0, -GROUND_DEPTH, 0), sight)
+	return if ground then ground.Position else at
+end
+
 -- Launches what is due. Returns whether the salvo is over.
 local function stepLaunch(launch: Launch, dt: number): boolean
 	local root = liveRoot(launch.player)
@@ -189,6 +207,15 @@ local function stepLaunch(launch: Launch, dt: number): boolean
 		-- rocket goes straight where the pilot aims (RAccess17, 2026-12-21).
 		local yaw, pitch = Ability.fan(launch.next, salvo.count, if launch.target then salvo.fan else 0)
 		local direction = (turn * CFrame.Angles(pitch, yaw, 0)).LookVector
+		local velocity: Vector3? = nil
+		local arc = salvo.projectile.arc
+		if arc then
+			-- Each shell takes its own aim, so sweeping it spaces them out.
+			local way = groundAt(launch.player, eye, turn.LookVector, arc.reach) - eye
+			local vx, vy, vz = Arc.launch(arc, way.X, way.Y, way.Z)
+			local v = Vector3.new(vx, vy, vz)
+			velocity, direction = v, v.Unit
+		end
 		RocketService.launch(
 			launch.player,
 			"Shoulder",
@@ -197,7 +224,8 @@ local function stepLaunch(launch: Launch, dt: number): boolean
 			eye,
 			direction,
 			salvo.projectile,
-			launch.target
+			launch.target,
+			velocity
 		)
 		launch.next += 1
 		launch.wait += salvo.interval
@@ -239,7 +267,7 @@ local function acquire(player: Pilot, lock: Abilities.Lock, eye: Vector3, look: 
 	end
 	for _, other in Pilots.all() do
 		local root = if other ~= player and not Teams.allies(player, other) then liveRoot(other) else nil
-		if root then
+		if root and not FrameSimulation.hides(root, eye) then
 			local chest = Frames.chest(root)
 			local ok, off = aimedAt(lock, eye, look, chest, lock.angle)
 			if ok then
@@ -309,6 +337,10 @@ local function stepLock(player: Pilot, dt: number)
 	local look = turn.LookVector
 	local target = state.target
 	local point = target and pointOf(target)
+	local prey = target and target.player and liveRoot(target.player)
+	if prey and FrameSimulation.hides(prey, eye) then
+		point = nil -- camouflaged: as good as gone
+	end
 	local held = false
 	if target and point == nil then
 		-- Gone: nothing to hold on to.

@@ -59,6 +59,9 @@ end)
 
 test("the arm or launcher is up before it acts late, and away before the weapon is ready", function()
 	for partId, ability in Abilities do
+		if ability.cloak then
+			continue -- its arm never rises
+		end
 		if ability.charge > 0 then
 			equal(ability.charge >= Ability.RAISE_TIME, true, `{partId} acts once it is out`)
 		end
@@ -241,6 +244,13 @@ end
 test("a dash just before the impact shakes the salvo off, an early one does not", function()
 	equal(hitsAgainstDash(0.15) <= 1, true, `{hitsAgainstDash(0.15)} hits`)
 	equal(hitsAgainstDash(0.7) >= 5, true, `{hitsAgainstDash(0.7)} hits`)
+end)
+
+test("the camouflage rises, lasts and is over before it can be used again", function()
+	local ability = Abilities.tac_cloak
+	local cloak = assert(ability.cloak)
+	equal(cloak.rise + cloak.time < ability.cooldown, true)
+	equal(ability.hold, 0, "the weapon stays in hand")
 end)
 
 TestKit.finish()

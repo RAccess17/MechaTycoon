@@ -15,6 +15,7 @@ local Base = require(ReplicatedStorage.Shared.Data.Base)
 local BotBrain = require(ReplicatedStorage.Shared.Logic.BotBrain)
 local BotService = require(script.Parent.BotService)
 local Build = require(ReplicatedStorage.Shared.Logic.Build)
+local BuildRules = require(ReplicatedStorage.Shared.Data.BuildRules)
 local CombatService = require(script.Parent.CombatService)
 local DeployService = require(script.Parent.DeployService)
 local DevAccess = require(ReplicatedStorage.Shared.Data.DevAccess)
@@ -75,10 +76,37 @@ function ZoneService.enter(player: Player, name: string)
 	end
 end
 
--- The slots a request names, over `slots`, or nil if they do not fit in the slots they say.
-local function dress(slots: { [string]: string }, weapon: string, shoulder: string): { [string]: string }?
-	local dressed = table.clone(slots)
-	dressed.Weapon, dressed.Shoulder = weapon, shoulder
+type DevRequest = {
+	Action: "AddBot" | "ClearBots" | "Mode" | "Equip" | "Invulnerable" | "NoCooldown" | "BotsInvulnerable",
+	Mode: string,
+	Chassis: string,
+	Weapon: string,
+	Shoulder: string,
+	System: string,
+	On: boolean,
+}
+
+-- The build a request names, or nil if its parts do not fit in the slots they say. A Tactical or a
+-- Shoulder the chassis cannot carry becomes the first one it can.
+local function dress(value: DevRequest): { [string]: string }?
+	local chassis = MechaParts[value.Chassis]
+	local allowed = chassis and chassis.allowed
+	if allowed == nil then
+		return nil
+	end
+	local dressed = {
+		Chassis = value.Chassis,
+		Weapon = value.Weapon,
+		Tactical = ProfileSchema.STARTER_SLOTS.Tactical,
+		Shoulder = value.Shoulder,
+		System = if value.System ~= "" then value.System else nil,
+	} :: { [string]: string }
+	for _, slot in BuildRules.CHASSIS_FILTERED_SLOTS do
+		local catalog = allowed[slot] or {}
+		if not table.find(catalog, dressed[slot]) then
+			dressed[slot] = catalog[1]
+		end
+	end
 	local owned: { [string]: true } = {}
 	for _, partId in dressed do
 		owned[partId] = true
@@ -87,8 +115,8 @@ local function dress(slots: { [string]: string }, weapon: string, shoulder: stri
 end
 
 -- A bot in front of the player, beside the ones already there, on the ground and facing them.
-local function addBot(player: Player, weapon: string, shoulder: string)
-	local slots = dress(ProfileSchema.STARTER_SLOTS, weapon, shoulder)
+local function addBot(player: Player, value: DevRequest)
+	local slots = dress(value)
 	local frame = Frames.of(player)
 	local root = frame and frame.PrimaryPart
 	if slots == nil or root == nil then
@@ -115,21 +143,13 @@ local function addBot(player: Player, weapon: string, shoulder: string)
 	end
 end
 
-type DevRequest = {
-	Action: "AddBot" | "ClearBots" | "Mode" | "Equip" | "Invulnerable" | "NoCooldown" | "BotsInvulnerable",
-	Mode: string,
-	Weapon: string,
-	Shoulder: string,
-	On: boolean,
-}
-
 local function onDevRequest(player: Player, value: DevRequest)
 	if not mayAsk(player) or not devAllowed(player) or player:GetAttribute(Zones.ATTRIBUTE) ~= "DevRoom" then
 		return
 	end
 	local action = value.Action
 	if action == "AddBot" then
-		addBot(player, value.Weapon, value.Shoulder)
+		addBot(player, value)
 	elseif action == "ClearBots" then
 		BotService.clear()
 	elseif action == "Mode" then
@@ -137,8 +157,10 @@ local function onDevRequest(player: Player, value: DevRequest)
 			BotService.setMode(value.Mode :: BotBrain.Mode)
 		end
 	elseif action == "Equip" then
-		if dress(ProfileSchema.STARTER_SLOTS, value.Weapon, value.Shoulder) then
-			DeployService.deploy(player, { Weapon = value.Weapon, Shoulder = value.Shoulder })
+		local slots = dress(value)
+		if slots then
+			slots.System = value.System -- empty: none
+			DeployService.deploy(player, slots)
 		end
 	elseif action == "Invulnerable" then
 		player:SetAttribute(CombatService.INVULNERABLE, value.On)

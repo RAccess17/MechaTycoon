@@ -18,33 +18,63 @@ GameFeel.RECOIL_MAX = 1.6 -- cap on overlapping kicks during sustained fire
 
 -- Camera sway from steps: vertical only and at most 0.3 studs (spec, "Mareo"), at full run speed.
 GameFeel.STEP_BOB = 0.3
--- Studs per step by leg type: short quick steps on light legs, long slow ones on heavy legs.
+-- Studs per step by chassis. The Heavy's column legs are nearly straight, so its steps are short; its
+-- lower speed keeps them slow.
 GameFeel.STRIDE = table.freeze({
-	Biped = 12,
-	Digitigrade = 9,
-	Reinforced = 14,
-}) :: { [Locomotion.LegsType]: number }
+	Medium = 11,
+	Light = 9,
+	Heavy = 9,
+}) :: { [Locomotion.ChassisClass]: number }
 -- Procedural steps (Logic/Gait, LegsController): each foot is planted GAIT_STANCE of its cycle,
--- so at a stride of 12 it lands 7.2 studs ahead of its hip and lifts off 7.2 behind, inside
--- the Biped's 9-stud reach. Swings last between GAIT_SWING_MIN and GAIT_SWING_MAX seconds.
+-- so at a stride of 11 it lands 6.6 studs ahead of its hip and lifts off 6.6 behind, inside
+-- the Medium's 8.3-stud reach. Swings last between GAIT_SWING_MIN and GAIT_SWING_MAX seconds.
 GameFeel.GAIT_STANCE = 0.6
 GameFeel.GAIT_SETTLE = 1 -- studs: the shortest step, to come back under the hip after a stop
+-- Standing, a Frame takes a shooter's stance (RAccess17, 2026-12-22, from references): legs open in an
+-- A, `splay` studs further out each (`splayFront` the front one); the left foot, opposite the weapon, `front` studs ahead on a bent
+-- knee and the right `back` studs behind on a nearly straight leg. Each leg turns out as a whole, knee
+-- and foot (`turnFront`, `turnBack`, radians), the hips turn `hips` toward the weapon's side and sink
+-- `drop` studs. It eases in and out at `ease` (1/s) and is gone by `untilPace` of the walk speed.
+GameFeel.STAND = table.freeze({
+	splay = table.freeze({ Light = 2.4, Medium = 0.3, Heavy = 1.8 }) :: { [Locomotion.ChassisClass]: number },
+	front = table.freeze({ Light = 2, Medium = 3, Heavy = 2 }) :: { [Locomotion.ChassisClass]: number },
+	back = table.freeze({ Light = 5, Medium = 4.4, Heavy = 3.8 }) :: { [Locomotion.ChassisClass]: number },
+	drop = table.freeze({ Light = 0.2, Medium = 0.4, Heavy = 1 }) :: { [Locomotion.ChassisClass]: number },
+	-- The Medium's front leg points straight ahead, its foot right under its hip (RAccess17, 2026-12-22).
+	turnFront = table.freeze({ Light = math.rad(12), Medium = 0, Heavy = math.rad(12) }) :: { [Locomotion.ChassisClass]: number },
+	splayFront = table.freeze({ Light = 2.4, Medium = -0.1, Heavy = 1.8 }) :: { [Locomotion.ChassisClass]: number },
+	turnBack = table.freeze({ Light = math.rad(30), Medium = math.rad(14), Heavy = math.rad(30) }) :: { [Locomotion.ChassisClass]: number },
+	hips = math.rad(10),
+	ease = 7,
+	untilPace = 0.3,
+	-- Walking keeps some of it (RAccess17, 2026-12-22): all of it sideways, one leg at a time, and this
+	-- share ahead or back; running, none. The feet then stand `closer` along, take `shuffle` of a normal
+	-- stride, and may pass the middle line up to `cross` or go `reach` past their hips: one is well ahead
+	-- of the other, so they do not touch.
+	ahead = 0.3,
+	closer = 0.75,
+	shuffle = table.freeze({ Light = 0.65, Medium = 0.36, Heavy = 0.65 }) :: { [Locomotion.ChassisClass]: number },
+	-- Studs each foot comes in from under its hip while it walks: the Medium's hips are wide.
+	narrow = table.freeze({ Light = 0, Medium = 0.9, Heavy = 0 }) :: { [Locomotion.ChassisClass]: number },
+	cross = 1.2,
+	reach = 5,
+})
 GameFeel.GAIT_SWING_MIN = 0.25
 GameFeel.GAIT_SWING_MAX = 0.45
 -- How high a foot rises in a step (studs): low, a heavy machine shuffles more than it marches.
 GameFeel.GAIT_LIFT = table.freeze({
-	Biped = 1.4,
-	Digitigrade = 1.2,
-	Reinforced = 1.6,
-}) :: { [Locomotion.LegsType]: number }
+	Medium = 1.3,
+	Light = 1.2,
+	Heavy = 1.4,
+}) :: { [Locomotion.ChassisClass]: number }
 GameFeel.GAIT_LIFT_PEAK = 0.35 -- share of the swing at which the foot is highest
 -- Running, the steps lengthen with speed up to this stride at run speed (studs). It fits
 -- because the run's stance (RUN_POSE) lowers the hips: a leg reaches further from lower down.
 GameFeel.RUN_STRIDE = table.freeze({
-	Biped = 15,
-	Digitigrade = 11,
-	Reinforced = 17,
-}) :: { [Locomotion.LegsType]: number }
+	Medium = 14,
+	Light = 11,
+	Heavy = 12,
+}) :: { [Locomotion.ChassisClass]: number }
 -- The run's stance (Logic/RunPose): a soldier's run, the torso leaning forward over the hips
 -- and the body lower. Every screen draws it and the server tilts the hitboxes by it.
 GameFeel.RUN_POSE = table.freeze({
@@ -78,7 +108,7 @@ GameFeel.AIR_TORSO_SHARE = 0.8
 GameFeel.GAIT_LIFT_TIME = 0.35
 -- The body's weight while walking (Logic/BodySway): the pelvis walks a little sunk, drops at
 -- each foot strike and recovers without rebounding, sways like an inverted pendulum over the
--- foot that carries it (swayShare of the full sway, which on a Biped's feet would be about
+-- foot that carries it (swayShare of the full sway, which on a Medium's feet would be about
 -- 1.2 studs), drops on the swinging side and turns with the feet; the torso follows its sway,
 -- tilts against its roll, leans with acceleration and lags in turns. Other Frames only: the
 -- own cockpit has its own step sway (CameraController).
@@ -114,7 +144,7 @@ GameFeel.LEG_REACH = 0.97 -- share of the straight leg a foot may reach: never l
 GameFeel.LEG_KNEE_MAX = math.rad(130) -- the knee's stop, from straight
 GameFeel.LEG_ANKLE_MAX = math.rad(35) -- past this the foot tilts with the shin
 GameFeel.LEG_FOOT_GAP = 2.6 -- studs from the middle line: half a foot plate (2.2) plus a margin
-GameFeel.LEG_LATERAL = 2.5 -- studs a foot may go out past its hip
+GameFeel.LEG_LATERAL = 3.2 -- studs a foot may go out past its hip
 -- Higher than this above the ground (studs) the legs hang in their rest pose instead of stepping.
 GameFeel.GAIT_AIRBORNE = 2.5
 -- In a dash no foot lifts: both skid along, each a little behind its hip (studs), catching up
@@ -190,7 +220,7 @@ GameFeel.SHAKE_DECAY = 2.5 -- trauma lost per second
 GameFeel.SHAKE_OFFSET = 0.45 -- studs at full trauma
 GameFeel.SHAKE_ROLL = math.rad(2) -- at full trauma
 -- Landing: falls slower than LAND_MIN studs/s add nothing; LAND_FULL and faster add LAND_TRAUMA.
--- A Biped's 8-stud jump lands at about 55 studs/s: a thump (0.43); a drop from high, more.
+-- A Medium's 8-stud jump lands at about 55 studs/s: a thump (0.43); a drop from high, more.
 GameFeel.LAND_MIN = 15
 GameFeel.LAND_FULL = 90
 GameFeel.LAND_TRAUMA = 0.8
@@ -223,6 +253,7 @@ GameFeel.JUMP_WEAPON_TIME = 0.55
 GameFeel.GROUND_SPEED = 5
 
 -- Hit confirmation (docs/combate-controles.md): the reticle marker and the tinted zone.
+GameFeel.PELLET_MARK_TIME = 0.8 -- seconds a shotgun's pellets stay marked on the reticle
 GameFeel.HIT_MARKER_TIME = 0.12
 GameFeel.HIT_TINT_TIME = 0.15
 -- Damage taken: direction blob on the screen edge (docs/ui-ux.md, "Daño recibido": 3 s).
