@@ -84,6 +84,7 @@ Reglas que salen de esta decisión:
   - **Prueba con 2 clientes a 150 ms** (RAccess17 dispara y Claude mueve el objetivo con dashes): 58 impactos aceptados y 1 rechazado, con una desviación de 3,6° en un giro brusco. 30 impactos fueron con el objetivo en movimiento y la reducción del dash se aplicó. La primera versión validaba solo con el rayo del servidor y rechazaba el 23 % de los aciertos legítimos.
 - **Ajustes del place (Workspace):** `AuthorityMode = Server` puesto a mano en Propiedades (activa NextGenerationReplication, PlayerScriptsUseInputActionSystem, SignalBehavior Deferred, UseFixedSimulation y StreamingEnabled; un script no puede escribirlos).
 - **Proyectiles (15 de diciembre de 2026):**
+  - **Pilotos y bots** (RAccess17, 21 de diciembre de 2026). El combate no pregunta por jugadores, sino por pilotos (`Shared/Pilots`): un `Player` o una carpeta en `ReplicatedStorage/Bots`. `BotService` les da Armazón y controles virtuales (`CombatInputs.Virtual`) que lee la misma simulación. El servidor juzga sus tiros, porque ningún cliente los reporta. `ZoneService` lleva la Arena y la sala de pruebas, y valida cada petición del panel de desarrollo.
   - `RocketService` vuela cada cohete en el servidor sin Instances (posición, dirección y velocidad) tras cada paso de simulación.
   - Cada paso lanza un rayo contra el mundo (grupo `Sight`) y otro contra las hitboxes actuales de los Armazones (`CombatService.castFrames`, sin rebobinado).
   - `CombatService.explode` reparte el daño. Blink lleva `RocketLaunched` (no fiable, visual) y `RocketExploded` (fiable).
@@ -160,7 +161,7 @@ Estructura de cada pieza (blockout de Fase 0):
 - **Brazos:** dos modelos aparte en `MechaParts/Arms` (`arm_r_osric`, `arm_l_osric`). El chasis nombra los suyos en `MechaParts.luau` (`arms`).
 - **Huesos:** carpeta `Rig` con partes invisibles y Motor6D (`HipL/R`, `KneeL/R`, `AnkleL/R` en piernas; `Elbow` y `Wrist` en brazos). `FrameBuilder` añade `ShoulderR` y `ShoulderL`.
 - **Hitbox:** solo el chasis tiene la carpeta `Hitbox` con las 6 zonas (`Cockpit`, `Front`, `Core`, `ArmR`, `ArmL`, `Legs`), cajas invisibles con etiqueta `AimTarget`. `CombatService` lee sus posiciones respecto al `Root` de movimiento al desplegar.
-- **Táctico y Hombro:** cajas provisionales que crea el código en su socket hasta que tengan modelo.
+- **Táctico y Hombro:** su `Montaje` va en `Montaje_Tactico` (antebrazo izquierdo; el modelo se extiende hacia -X y apunta a la mano, -Y) y en `Anclaje_Hombro` (el modelo sube desde ahí y apunta a -Z). El Hombro lleva además `Boca`, de donde salen sus proyectiles. Una pieza sin modelo todavía es una caja provisional.
 - **Modelos escritos con Lune** (como la bahía `assets/Base/Bay.rbxm`):
   - Las posiciones de los Attachments se guardan con `CFrame`, porque Lune no guarda `Position`.
   - `PrimaryPart` va en los atributos `Rojo_Id` y `Rojo_Target_PrimaryPart`. Aun así, Rojo solo lo resuelve en una sincronización completa, así que `BayService` lo pone él mismo en cada copia.
@@ -256,6 +257,8 @@ MechaTycoon/
       init.server.luau       cargador: Init() y Start() de cada Service
       Services/              DataService, BayService, HangarService, LoadoutService,
                              DeployService, MissionService, LootService, CombatService,
+                             AbilityService, RocketService, EnemyService,
+                             BotService, ZoneService,
                              MonetizationService
     client/
       init.client.luau       cargador de Controllers

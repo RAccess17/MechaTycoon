@@ -121,6 +121,8 @@ local RULES: { Rule } = {
 			ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
 		},
 	},
+	-- A button already has a thin border, so the one in use needs a thicker one.
+	{ selector = ".Button.Chosen::UIStroke", properties = { Thickness = 3 } },
 	-- A color to choose: its own color comes from Data/Paint.
 	{ selector = ".Swatch", properties = { BorderSizePixel = 0, AutoButtonColor = false } },
 	{

@@ -36,6 +36,7 @@ local Gait = require(ReplicatedStorage.Shared.Logic.Gait)
 local GameFeel = require(ReplicatedStorage.Shared.Data.GameFeel)
 local LegIK = require(ReplicatedStorage.Shared.Logic.LegIK)
 local MechaParts = require(ReplicatedStorage.Shared.Data.MechaParts)
+local Pilots = require(ReplicatedStorage.Shared.Pilots)
 local RunPose = require(ReplicatedStorage.Shared.Logic.RunPose)
 local SoundController = require(script.Parent.SoundController)
 local Sounds = require(ReplicatedStorage.Shared.Data.Sounds)
@@ -293,6 +294,8 @@ local function sway(entry: Tracked, frame: CFrame, struck: number?, dt: number)
 	if not entry.sways then
 		-- The own Frame: no sway, but its legs still crouch into the run so the long steps fit.
 		entry.pelvis.Transform = CFrame.new(0, -drop, 0)
+		-- Fresh each frame: a landing's drop is added on top (step), and would pile up without this.
+		entry.torso = CFrame.identity
 		return
 	end
 	if struck then
@@ -467,7 +470,7 @@ end
 
 local function update(dt: number)
 	local frames: { Model } = {}
-	for _, player in Players:GetPlayers() do
+	for _, player in Pilots.all() do
 		local frame = Frames.of(player)
 		if frame then
 			table.insert(frames, frame)

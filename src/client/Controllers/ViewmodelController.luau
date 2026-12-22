@@ -16,6 +16,8 @@
 -- Roblox moved the parts only about 60 times a second, so at 240 FPS the arms and weapon held
 -- still for three frames and jumped on the fourth: the cockpit jitter of RAccess17's 2PT on
 -- 2026-12-17 (measured: the Transforms changed every frame, the drawn parts every ~4th).
+-- The Shoulder's launcher is a second copy, out of the arms' reach: hidden until the ability comes,
+-- then in the view's upper left corner while it fires (placeLauncher).
 -- A shot's tracer starts at the copy's Boca (RocketController.muzzleOf), where the pilot sees it.
 
 local Players = game:GetService("Players")
@@ -36,6 +38,10 @@ local DROPPED = { "Legs" }
 local HIDDEN = { "Chassis", "Shoulder" }
 -- Arm shells the copy hides: what the moved shoulders would show out of place.
 local HIDDEN_SHELLS = { "UpperArmShell", "ShoulderShell" }
+-- The launcher's arm, in the steel of the art palette (docs/direccion-arte.md, "Paleta base").
+local ARM_STEEL = Color3.fromHex("4A4F55")
+local ARM_JOINT = Color3.fromHex("1E2124")
+local ARM_PISTON = Color3.fromHex("8A9096")
 -- What the copy keeps: its parts, the joints between them and their sockets. Everything else
 -- (Humanoid, controllers, sensors, constraints) would move or simulate it.
 local KEPT = { "BasePart", "Model", "Folder", "JointInstance", "WeldConstraint", "Attachment", "DataModelMesh" }
@@ -50,6 +56,16 @@ type Link = {
 	offset: CFrame,
 }
 
+-- The Shoulder part as the pilot sees it while it is used.
+type Launcher = {
+	model: Model,
+	parts: { BasePart },
+	offsets: { CFrame }, -- from the launcher's Root
+	boca: Vector3?, -- in its Root's space
+	tubes: { [string]: Vector3 }, -- the mouth of each of its tubes, by name
+	shown: boolean,
+}
+
 type View = {
 	source: Model, -- the own Frame it copies
 	weapon: Instance?, -- the Frame's weapon model when copied: a new one rebuilds the copy
@@ -59,6 +75,7 @@ type View = {
 	links: { Link }, -- every part but the Root, each after the part it hangs from
 	parts: { BasePart }, -- the links' `to`, for BulkMoveTo
 	cframes: { CFrame },
+	launcher: Launcher?,
 }
 
 local current: View? = nil
@@ -116,8 +133,79 @@ end
 local function clear()
 	if current then
 		current.model:Destroy()
+		if current.launcher then
+			current.launcher.model:Destroy()
+		end
 		current = nil
 	end
+end
+
+-- A copy of the Frame's launcher, out of the world until it is shown.
+local function buildLauncher(character: Model): Launcher?
+	local source = character:FindFirstChild("Shoulder")
+	local sourceRoot = source and source:IsA("Model") and source.PrimaryPart
+	if source == nil or not sourceRoot then
+		return nil
+	end
+	local boca = sourceRoot:FindFirstChild("Boca")
+	local model = Instance.new("Model")
+	model.Name = "ViewLauncher"
+	local parts: { BasePart }, offsets: { CFrame } = {}, {}
+	local tubes: { [string]: Vector3 } = {}
+	for _, part in source:GetDescendants() do
+		-- Not the mast on the shoulder: here the arm below holds it.
+		if part:IsA("BasePart") and part.Transparency < 1 and part.Name ~= "Mast" then
+			local archivable = part.Archivable
+			part.Archivable = true
+			local copy = part:Clone()
+			part.Archivable = archivable
+			copy:ClearAllChildren()
+			copy.Anchored = true
+			copy.CastShadow = false
+			copy.LocalTransparencyModifier = 0
+			copy.Parent = model
+			table.insert(parts, copy)
+			local offset: CFrame = sourceRoot.CFrame:ToObjectSpace(part.CFrame)
+			table.insert(offsets, offset)
+			if string.match(part.Name, "^Tube%d+$") then
+				tubes[part.Name] = offset * Vector3.new(0, 0, -part.Size.Z / 2)
+			end
+		end
+	end
+	-- The arm that holds it: two struts, an elbow and a piston, up and out of the view.
+	local arm = WeaponPoses.LAUNCHER_VIEW.arm
+	local function point(p: { x: number, y: number, z: number }): Vector3
+		return Vector3.new(p.x, p.y, p.z)
+	end
+	local from, elbow, to = point(arm.from), point(arm.elbow), point(arm.to)
+	local aside = Vector3.new(0, 0, arm.width)
+	local function strut(a: Vector3, b: Vector3, width: number, color: Color3)
+		local part = Instance.new("Part")
+		part.Anchored = true
+		part.CanCollide = false
+		part.CanQuery = false
+		part.CanTouch = false
+		part.CastShadow = false
+		part.Material = Enum.Material.Metal
+		part.Color = color
+		part.Size = Vector3.new(width, width, (b - a).Magnitude)
+		part.Parent = model
+		table.insert(parts, part)
+		local offset: CFrame = CFrame.lookAt(a:Lerp(b, 0.5), b)
+		table.insert(offsets, offset)
+	end
+	strut(from, elbow, arm.width, ARM_STEEL)
+	strut(elbow, to, arm.width, ARM_STEEL)
+	strut(elbow - aside * 0.8, elbow + aside * 0.8, arm.width * 1.5, ARM_JOINT)
+	strut(from + aside, elbow:Lerp(to, 0.35) + aside, arm.width * 0.4, ARM_PISTON)
+	return {
+		model = model,
+		parts = parts,
+		offsets = offsets,
+		boca = if boca and boca:IsA("Attachment") then boca.Position else nil,
+		tubes = tubes,
+		shown = false,
+	}
 end
 
 local function build(character: Model): View?
@@ -195,6 +283,7 @@ local function build(character: Model): View?
 		links = links,
 		parts = parts,
 		cframes = cframes,
+		launcher = buildLauncher(character),
 	}
 end
 
@@ -260,6 +349,50 @@ function ViewmodelController.muzzle(): Vector3?
 	local weapon = current and current.model:FindFirstChild("Weapon")
 	local boca = weapon and weapon:FindFirstChild("Boca", true)
 	return if boca and boca:IsA("Attachment") then boca.WorldPosition else nil
+end
+
+-- Where the launcher's Root is, `out` of the way into the view and jumped `kick` studs back.
+local launcherAt = CFrame.identity
+
+-- Shows the launcher `out` of the way into the view, 0 to 1, kicked back `kick` studs; MechaFxController
+-- calls this each frame.
+function ViewmodelController.placeLauncher(out: number, kick: number)
+	local launcher = current and current.launcher
+	local camera = Workspace.CurrentCamera
+	if launcher == nil or camera == nil then
+		return
+	end
+	local shown = out > 0
+	if shown ~= launcher.shown then
+		launcher.shown = shown
+		launcher.model.Parent = if shown then camera else nil
+	end
+	if not shown then
+		return
+	end
+	local view = WeaponPoses.LAUNCHER_VIEW
+	local half = view.depth * math.tan(math.rad(camera.FieldOfView) / 2)
+	local size = camera.ViewportSize
+	local at = Vector3.new(half * size.X / math.max(size.Y, 1) * view.right, half * view.up, -view.depth)
+	local away = Vector3.new(view.hidden.x, view.hidden.y, view.hidden.z) * (1 - out)
+	launcherAt = camera.CFrame
+		* CFrame.lookAt(at, Vector3.new(0, 0, -view.converge))
+		* CFrame.new(away + Vector3.new(0, 0, kick))
+	local cframes: { CFrame } = {}
+	for i, offset in launcher.offsets do
+		cframes[i] = launcherAt * offset
+	end
+	Workspace:BulkMoveTo(launcher.parts, cframes, Enum.BulkMoveMode.FireCFrameChanged)
+end
+
+-- The launcher's muzzle in the world while the pilot sees it, or nil: tube `index`'s if it has one.
+function ViewmodelController.launcherMuzzle(index: number?): Vector3?
+	local launcher = current and current.launcher
+	if launcher == nil or not launcher.shown then
+		return nil
+	end
+	local at = (if index then launcher.tubes[`Tube{index}`] else nil) or launcher.boca
+	return if at then launcherAt * at else nil
 end
 
 function ViewmodelController.Init() end

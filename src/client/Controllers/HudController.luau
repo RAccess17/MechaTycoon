@@ -9,6 +9,8 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local Abilities = require(ReplicatedStorage.Shared.Data.Abilities)
+local Ability = require(ReplicatedStorage.Shared.Logic.Ability)
 local BaseStatus = require(script.Parent.Parent.UI.State.BaseStatus)
 local CameraController = require(script.Parent.CameraController)
 local FrameBudget = require(script.Parent.Parent.FrameBudget)
@@ -18,6 +20,7 @@ local Frames = require(ReplicatedStorage.Shared.Frames)
 local Hud = require(script.Parent.Parent.UI.Hud)
 local InputController = require(script.Parent.InputController)
 local MechaParts = require(ReplicatedStorage.Shared.Data.MechaParts)
+local MenuController = require(script.Parent.MenuController)
 local ProfileState = require(script.Parent.Parent.UI.State.ProfileState)
 local React = require(ReplicatedStorage.Packages.React)
 local ReactRoblox = require(ReplicatedStorage.Packages.ReactRoblox)
@@ -34,6 +37,21 @@ local HudController = {}
 local function number(instance: Instance, name: string): number
 	local value = instance:GetAttribute(name)
 	return if type(value) == "number" then value else 0
+end
+
+local function text(instance: Instance, name: string): string
+	local value = instance:GetAttribute(name)
+	return if type(value) == "string" then value else ""
+end
+
+-- How ready the ability in a slot is, in FrameStatus.READY_STEPS steps: 1 only once it really is.
+local function ready(root: BasePart, slot: string, cooldown: string): number
+	local ability = Abilities[text(root, slot)]
+	if ability == nil then
+		return 1
+	end
+	local share = Ability.readiness(number(root, cooldown), ability)
+	return math.floor(share * FrameStatus.READY_STEPS) / FrameStatus.READY_STEPS
 end
 
 -- The player's own Frame as the HUD shows it, or nil without one (at the base, or before the
@@ -69,6 +87,12 @@ local function read(): FrameStatus.Status?
 		chargesMax = stats.dashCharges,
 		recharge = number(root, Attr.Recharge),
 		rechargeTime = stats.dashRecharge,
+		tacticalId = text(root, Attr.Tactical),
+		tacticalReady = ready(root, Attr.Tactical, Attr.TacCd),
+		tacticalBlocked = number(root, Attr.Stabilize) > 0,
+		shoulderId = text(root, Attr.Shoulder),
+		shoulderReady = ready(root, Attr.Shoulder, Attr.ShoCd),
+		shoulderCharging = number(root, Attr.ShoCharge) > 0,
 	}
 end
 
@@ -106,6 +130,7 @@ function HudController.Start()
 		onLook = CameraController.addTouchLook,
 		onPromptPress = StationPromptController.press,
 		onPromptRelease = StationPromptController.release,
+		onZonePanel = MenuController.toggleZonePanel,
 	}))
 end
 

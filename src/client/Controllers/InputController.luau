@@ -41,6 +41,9 @@ local baseContext: InputContext? = nil
 local padRunning = false
 local menuTurn: InputAction? = nil
 local menuActions = Instance.new("BindableEvent")
+local panelKey = Instance.new("BindableEvent")
+-- Fires when the key of the zone's panel is let go, in a Frame (MenuController).
+InputController.PanelKey = panelKey.Event
 
 -- Fires ("Back" | "Confirm" | "Previous" | "Next") while a menu is open.
 InputController.MenuAction = menuActions.Event
@@ -180,6 +183,9 @@ function InputController.Init()
 	local toggle = action(clientContext :: InputContext, "RunToggle", { Key.ButtonL3 })
 	toggle.Pressed:Connect(function()
 		setPadRun(not padRunning)
+	end)
+	action(clientContext :: InputContext, "ZonePanel", { Key.G, Key.DPadDown }).Released:Connect(function()
+		panelKey:Fire()
 	end)
 
 	menuContext = context("Menu", InputTuning.MENU_PRIORITY, true, false)

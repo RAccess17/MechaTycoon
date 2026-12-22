@@ -6,8 +6,12 @@
 
 local Players = game:GetService("Players")
 local ProximityPromptService = game:GetService("ProximityPromptService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local BaseStatus = require(script.Parent.Parent.UI.State.BaseStatus)
+local DevAccess = require(ReplicatedStorage.Shared.Data.DevAccess)
+local StressTest = require(ReplicatedStorage.Shared.Logic.StressTest)
 
 local StationPromptController = {}
 
@@ -55,6 +59,9 @@ end
 -- A console in another Operator's bay is not this player's to use.
 function StationPromptController.isOwn(prompt: ProximityPrompt): boolean
 	local bay = prompt:GetAttribute("Bay") -- HangarService
+	if prompt:GetAttribute("Zone") == "DevRoom" then -- ZoneService: only the accounts that may enter
+		return StressTest.allowed(DevAccess, Players.LocalPlayer.UserId, RunService:IsStudio())
+	end
 	return bay == nil or bay == Players.LocalPlayer:GetAttribute("Bay")
 end
 

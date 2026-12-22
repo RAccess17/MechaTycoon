@@ -15,6 +15,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
+local Ability = require(ReplicatedStorage.Shared.Logic.Ability)
 local Blast = require(ReplicatedStorage.Shared.Logic.Blast)
 local CombatService = require(script.Parent.CombatService)
 local Destruction = require(ReplicatedStorage.Shared.Data.Destruction)
@@ -44,7 +45,7 @@ export type Encounter = {
 	threat: number, -- 1 to 3 (Data/Enemies.FAIR)
 	onRelayHit: (damage: number) -> (),
 	onKilled: (id: number) -> (), -- shot down or blown up: gone either way
-	onDamaged: (by: Player, amount: number) -> (), -- health a player took off an enemy
+	onDamaged: (by: Instance, amount: number) -> (), -- health a player took off an enemy
 }
 
 type State = "Approach" | "Circle" | "Relay" | "Dive" | "Recover"
@@ -71,6 +72,9 @@ type Drone = {
 	orbitAngle: number,
 	floor: number, -- ground height under it, read at each decision
 	history: { Sample },
+	shove: Vector3, -- direction times distance, studs (EnemyService.repel)
+	shoveTime: number,
+	shoveLeft: number,
 }
 
 local encounter: Encounter? = nil
@@ -81,7 +85,7 @@ local folder: Folder? = nil
 local random = Random.new()
 -- Damage can be judged inside a simulation step (a shot whose report arrived first), where
 -- remotes and Destroy are not allowed: it is queued and applied at the next Heartbeat.
-local queued: { { id: number, amount: number, by: Player, at: Vector3 } } = {}
+local queued: { { id: number, amount: number, by: Instance, at: Vector3 } } = {}
 
 local function holder(): Folder
 	if folder == nil or folder.Parent == nil then
@@ -240,6 +244,17 @@ local function moveDrone(drone: Drone, dt: number, current: Encounter)
 	local data = Enemies.DRONE
 	local here = drone.cframe.Position
 	local relay = current.relay
+	if drone.shoveLeft > 0 then
+		-- Thrown back by a Repulsor: it flies nowhere of its own until that ends, and stops at walls.
+		local distance = drone.shove.Magnitude
+		local way = drone.shove.Unit
+		local step = Ability.shoveSpeed(distance, drone.shoveTime, drone.shoveLeft) * dt
+		drone.shoveLeft -= dt
+		if Workspace:Raycast(here, way * (step + data.box / 2), sight) == nil then
+			drone.cframe += way * step
+		end
+		return
+	end
 	if drone.state == "Dive" then
 		local victim = drone.diveTarget
 		local root = victim and frameRoot(victim)
@@ -357,6 +372,34 @@ function EnemyService.clear()
 	count = 0
 end
 
+-- Every living enemy and where it is (AbilityService's locks).
+function EnemyService.positions(): { [number]: Vector3 }
+	local found: { [number]: Vector3 } = {}
+	for id, drone in drones do
+		found[id] = drone.cframe.Position
+	end
+	return found
+end
+
+function EnemyService.positionOf(id: number): Vector3?
+	local drone = drones[id]
+	return if drone then drone.cframe.Position else nil
+end
+
+-- Throws an enemy `distance` studs along the unit `direction` and breaks off its dive.
+function EnemyService.repel(id: number, direction: Vector3, distance: number, seconds: number)
+	local drone = drones[id]
+	if drone == nil then
+		return
+	end
+	drone.shove = direction * distance
+	drone.shoveTime = seconds
+	drone.shoveLeft = seconds
+	drone.state = "Recover"
+	drone.diveTarget = nil
+	drone.recover = Enemies.DRONE.recover
+end
+
 function EnemyService.alive(): number
 	return count
 end
@@ -417,6 +460,9 @@ function EnemyService.spawnDrone(at: Vector3, health: number): number?
 		orbitAngle = random:NextNumber(0, math.pi * 2),
 		floor = groundBelow(at),
 		history = {},
+		shove = Vector3.zero,
+		shoveTime = 0,
+		shoveLeft = 0,
 	}
 	count += 1
 	return nextId
@@ -477,11 +523,11 @@ local function near(center: Vector3, radius: number): { { id: number, point: Vec
 	return found
 end
 
-local function damage(id: number, amount: number, by: Player, at: Vector3)
+local function damage(id: number, amount: number, by: Instance, at: Vector3)
 	table.insert(queued, { id = id, amount = amount, by = by, at = at })
 end
 
-local function applyDamage(id: number, amount: number, by: Player, at: Vector3)
+local function applyDamage(id: number, amount: number, by: Instance, at: Vector3)
 	local drone = drones[id]
 	if drone == nil or amount <= 0 then
 		return

@@ -1,9 +1,11 @@
 --!strict
--- Server-simulated rockets (docs/combate-controles.md, "Proyectiles"). The simulation fires the
--- shot on the same frame as the client; CombatService hands rocket shots here. Each rocket flies
--- straight from the cockpit point along the shot's aim, checked every simulation step against
--- the world and the Frames as they are now. Where it meets one, CombatService decides the blast.
--- Clients only draw: the launch (RocketLaunched) and the explosion (RocketExploded) come from here.
+-- Server-simulated projectiles (docs/combate-controles.md, "Proyectiles"): the Rocket Launcher's and
+-- the Shoulder parts'. The simulation fires the shot on the same frame as the client; CombatService
+-- hands weapon shots here and AbilityService the Shoulder's. Each one flies from the cockpit point
+-- along its aim, or curves toward the target it was locked on, checked every simulation step
+-- against the world and the Frames as they are now. Where it meets one, CombatService decides the
+-- blast. A Repulsor's wave turns it back as its user's own (setDeflector).
+-- Clients only draw: launches, deflections and explosions come from here.
 -- No Instances: a rocket is a few numbers, so a full arena costs raycasts, not physics.
 
 local Players = game:GetService("Players")
@@ -11,122 +13,268 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
-local Blast = require(ReplicatedStorage.Shared.Logic.Blast)
+local Ability = require(ReplicatedStorage.Shared.Logic.Ability)
 local CombatService = require(script.Parent.CombatService)
+local Destruction = require(ReplicatedStorage.Shared.Data.Destruction)
+local EnemyService = require(script.Parent.EnemyService)
+local Fairness = require(ReplicatedStorage.Shared.Logic.Fairness)
+local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
+local Frames = require(ReplicatedStorage.Shared.Frames)
 local Net = require(ReplicatedStorage.Shared.Net.Server)
+local Pilots = require(ReplicatedStorage.Shared.Pilots)
 local ShotGroups = require(ReplicatedStorage.Shared.Simulation.ShotGroups)
+local Teams = require(ReplicatedStorage.Shared.Teams)
 local Weapons = require(ReplicatedStorage.Shared.Data.Weapons)
+
+type Pilot = Pilots.Pilot
 
 local RocketService = {}
 
 -- A wall hit explodes this far in front of the surface, so the blast's line of sight starts
 -- in the open. A Frame hit explodes on the hitbox itself: a direct hit deals full damage.
 local SURFACE_BACKOFF = 0.5
+-- A bot notices a projectile this long before it arrives, if it will pass this close (studs).
+local INCOMING_TIME = 0.35
+local INCOMING_WIDTH = 12
+
+export type Source = "Weapon" | "Shoulder"
+export type Target = { player: Pilot?, enemy: number? }
 
 type Rocket = {
-	shooter: Player,
+	-- Its name on every client: who launched it, from what, and which one.
+	shooter: Pilot,
+	source: Source,
 	shot: number,
-	weapon: string,
-	origin: Vector3,
-	direction: Vector3,
-	speed: number,
-	lifetime: number,
-	launched: number,
+	index: number,
+	owner: Pilot, -- whose it is now: the damage is theirs
+	projectile: Weapons.Projectile,
+	target: Target?,
+	limit: number, -- radians per second it may turn (Logic/Ability.arcLimit)
 	position: Vector3,
+	direction: Vector3,
+	left: number, -- studs of flight left
 }
+
+-- Who turns back a projectile of `owner` at `position`, and which way.
+export type Deflector = (owner: Pilot, position: Vector3) -> (Pilot?, Vector3?)
+local deflector: Deflector? = nil
 
 local rockets: { Rocket } = {}
 -- Launched during the simulation step; announced after it (remotes cannot fire inside it).
 local announce: { Rocket } = {}
+local steppedAt: number? = nil
 
-local function launch(player: Player, shot: number, origin: Vector3, direction: Vector3, weaponId: string)
-	local weapon = Weapons[weaponId]
-	local rocket = weapon and weapon.rocket
-	if weapon == nil or rocket == nil or math.abs(direction.Magnitude - 1) > 0.01 then
+-- Where a rocket's target is now, or nil once there is nothing left to follow.
+local function targetPoint(target: Target): Vector3?
+	if target.enemy then
+		return EnemyService.positionOf(target.enemy)
+	end
+	local player = target.player
+	if player == nil or player:GetAttribute(Destruction.DOWN) == true then
+		return nil
+	end
+	local frame = Frames.of(player)
+	return frame and frame.PrimaryPart and Frames.chest(frame.PrimaryPart)
+end
+
+function RocketService.launch(
+	player: Pilot,
+	source: Source,
+	shot: number,
+	index: number,
+	origin: Vector3,
+	direction: Vector3,
+	projectile: Weapons.Projectile,
+	target: Target?
+)
+	if math.abs(direction.Magnitude - 1) > 0.01 then
 		return
 	end
-	local entry = {
+	local entry: Rocket = {
 		shooter = player,
+		source = source,
 		shot = shot,
-		weapon = weaponId,
-		origin = origin,
-		direction = direction,
-		speed = rocket.speed,
-		lifetime = Blast.lifetime(weapon, rocket),
-		launched = time(),
+		index = index,
+		owner = player,
+		projectile = projectile,
+		target = target,
+		limit = 0,
 		position = origin,
+		direction = direction,
+		left = projectile.range,
 	}
+	local turn, point = projectile.turn, target and targetPoint(target)
+	if turn and point then
+		local d = point - origin
+		local off = Ability.angleOff(direction.X, direction.Y, direction.Z, d.X, d.Y, d.Z)
+		entry.limit = Ability.arcLimit(off, d.Magnitude, projectile.rocket.speed, turn, projectile.turnMax or turn)
+	end
 	table.insert(rockets, entry)
 	table.insert(announce, entry)
 end
 
+local function onWeaponShot(player: Pilot, shot: number, origin: Vector3, direction: Vector3, weaponId: string)
+	local weapon = Weapons[weaponId]
+	local rocket = weapon and weapon.rocket
+	if weapon and rocket then
+		local projectile: Weapons.Projectile =
+			{ damage = weapon.damage, range = weapon.maxRange, turn = nil, rocket = rocket }
+		RocketService.launch(player, "Weapon", shot, 1, origin, direction, projectile, nil)
+	end
+end
+
 local function explode(rocket: Rocket, at: Vector3)
-	CombatService.explode(rocket.shooter, at, rocket.weapon)
-	Net.RocketExploded.FireAll({ Shooter = rocket.shooter, Shot = rocket.shot, At = at })
+	local shape = rocket.projectile.rocket
+	CombatService.blast(rocket.owner, at, rocket.projectile.damage, shape, shape.self)
+	if rocket.shooter.Parent then
+		Net.RocketExploded.FireAll({
+			Shooter = rocket.shooter,
+			Source = rocket.source,
+			Shot = rocket.shot,
+			Index = rocket.index,
+			At = at,
+			Radius = shape.radius,
+		})
+	end
+end
+
+local function steer(rocket: Rocket, dt: number)
+	local target = rocket.target
+	if target == nil or rocket.projectile.turn == nil then
+		return
+	end
+	local point = targetPoint(target)
+	local toward = point and point - rocket.position
+	if toward == nil or toward.Magnitude < 1e-3 then
+		rocket.target = nil -- flies on straight
+		return
+	end
+	local frame = target.player and Frames.of(target.player)
+	if frame and frame.PrimaryPart and FrameSimulation.dashing(frame.PrimaryPart) then
+		rocket.limit = Ability.shaken(rocket.limit, toward.Magnitude, rocket.projectile)
+	end
+	local d, want = rocket.direction, toward.Unit
+	local off = Ability.angleOff(d.X, d.Y, d.Z, want.X, want.Y, want.Z)
+	local turn = Ability.arcTurn(off, toward.Magnitude, rocket.projectile.rocket.speed, rocket.limit)
+	rocket.direction = Vector3.new(Fairness.steer(d.X, d.Y, d.Z, want.X, want.Y, want.Z, turn * dt))
+end
+
+local function deflect(rocket: Rocket)
+	if deflector == nil then
+		return
+	end
+	local by, direction = deflector(rocket.owner, rocket.position)
+	if by == nil or direction == nil then
+		return
+	end
+	rocket.owner = by
+	rocket.direction = direction
+	rocket.target = nil
+	rocket.left = rocket.projectile.range
+	if rocket.shooter.Parent then
+		Net.RocketDeflected.FireAll({
+			Shooter = rocket.shooter,
+			Source = rocket.source,
+			Shot = rocket.shot,
+			Index = rocket.index,
+			Owner = by,
+			Origin = rocket.position,
+			Direction = direction,
+		})
+	end
+end
+
+-- Moves a rocket for `dt` seconds. Returns where it explodes, if it does.
+local function fly(rocket: Rocket, dt: number, sight: RaycastParams): Vector3?
+	deflect(rocket)
+	steer(rocket, dt)
+	local from, direction = rocket.position, rocket.direction
+	local length = math.min(rocket.projectile.rocket.speed * dt, rocket.left)
+	if length > 0 then
+		local world = Workspace:Raycast(from, direction * length, sight)
+		local worldDistance = if world then (world.Position - from).Magnitude else math.huge
+		local victim, _, frameDistance = CombatService.castFrames(from, direction, length, rocket.owner)
+		local enemy, enemyDistance = CombatService.castEnemies(from, direction, length)
+		if enemy and enemyDistance <= worldDistance and (victim == nil or enemyDistance < frameDistance) then
+			return from + direction * enemyDistance
+		elseif victim and frameDistance <= worldDistance then
+			return from + direction * frameDistance
+		elseif world then
+			return from + direction * math.max(0, worldDistance - SURFACE_BACKOFF)
+		end
+	end
+	rocket.position = from + direction * length
+	rocket.left -= length
+	-- Out of range: it bursts in the air.
+	return if rocket.left <= 0 then rocket.position else nil
 end
 
 -- Moves every rocket to where it is now and explodes those that met something on the way.
 local function step()
 	for _, rocket in announce do
 		if rocket.shooter.Parent then
+			local target = rocket.target
 			Net.RocketLaunched.FireAll({
 				Shooter = rocket.shooter,
+				Source = rocket.source,
 				Shot = rocket.shot,
-				Origin = rocket.origin,
+				Index = rocket.index,
+				Origin = rocket.position,
 				Direction = rocket.direction,
+				Target = target and target.player,
+				Enemy = target and target.enemy,
 			})
 		end
 	end
 	table.clear(announce)
 
 	local now = time()
+	local dt = now - (steppedAt or now)
+	steppedAt = now
 	local sight = ShotGroups.params(ShotGroups.SIGHT)
 	for i = #rockets, 1, -1 do
 		local rocket = rockets[i]
-		if rocket.shooter.Parent == nil then
+		if rocket.owner.Parent == nil then
 			table.remove(rockets, i)
 			continue
 		end
-		local age = math.min(now - rocket.launched, rocket.lifetime)
-		local target = rocket.origin + rocket.direction * (rocket.speed * age)
-		local length = (target - rocket.position).Magnitude
-		if length > 0 then
-			local from, direction = rocket.position, rocket.direction
-			local world = Workspace:Raycast(from, direction * length, sight)
-			local worldDistance = if world then (world.Position - from).Magnitude else math.huge
-			local victim, _, frameDistance = CombatService.castFrames(from, direction, length, rocket.shooter)
-			local enemy, enemyDistance = CombatService.castEnemies(from, direction, length)
-			if enemy and enemyDistance <= worldDistance and (victim == nil or enemyDistance < frameDistance) then
-				explode(rocket, from + direction * enemyDistance)
-				table.remove(rockets, i)
-				continue
-			elseif victim and frameDistance <= worldDistance then
-				explode(rocket, from + direction * frameDistance)
-				table.remove(rockets, i)
-				continue
-			elseif world then
-				explode(rocket, from + direction * math.max(0, worldDistance - SURFACE_BACKOFF))
-				table.remove(rockets, i)
-				continue
-			end
-		end
-		rocket.position = target
-		if age >= rocket.lifetime then
-			-- Out of range: it bursts in the air.
-			explode(rocket, target)
+		local at = fly(rocket, dt, sight)
+		if at then
 			table.remove(rockets, i)
+			explode(rocket, at)
 		end
 	end
+end
+
+-- Whether a rival's projectile will pass close to `at` within INCOMING_TIME seconds (a bot's brain).
+function RocketService.incoming(pilot: Pilot, at: Vector3): boolean
+	for _, rocket in rockets do
+		if rocket.owner == pilot or Teams.allies(rocket.owner, pilot) then
+			continue
+		end
+		local toward = at - rocket.position
+		local along = toward:Dot(rocket.direction)
+		if along > 0 and along <= rocket.projectile.rocket.speed * INCOMING_TIME then
+			if (toward - rocket.direction * along).Magnitude <= INCOMING_WIDTH then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+function RocketService.setDeflector(new: Deflector)
+	deflector = new
 end
 
 function RocketService.Init() end
 
 function RocketService.Start()
-	CombatService.setProjectileHandler(launch)
+	CombatService.setProjectileHandler(onWeaponShot)
 	RunService.PostSimulation:Connect(step)
 	Players.PlayerRemoving:Connect(function(player)
 		for i = #rockets, 1, -1 do
-			if rockets[i].shooter == player then
+			if rockets[i].owner == player then
 				table.remove(rockets, i)
 			end
 		end

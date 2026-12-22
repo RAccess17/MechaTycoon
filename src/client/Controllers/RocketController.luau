@@ -1,41 +1,56 @@
 --!strict
--- Draws rockets (docs/combate-controles.md, "Proyectiles"). The server flies them and decides
+-- Draws the server's projectiles (docs/combate-controles.md, "Proyectiles"): the Rocket Launcher's
+-- and the Shoulder parts'. The server flies them and decides
 -- the explosion; this only draws. The own shot shows at once (predict, from the simulation's
 -- shot), and is swapped for the server's rocket when RocketLaunched arrives. Other Frames'
--- rockets start when theirs arrive. Each starts at its weapon's Boca and eases onto the true
--- flight line from the cockpit point within CONVERGE seconds, so it leaves the barrel yet goes
--- exactly where the server's does. A drawn rocket that meets something hides there and flashes
+-- rockets start when theirs arrive. A weapon's starts at its Boca and eases onto the true flight
+-- line from the cockpit point within CONVERGE seconds, so it leaves the barrel yet goes exactly
+-- where the server's does. A Shoulder's launcher sits far from that line, in the view's corner, so
+-- its projectiles follow the weapons' composition rule instead (docs/direccion-arte.md, "Disparo en
+-- cabina"): each leaves its own tube in one line that leads to the crosshair, and meets the true
+-- flight line where the pilot aims, or at the target (RAccess17, 2026-12-22). A drawn rocket that meets something hides there and flashes
 -- its blast at once, as a prediction: only a look, since damage and hit markers still wait for
 -- the server (Hit). When the server's explosion arrives it is drawn only if it landed elsewhere
 -- (the target dashed away, a correction). Without that, the blast trails the impact by a round
--- trip: 0.4 s in a Studio playtest. Phase 0 placeholders: the rocket and blast shapes.
+-- trip: 0.4 s in a Studio playtest. A guided one steers toward its target as the server's does, and
+-- one a Repulsor turned back flies on from there. Only the Micro-rockets are not drawn ahead of the
+-- server: only it knows what they are locked on. Placeholders: the rocket and blast shapes.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
-local Blast = require(ReplicatedStorage.Shared.Logic.Blast)
+local Abilities = require(ReplicatedStorage.Shared.Data.Abilities)
+local Ability = require(ReplicatedStorage.Shared.Logic.Ability)
 local CameraController = require(script.Parent.CameraController)
+local Fairness = require(ReplicatedStorage.Shared.Logic.Fairness)
 local FrameBudget = require(script.Parent.Parent.FrameBudget)
 local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
 local Frames = require(ReplicatedStorage.Shared.Frames)
 local Net = require(ReplicatedStorage.Shared.Net.Client)
+local Pilots = require(ReplicatedStorage.Shared.Pilots)
 local ShotGroups = require(ReplicatedStorage.Shared.Simulation.ShotGroups)
 local ViewmodelController = require(script.Parent.ViewmodelController)
 local WeaponPose = require(ReplicatedStorage.Shared.Logic.WeaponPose)
 local Weapons = require(ReplicatedStorage.Shared.Data.Weapons)
+
+type Pilot = Pilots.Pilot
 
 local RocketController = {}
 
 local Attr = FrameSimulation.Attr
 local player = Players.LocalPlayer
 
-local CONVERGE = 0.12 -- seconds from the Boca onto the flight line
+local CONVERGE = 0.12 -- seconds from a weapon's Boca onto the flight line
+local MIN_MEET = 20 -- studs ahead, at least, where a Shoulder's projectile meets its flight line
+local MUZZLE_FLASH = 0.8 -- studs wider than the projectile
+local MUZZLE_FLASH_TIME = 0.05
 local WAIT_FOR_SERVER = 1 -- seconds a hidden rocket waits for its explosion
 local SAME_BLAST = 4 -- studs: a server blast this close to the predicted one is the same
 local BODY_COLOR = Color3.fromHex("1E2124")
 local FLAME_COLOR = Color3.fromHex("FF8A3D")
+local BOLT_COLOR = Color3.fromHex("FFE3CF")
 local BLAST_COLOR = Color3.fromHex("FF8A3D")
 local BLAST_TIME = 0.22
 local BLAST_GROW = 0.6 -- the flash reaches this share of the damage radius
@@ -43,26 +58,53 @@ local BLAST_GROW = 0.6 -- the flash reaches this share of the damage radius
 local SHAKE_TRAUMA = 0.7
 local SHAKE_RANGE = 3
 
+type Source = "Weapon" | "Shoulder"
+-- What is needed to draw one, from the Frame that launched it.
+type Look = { projectile: Weapons.Projectile, bolt: boolean, width: number, length: number }
+
 type Drawn = {
-	shooter: Player,
-	origin: Vector3,
+	owner: Pilot, -- whose Frame it passes through
+	at: Vector3, -- on the flight line
 	direction: Vector3,
-	speed: number,
-	lifetime: number,
+	projectile: Weapons.Projectile,
+	left: number, -- studs of flight left
 	started: number,
-	offset: Vector3, -- from the flight line to the Boca at launch; eases to zero
+	offset: Vector3, -- from the flight line to the Boca at launch; goes to zero
+	meet: number?, -- studs of flight in which it does, evenly; nil: within CONVERGE
+	limit: number, -- radians per second it may turn, as the server's
 	last: Vector3,
-	stoppedAt: number?,
+	target: Pilot?,
+	enemy: number?,
+	endedAt: number?, -- met something here, or ran out: waits for the server
 	blastAt: Vector3?, -- where this screen already drew the blast
-	radius: number,
 	body: Part,
-	flame: Part,
+	flame: Part?,
+	length: number,
 }
 
 local drawn: { [string]: Drawn } = {}
 
-local function keyOf(shooter: Player, shot: number): string
-	return `{shooter.UserId}:{shot}`
+local function keyOf(shooter: Pilot, source: Source, shot: number, index: number): string
+	return `{Pilots.id(shooter)}:{source}:{shot}:{index}`
+end
+
+local function lookOf(root: BasePart, source: Source): Look?
+	if source == "Weapon" then
+		local weapon = Weapons[root:GetAttribute(Attr.Weapon) :: string]
+		local rocket = weapon and weapon.rocket
+		if weapon == nil or rocket == nil then
+			return nil
+		end
+		local projectile: Weapons.Projectile =
+			{ damage = weapon.damage, range = weapon.maxRange, turn = nil, rocket = rocket }
+		return { projectile = projectile, bolt = false, width = 0.6, length = 2.2 }
+	end
+	local ability = Abilities[root:GetAttribute(Attr.Shoulder) :: string]
+	local salvo = ability and ability.salvo
+	if salvo == nil then
+		return nil
+	end
+	return { projectile = salvo.projectile, bolt = salvo.bolt, width = salvo.width, length = salvo.length }
 end
 
 -- Where a Frame's shots leave: its weapon's Boca, or `fallback` if it has none. The own Frame's
@@ -77,6 +119,24 @@ function RocketController.muzzleOf(character: Model, fallback: Vector3): Vector3
 	local weaponModel = character:FindFirstChild("Weapon")
 	local boca = weaponModel and weaponModel:FindFirstChild("Boca", true)
 	return if boca and boca:IsA("Attachment") then boca.WorldPosition else fallback
+end
+
+-- Where a Frame's Shoulder part launches from: its Boca, or the one its pilot sees in the corner of
+-- the cockpit's view. `index`: a part with a tube for each projectile launches it from its own.
+function RocketController.shoulderOf(character: Model, index: number?): Vector3?
+	if character == Frames.of(player) then
+		local seen = ViewmodelController.launcherMuzzle(index)
+		if seen then
+			return seen
+		end
+	end
+	local model = character:FindFirstChild("Shoulder")
+	local tube = model and index and model:FindFirstChild(`Tube{index}`, true)
+	if tube and tube:IsA("BasePart") then
+		return tube.CFrame * Vector3.new(0, 0, -tube.Size.Z / 2)
+	end
+	local boca = model and model:FindFirstChild("Boca", true)
+	return if boca and boca:IsA("Attachment") then boca.WorldPosition else nil
 end
 
 local function piece(size: Vector3, color: Color3, material: Enum.Material): Part
@@ -97,65 +157,171 @@ local function remove(key: string)
 	local rocket = drawn[key]
 	if rocket then
 		rocket.body:Destroy()
-		rocket.flame:Destroy()
+		if rocket.flame then
+			rocket.flame:Destroy()
+		end
 		drawn[key] = nil
 	end
 end
 
-local function start(shooter: Player, shot: number, origin: Vector3, direction: Vector3, weaponId: string)
-	local weapon = Weapons[weaponId]
-	local rocket = weapon and weapon.rocket
+-- Where a guided one's target is on this screen.
+local function targetPoint(target: Pilot?, enemy: number?): Vector3?
+	if enemy then
+		local folder = Workspace:FindFirstChild("Enemies") -- EnemyService
+		local model = folder and folder:FindFirstChild(`Drone{enemy}`)
+		return if model and model:IsA("Model") then model:GetPivot().Position else nil
+	end
+	local frame = target and Frames.of(target)
+	return frame and frame.PrimaryPart and Frames.chest(frame.PrimaryPart)
+end
+
+local function start(
+	key: string,
+	shooter: Pilot,
+	source: Source,
+	index: number,
+	origin: Vector3,
+	direction: Vector3,
+	target: Pilot?,
+	enemy: number?
+)
 	local character = Frames.of(shooter)
-	if weapon == nil or rocket == nil or character == nil then
+	local root = character and character.PrimaryPart
+	local look = root and lookOf(root, source)
+	if character == nil or look == nil then
 		return
 	end
-	local key = keyOf(shooter, shot)
 	remove(key)
-	local muzzle = RocketController.muzzleOf(character, origin)
+	local muzzle = if source == "Weapon"
+		then RocketController.muzzleOf(character, origin)
+		else RocketController.shoulderOf(character, index) or origin
+	if source == "Shoulder" then
+		local flash = piece(Vector3.one * (look.width + MUZZLE_FLASH), BOLT_COLOR, Enum.Material.Neon)
+		flash.Shape = Enum.PartType.Ball
+		flash.Position = muzzle
+		task.delay(MUZZLE_FLASH_TIME, flash.Destroy, flash)
+	end
+	local projectile = look.projectile
+	local point = targetPoint(target, enemy)
+	local meet: number? = nil
+	if source == "Shoulder" then
+		if point then
+			meet = (point - origin).Magnitude
+		else
+			local params = ShotGroups.params(ShotGroups.SHOT, { character })
+			local hit = Workspace:Raycast(origin, direction * projectile.range, params)
+			meet = if hit then hit.Distance else projectile.range
+		end
+		meet = math.max(meet :: number, MIN_MEET)
+	end
+	local limit = 0
+	if point and projectile.turn then
+		local d = point - origin
+		local off = Ability.angleOff(direction.X, direction.Y, direction.Z, d.X, d.Y, d.Z)
+		limit = Ability.arcLimit(
+			off,
+			d.Magnitude,
+			projectile.rocket.speed,
+			projectile.turn,
+			projectile.turnMax or projectile.turn
+		)
+	end
+	local size = Vector3.new(look.width, look.width, look.length)
 	drawn[key] = {
-		shooter = shooter,
-		origin = origin,
+		owner = shooter,
+		at = origin,
 		direction = direction,
-		speed = rocket.speed,
-		lifetime = Blast.lifetime(weapon, rocket),
+		projectile = look.projectile,
+		left = look.projectile.range,
 		started = os.clock(),
 		offset = muzzle - origin,
+		meet = meet,
+		limit = limit,
 		last = muzzle,
-		radius = rocket.radius,
-		body = piece(Vector3.new(0.6, 0.6, 2.2), BODY_COLOR, Enum.Material.Metal),
-		flame = piece(Vector3.new(0.45, 0.45, 0.45), FLAME_COLOR, Enum.Material.Neon),
+		target = target,
+		enemy = enemy,
+		endedAt = nil,
+		blastAt = nil,
+		body = if look.bolt
+			then piece(size, BOLT_COLOR, Enum.Material.Neon)
+			else piece(size, BODY_COLOR, Enum.Material.Metal),
+		flame = if look.bolt then nil else piece(Vector3.one * look.width * 0.75, FLAME_COLOR, Enum.Material.Neon),
+		length = look.length,
 	}
 end
 
--- The own Frame fired a rocket: draw it now along the same ray the simulation used.
+-- The own Frame fired its weapon's rocket: draw it now along the same ray the simulation used.
 function RocketController.predict(root: BasePart, shot: number)
-	local weaponId = root:GetAttribute(Attr.Weapon) :: string
-	local weapon = Weapons[weaponId]
+	local weapon = Weapons[root:GetAttribute(Attr.Weapon) :: string]
 	if weapon == nil then
 		return
 	end
 	local origin, direction = FrameSimulation.shotRay(root, Workspace.CurrentCamera.CFrame, shot, weapon.spread)
-	start(player, shot, origin, direction, weaponId)
+	start(keyOf(player, "Weapon", shot, 1), player, "Weapon", 1, origin, direction, nil, nil)
 end
 
-local function onLaunched(value: { Shooter: Player, Shot: number, Origin: Vector3, Direction: Vector3 })
-	local key = keyOf(value.Shooter, value.Shot)
+-- The own Frame's Shoulder part fired (AbilityFxController): the same, unless it may be guided.
+function RocketController.predictShoulder(root: BasePart, use: number)
+	local ability = Abilities[root:GetAttribute(Attr.Shoulder) :: string]
+	local salvo = ability and ability.salvo
+	if salvo == nil or salvo.lock then
+		return
+	end
+	local origin, direction = FrameSimulation.eye(root), Workspace.CurrentCamera.CFrame.LookVector
+	start(keyOf(player, "Shoulder", use, 1), player, "Shoulder", 1, origin, direction, nil, nil)
+end
+
+local function onLaunched(value: {
+	Shooter: Pilot,
+	Source: Source,
+	Shot: number,
+	Index: number,
+	Origin: Vector3,
+	Direction: Vector3,
+	Target: Pilot?,
+	Enemy: number?,
+})
+	local key = keyOf(value.Shooter, value.Source, value.Shot, value.Index)
 	local own = drawn[key]
 	if own then
 		-- The server's rocket replaces the predicted one: same moment, the server's line.
-		own.origin = value.Origin
+		own.at = value.Origin + value.Direction * (own.projectile.range - own.left)
 		own.direction = value.Direction
 		return
 	end
-	if value.Shooter == player then
+	if value.Shooter == player and value.Source == "Weapon" then
 		return -- already exploded here, or a correction took the shot back
 	end
-	local character = Frames.of(value.Shooter)
-	local root = character and character.PrimaryPart
-	if root == nil then
+	start(key, value.Shooter, value.Source, value.Index, value.Origin, value.Direction, value.Target, value.Enemy)
+end
+
+-- A Repulsor turned it back: from there it is its user's.
+local function onDeflected(value: {
+	Shooter: Pilot,
+	Source: Source,
+	Shot: number,
+	Index: number,
+	Owner: Pilot,
+	Origin: Vector3,
+	Direction: Vector3,
+})
+	local rocket = drawn[keyOf(value.Shooter, value.Source, value.Shot, value.Index)]
+	if rocket == nil then
 		return
 	end
-	start(value.Shooter, value.Shot, value.Origin, value.Direction, root:GetAttribute(Attr.Weapon) :: string)
+	rocket.owner = value.Owner
+	rocket.at = value.Origin
+	rocket.last = value.Origin
+	rocket.offset, rocket.meet = Vector3.zero, nil
+	rocket.direction = value.Direction
+	rocket.left = rocket.projectile.range
+	rocket.target, rocket.enemy = nil, nil
+	-- This screen may have stopped it against the Frame it was about to hit.
+	rocket.endedAt, rocket.blastAt = nil, nil
+	rocket.body.Transparency = 0
+	if rocket.flame then
+		rocket.flame.Transparency = 0
+	end
 end
 
 -- Draws a blast of `radius` at `at` and shakes the cockpit camera if it is close: rockets here,
@@ -183,59 +349,91 @@ function RocketController.blast(at: Vector3, radius: number)
 	end
 end
 
-local function onExploded(value: { Shooter: Player, Shot: number, At: Vector3 })
-	local key = keyOf(value.Shooter, value.Shot)
+local function onExploded(value: {
+	Shooter: Pilot,
+	Source: Source,
+	Shot: number,
+	Index: number,
+	At: Vector3,
+	Radius: number,
+})
+	local key = keyOf(value.Shooter, value.Source, value.Shot, value.Index)
 	local predicted = drawn[key]
 	remove(key)
 	if predicted and predicted.blastAt and (predicted.blastAt - value.At).Magnitude <= SAME_BLAST then
 		return -- already drawn at the impact
 	end
-	local character = Frames.of(value.Shooter)
-	local root = character and character.PrimaryPart
-	local weapon = root and Weapons[root:GetAttribute(Attr.Weapon) :: string]
-	local rocket = weapon and weapon.rocket
-	RocketController.blast(value.At, if rocket then rocket.radius else 12)
+	RocketController.blast(value.At, value.Radius)
 end
 
-local function update()
+local function draw(key: string, rocket: Drawn, now: number, dt: number)
+	if rocket.endedAt then
+		if now - rocket.endedAt > WAIT_FOR_SERVER then
+			remove(key)
+		end
+		return
+	end
+	local turn = rocket.projectile.turn
+	local point = if turn then targetPoint(rocket.target, rocket.enemy) else nil
+	local toward = point and point - rocket.at
+	if turn and toward and toward.Magnitude > 1e-3 then
+		local frame = rocket.target and Frames.of(rocket.target)
+		if frame and frame.PrimaryPart and FrameSimulation.dashing(frame.PrimaryPart) then
+			rocket.limit = Ability.shaken(rocket.limit, toward.Magnitude, rocket.projectile)
+		end
+		local d, want = rocket.direction, toward.Unit
+		local off = Ability.angleOff(d.X, d.Y, d.Z, want.X, want.Y, want.Z)
+		local rate = Ability.arcTurn(off, toward.Magnitude, rocket.projectile.rocket.speed, rocket.limit)
+		rocket.direction = Vector3.new(Fairness.steer(d.X, d.Y, d.Z, want.X, want.Y, want.Z, rate * dt))
+	end
+	local before = rocket.at
+	local length = math.min(rocket.projectile.rocket.speed * dt, rocket.left)
+	rocket.at += rocket.direction * length
+	rocket.left -= length
+	if rocket.left <= 0 then
+		rocket.endedAt = now
+	end
+	local meet = rocket.meet
+	local met = if meet
+		then math.min((rocket.projectile.range - rocket.left) / meet, 1)
+		else WeaponPose.ease((now - rocket.started) / CONVERGE)
+	local position = rocket.at + rocket.offset * (1 - met)
+	-- Hide where it meets the world or a Frame, on the server's line, not the drawn one: a wall beside
+	-- the pilot is not in its way. The server's explosion follows.
+	local step = rocket.at - before
+	if step.Magnitude > 1e-3 then
+		local exclude: { Instance } = {}
+		local ownerFrame = Frames.of(rocket.owner)
+		if ownerFrame then
+			table.insert(exclude, ownerFrame)
+		end
+		local hit = Workspace:Raycast(before, step, ShotGroups.params(ShotGroups.SHOT, exclude))
+		if hit then
+			rocket.endedAt = now
+			rocket.body.Transparency = 1
+			if rocket.flame then
+				rocket.flame.Transparency = 1
+			end
+			local at = hit.Position - rocket.direction * 0.5
+			rocket.blastAt = at
+			RocketController.blast(at, rocket.projectile.rocket.radius)
+			return
+		end
+	end
+	local moved = position - rocket.last
+	rocket.last = position
+	local ahead = if meet and moved.Magnitude > 1e-3 then moved else rocket.direction
+	local facing = CFrame.lookAt(position, position + ahead)
+	rocket.body.CFrame = facing
+	if rocket.flame then
+		rocket.flame.CFrame = facing * CFrame.new(0, 0, rocket.length * 0.6)
+	end
+end
+
+local function update(dt: number)
 	local now = os.clock()
 	for key, rocket in drawn do
-		local age = now - rocket.started
-		if rocket.stoppedAt then
-			if now - rocket.stoppedAt > WAIT_FOR_SERVER then
-				remove(key)
-			end
-			continue
-		end
-		if age > rocket.lifetime + WAIT_FOR_SERVER then
-			remove(key)
-			continue
-		end
-		local onLine = rocket.origin + rocket.direction * (rocket.speed * math.min(age, rocket.lifetime))
-		local position = onLine + rocket.offset * (1 - WeaponPose.ease(age / CONVERGE))
-		-- Hide where it meets the world or a Frame; the server's explosion follows.
-		local step = position - rocket.last
-		if step.Magnitude > 1e-3 then
-			local exclude = { rocket.body, rocket.flame } :: { Instance }
-			local shooterFrame = Frames.of(rocket.shooter)
-			if shooterFrame then
-				table.insert(exclude, shooterFrame)
-			end
-			local hit = Workspace:Raycast(rocket.last, step, ShotGroups.params(ShotGroups.SHOT, exclude))
-			if hit then
-				rocket.stoppedAt = now
-				rocket.body.Transparency = 1
-				rocket.flame.Transparency = 1
-				local at = hit.Position - rocket.direction * 0.5
-				rocket.blastAt = at
-				RocketController.blast(at, rocket.radius)
-				continue
-			end
-		end
-		rocket.last = position
-		local facing = CFrame.lookAt(position, position + rocket.direction)
-		rocket.body.CFrame = facing
-		rocket.flame.CFrame = facing * CFrame.new(0, 0, 1.3)
+		draw(key, rocket, now, dt)
 	end
 end
 
@@ -243,6 +441,7 @@ function RocketController.Init() end
 
 function RocketController.Start()
 	Net.RocketLaunched.On(onLaunched)
+	Net.RocketDeflected.On(onDeflected)
 	Net.RocketExploded.On(onExploded)
 	RunService:BindToRenderStep("RocketFx", Enum.RenderPriority.Camera.Value + 4, FrameBudget.wrap("RocketFx", update))
 end

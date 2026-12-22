@@ -8,6 +8,9 @@ option ServerOutput = "../src/shared/Net/Server.luau"
 option ClientOutput = "../src/shared/Net/Client.luau"
 option TypesOutput = "../src/shared/Net/Types.luau"
 
+-- A pilot in these events is a Player or a bot (Shared/Pilots), so it travels as a plain Instance;
+-- whoever reads one a client sent checks that it is a pilot (Pilots.body).
+
 -- Hit zones, in the order of Data/HitZones.ZONES.
 enum Zone = { Cockpit, Front, Core, ArmR, ArmL, Legs }
 
@@ -22,7 +25,7 @@ event ShotReport {
 		Shot: u16, -- the shot id from the Frame's Shots attribute
 		Origin: vector, -- the ray the shooter's screen fired, spread included
 		Direction: vector,
-		Target: Instance(Player)?, -- a Frame's pilot, or nil for an enemy
+		Target: Instance?, -- a Frame's pilot, or nil for an enemy
 		Enemy: u16?, -- an enemy's id (its hitbox's EnemyId attribute), or nil for a Frame
 		Seen: vector, -- where the shooter saw the target's Root (an enemy's pivot)
 		Zone: Zone, -- for the instant marker only; the server decides the zone
@@ -35,8 +38,8 @@ event Hit {
 	Type: Reliable,
 	Call: SingleSync,
 	Data: struct {
-		Shooter: Instance(Player),
-		Victim: Instance(Player),
+		Shooter: Instance,
+		Victim: Instance,
 		Zone: Zone,
 		Damage: u16,
 		At: vector,
@@ -51,7 +54,7 @@ event ShotFx {
 	Type: Unreliable,
 	Call: SingleSync,
 	Data: struct {
-		Shooter: Instance(Player),
+		Shooter: Instance,
 		Origin: vector,
 		Direction: vector,
 	},
@@ -60,13 +63,37 @@ event ShotFx {
 -- Projectiles (docs/combate-controles.md, "Proyectiles"): the server flies every rocket and
 -- decides where it explodes. A rocket the server launched, to everyone: the shooter swaps its
 -- predicted rocket for this one, the others start drawing it. Visual, so unreliable.
+-- `Source` says whose data it flies by: the shooter's weapon or their Shoulder part. A salvo's
+-- rockets share the use's id and differ in Index.
+enum RocketSource = { Weapon, Shoulder }
+
 event RocketLaunched {
 	From: Server,
 	Type: Unreliable,
 	Call: SingleSync,
 	Data: struct {
-		Shooter: Instance(Player),
-		Shot: u16, -- the shot id from the Frame's Shots attribute
+		Shooter: Instance,
+		Source: RocketSource,
+		Shot: u16, -- the shot id from the Frame's Shots attribute, or the ability's ShoUses
+		Index: u8,
+		Origin: vector,
+		Direction: vector,
+		Target: Instance?, -- what a guided one steers to: a Frame's pilot, or an enemy's id
+		Enemy: u16?,
+	},
+}
+
+-- A Repulsor turned a rocket back (AbilityService): it flies on from here, as `Owner`'s.
+event RocketDeflected {
+	From: Server,
+	Type: Reliable,
+	Call: SingleSync,
+	Data: struct {
+		Shooter: Instance, -- who launched it, still its name
+		Source: RocketSource,
+		Shot: u16,
+		Index: u8,
+		Owner: Instance,
 		Origin: vector,
 		Direction: vector,
 	},
@@ -78,9 +105,27 @@ event RocketExploded {
 	Type: Reliable,
 	Call: SingleSync,
 	Data: struct {
-		Shooter: Instance(Player),
+		Shooter: Instance,
+		Source: RocketSource,
 		Shot: u16,
+		Index: u8,
 		At: vector,
+		Radius: f32,
+	},
+}
+
+-- The Micro-rockets' lock (AbilityService), to its pilot only: what it is on and how far, 0 to 100.
+-- At 100 a salvo is guided. Kept: with the aim off it, the hundredths of a second it still
+-- lasts; 0 while the aim is on it. No target and 0 when there is none.
+event LockState {
+	From: Server,
+	Type: Reliable,
+	Call: SingleSync,
+	Data: struct {
+		Target: Instance?,
+		Enemy: u16?,
+		Progress: u8,
+		Kept: u8,
 	},
 }
 
@@ -91,7 +136,7 @@ event FrameExploded {
 	Type: Reliable,
 	Call: SingleSync,
 	Data: struct {
-		Player: Instance(Player),
+		Player: Instance,
 		At: vector,
 		Radius: f32,
 	},
@@ -104,8 +149,8 @@ event FrameDestroyed {
 	Type: Reliable,
 	Call: SingleSync,
 	Data: struct {
-		Victim: Instance(Player),
-		By: Instance(Player),
+		Victim: Instance,
+		By: Instance,
 	},
 }
 
@@ -138,7 +183,7 @@ event EnemyHit {
 	Type: Reliable,
 	Call: SingleSync,
 	Data: struct {
-		Shooter: Instance(Player),
+		Shooter: Instance,
 		Enemy: u16,
 		Damage: u16,
 		At: vector,
@@ -284,5 +329,30 @@ event HangarResult {
 		Action: HangarAction,
 		Part: string?, -- of Craft and Mount
 		Ok: boolean,
+	},
+}
+
+-- Leave the zone the player is in (ZoneService) for the base.
+event LeaveZone {
+	From: Client,
+	Type: Reliable,
+	Call: SingleSync,
+	Data: u8,
+}
+
+-- The development room's panel (ZoneService): the server only listens to the accounts of
+-- Data/DevAccess, in Studio or on a test place, while they are in the room.
+enum DevAction = { AddBot, ClearBots, Mode, Equip, Invulnerable, NoCooldown, BotsInvulnerable }
+
+event DevRequest {
+	From: Client,
+	Type: Reliable,
+	Call: SingleSync,
+	Data: struct {
+		Action: DevAction,
+		Mode: string(0..16),
+		Weapon: string(0..64),
+		Shoulder: string(0..64),
+		On: boolean,
 	},
 }

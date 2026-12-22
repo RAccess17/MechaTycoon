@@ -1,6 +1,7 @@
 --!strict
 -- Cockpit HUD root (docs/ui-ux.md, "HUD de cabina"). Phase 0 holds the reticle with its hit
--- marker, the damage direction, the Integrity panel, the dash charges, the Armament panel and,
+-- marker, the damage direction, the Integrity panel, the dash charges, the abilities and the
+-- Micro-rockets' lock, the Armament panel and,
 -- while the player uses touch, the touch controls: the pieces of the mock-up
 -- (docs/mockups/hud-cabina.html) that already have real data. The rest comes in Phase 1. Laid
 -- out in Offset at the 1920 x 1080 reference inside one root UIScale.
@@ -9,6 +10,7 @@ local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
+local AbilityBoxes = require(script.Parent.Components.AbilityBoxes)
 local ArmamentPanel = require(script.Parent.Components.ArmamentPanel)
 local BaseHud = require(script.Parent.Components.BaseHud)
 local BaseStatus = require(script.Parent.State.BaseStatus)
@@ -16,7 +18,10 @@ local CombatFeedback = require(script.Parent.State.CombatFeedback)
 local DamageDirection = require(script.Parent.Components.DamageDirection)
 local DashCharges = require(script.Parent.Components.DashCharges)
 local FrameStatus = require(script.Parent.State.FrameStatus)
+local Frames = require(ReplicatedStorage.Shared.Frames)
 local IntegrityPanel = require(script.Parent.Components.IntegrityPanel)
+local LockMark = require(script.Parent.Components.LockMark)
+local LockState = require(script.Parent.State.LockState)
 local MenuState = require(script.Parent.State.MenuState)
 local MissionPanel = require(script.Parent.Components.MissionPanel)
 local MissionStatus = require(script.Parent.State.MissionStatus)
@@ -26,6 +31,9 @@ local StationPrompt = require(script.Parent.Components.StationPrompt)
 local SystemLog = require(script.Parent.Components.SystemLog)
 local Tokens = require(script.Parent.Styles.Tokens)
 local TouchControls = require(script.Parent.Components.TouchControls)
+local ZoneState = require(script.Parent.State.ZoneState)
+local ZoneTag = require(script.Parent.Components.ZoneTag)
+local Zones = require(ReplicatedStorage.Shared.Data.Zones)
 local useAtom = require(script.Parent.Hooks.useAtom)
 local useClock = require(script.Parent.Hooks.useClock)
 local usePreferredInput = require(script.Parent.Hooks.usePreferredInput)
@@ -38,6 +46,7 @@ export type Props = {
 	onLook: (delta: Vector2) -> (),
 	onPromptPress: () -> (),
 	onPromptRelease: () -> (),
+	onZonePanel: () -> (),
 }
 
 local e = React.createElement
@@ -45,6 +54,7 @@ local e = React.createElement
 -- Margins of the floating panels from the screen's bottom corners. With touch they rise above
 -- the stick and the button arc (docs/ui-ux.md, "Táctil": nothing important under the thumbs).
 local EDGE = Tokens.space.s48
+local ABILITY_LIFT = Tokens.space.s24 -- from the dash charges' foot to the ability boxes'
 local TOUCH_LIFT = 544
 -- The station prompt sits low in the middle, above Roblox's own touch controls on foot.
 local PROMPT_LIFT = 192
@@ -65,6 +75,37 @@ local function cameraForward(): (number, number)
 	return flat.X, flat.Z
 end
 
+-- Where the lock's target is on the HUD and half its size there, or nil out of view. One kept with the
+-- aim off its target goes around the crosshair.
+local FRAME_HALF, ENEMY_HALF = 11, 3.5 -- studs
+local KEPT_HALF = 24 -- HUD pixels, around the crosshair
+local function lockPoint(lock: LockState.Lock, scale: number): (Vector2?, number)
+	local camera = Workspace.CurrentCamera
+	if camera and lock.kept > 0 then
+		return camera.ViewportSize / 2 / scale, KEPT_HALF
+	end
+	local at: Vector3? = nil
+	local half = FRAME_HALF
+	if lock.enemy then
+		local enemies = Workspace:FindFirstChild("Enemies") -- EnemyService
+		local model = enemies and enemies:FindFirstChild(`Drone{lock.enemy}`)
+		at = if model and model:IsA("Model") then model:GetPivot().Position else nil
+		half = ENEMY_HALF
+	else
+		local frame = lock.player and Frames.of(lock.player)
+		at = frame and frame.PrimaryPart and Frames.chest(frame.PrimaryPart)
+	end
+	if camera == nil or at == nil then
+		return nil, 0
+	end
+	local point = camera:WorldToViewportPoint(at :: Vector3)
+	if point.Z <= 0 then
+		return nil, 0
+	end
+	local perStud = camera.ViewportSize.Y / (2 * point.Z * math.tan(math.rad(camera.FieldOfView) / 2))
+	return Vector2.new(point.X, point.Y) / scale, half * perStud / scale
+end
+
 local function Hud(props: Props)
 	local clock = useClock()
 	local input = usePreferredInput()
@@ -77,11 +118,14 @@ local function Hud(props: Props)
 	-- While destroyed the camera is outside (CameraController): only the system lines stay.
 	local frameStatus = useAtom(FrameStatus.status)
 	local status = if down then nil else frameStatus
+	local lock = useAtom(LockState.lock)
 	local onFoot = useAtom(BaseStatus.onFoot)
 	local wallet = useAtom(BaseStatus.wallet)
 	local prompt = useAtom(BaseStatus.prompt)
 	local mission = useAtom(MissionStatus.status)
 	local menu = useAtom(MenuState.open)
+	local zoneName = useAtom(ZoneState.zone)
+	local zone = zoneName and Zones.ZONES[zoneName]
 	local viewport = useViewport()
 	local scale = viewport.Y / Tokens.REFERENCE_HEIGHT
 	-- On a small screen the base and mission panels stop shrinking with the rest.
@@ -132,6 +176,39 @@ local function Hud(props: Props)
 				rechargeTime = status.rechargeTime,
 			}),
 		}),
+		-- Over the dash charges. With touch the buttons themselves show it.
+		Abilities = status and input ~= Enum.PreferredInput.Touch and e("Frame", {
+			AnchorPoint = Vector2.new(0.5, 1),
+			Position = UDim2.new(0.5, 0, 1, -EDGE - ABILITY_LIFT),
+			AutomaticSize = Enum.AutomaticSize.XY,
+			BackgroundTransparency = 1,
+		}, {
+			Boxes = e(AbilityBoxes, {
+				tactical = {
+					partId = status.tacticalId,
+					ready = status.tacticalReady,
+					charging = false,
+					blocked = status.tacticalBlocked,
+				},
+				shoulder = {
+					partId = status.shoulderId,
+					ready = status.shoulderReady,
+					charging = status.shoulderCharging,
+					blocked = false,
+				},
+			}),
+		}),
+		Lock = if status and lock
+			then e(LockMark, {
+				clock = clock,
+				scale = scale,
+				progress = lock.progress,
+				kept = lock.kept,
+				at = function()
+					return lockPoint(lock, scale)
+				end,
+			})
+			else nil,
 		Armament = status and e("Frame", {
 			AnchorPoint = Vector2.new(1, 1),
 			Position = UDim2.new(1, -EDGE, 1, -bottom),
@@ -166,6 +243,20 @@ local function Hud(props: Props)
 					respawns = mission.respawns,
 					result = mission.result,
 				}),
+			})
+			else nil,
+		Zone = if zone
+				and status
+				and menu == nil
+			then e("Frame", {
+				AnchorPoint = Vector2.new(0.5, 0),
+				Position = UDim2.new(0.5, 0, 0, EDGE),
+				AutomaticSize = Enum.AutomaticSize.XY,
+				BackgroundTransparency = 1,
+				ZIndex = 2, -- over the touch area that turns the view
+			}, {
+				Scale = e("UIScale", { Scale = grow }),
+				Tag = e(ZoneTag, { title = zone.title, onOpen = props.onZonePanel }),
 			})
 			else nil,
 		-- The Hangar has the Credits on its own panel, and its slots stand where this one hangs.
@@ -216,6 +307,10 @@ local function Hud(props: Props)
 				bindButton = props.bindButton,
 				onStick = props.onStick,
 				onLook = props.onLook,
+				ready = status and {
+					Tactical = if status.tacticalBlocked then 0 else status.tacticalReady,
+					Shoulder = if status.shoulderCharging then 0 else status.shoulderReady,
+				},
 			})
 			else nil,
 	})

@@ -19,6 +19,7 @@ export type Props = {
 	text: string,
 	onAction: () -> (),
 	primary: boolean?,
+	chosen: boolean?, -- the one in use among its neighbors: outlined in the accent
 	icon: boolean?, -- `text` is one symbol, drawn bigger
 	disabled: boolean?,
 	hold: number?, -- seconds
@@ -103,6 +104,9 @@ local function Button(props: Props)
 		tags ..= " Disabled"
 	elseif props.primary then
 		tags ..= " Primary"
+	end
+	if props.chosen then
+		tags ..= " Chosen"
 	end
 	if props.icon then
 		tags ..= " Icon"

@@ -265,6 +265,7 @@ El HUD de visión artificial (recuadros y señales fuera de pantalla) no puede f
 | Señal fuera de pantalla por daño recibido | Dirección del atacante durante 3 s, sin distancia ni silueta | Igual |
 | Señal fuera de pantalla por disparos cercanos | Dirección de un rival que dispara a menos de 60 studs, 1,5 s, sin atravesar paredes como recuadro | Todos los enemigos a menos de 100 studs, a través de paredes |
 | Marca de equipo (Marcar enemigo) | Última posición vista, fija, durante 5 s; no sigue al rival | Sigue al enemigo marcado |
+| Fijación de Microcohetes con el rival a cubierto | Nada sobre el rival: la mira muestra los segundos que quedan, 0,3 s como máximo. Los cohetes sí lo persiguen | Igual |
 | Pulso de escaneo (Táctico del Ligero) | Única excepción: revela a través de paredes en 120 studs durante 3 s | Igual |
 | Objetivo de alto valor | Marca visible a cualquier distancia, pero solo como pulso de última posición conocida cada 3 s, sin silueta ni recuadro tras paredes | No aplica |
 | Relé y aliados | Siempre visibles | Siempre visibles |
@@ -291,3 +292,24 @@ El HUD de visión artificial (recuadros y señales fuera de pantalla) no puede f
 - Insignias, pinturas y calcomanías exclusivas de PvP por liga alcanzada.
 - El PvP no da planos; salen solo del PvE.
 - Cifras y reglas exactas: sección "Racha de combate y Puntos de Liga" de la spec de economía.
+
+## Bots y zonas de prueba
+
+Añadido el 21 de diciembre de 2026 a petición de RAccess17: probar combate entre Armazones sin un segundo jugador, y tener ya los Armazones hostiles de las oleadas.
+
+- **Qué es un bot.** Un Armazón completo que maneja el servidor. Usa la misma simulación, cajas de impacto, armas, habilidades y efectos que un jugador (`Shared/Pilots`); solo cambia quién mueve los controles (`BotService`). Lleva el rojo de los enemigos.
+- **Cerebro** (`Logic/BotBrain`, valores en `Data/Bots`). Decide cada 0,1 s. Modos:
+
+| Modo | Qué hace |
+| --- | --- |
+| Quieto | Nada: un muñeco de tiro |
+| Lado a lado | Camina 1,4 s a cada lado |
+| Quieto y dispara | Apunta y dispara sin moverse |
+| Combate | Se mantiene entre 70 y 120 studs, se mueve de lado, usa dash cada 2,5 a 5 s, dispara el Hombro con la fijación llena y usa el Repulsor si te acercas a 24 studs o le llega un cohete |
+
+- **Juego limpio.** Las mismas reglas que los enemigos: 0,7 s de reacción, 30 a 70 % de acierto a lo largo de 2 s, la mitad contra un dash, y giro de 200°/s. Los tiros que fallan se desvían de 2,5° a 6°.
+- **Reaparición:** a los 3 s, donde empezó. Máximo 7, que con el jugador suman los 8 Armazones medidos en cada dispositivo.
+- **Arena PvP, abierta a todos.** Terminal "ARN-01 · ARENA PVP" junto a la plataforma de despliegue. Despliega en `ArenaPrueba`, todos contra todos. En la Fase 2 el PvP pasa a su propio place.
+- **Sala de pruebas, solo desarrollo.** Se entra por el cartel del campo de tiro (CDT-01) y existe solo en Studio y en el place de pruebas, para las cuentas de `Data/DevAccess`. Los jugadores ahí no se hacen daño entre sí. El campo de tiro para todos los jugadores, con dianas, sigue pendiente.
+- **Panel de zona** (tecla G, cruceta abajo o el botón de arriba en táctil): volver a la base. En la sala de pruebas añade: poner y quitar bots, su modo, arma y hombro, ponerse ese equipo, invulnerabilidad propia y de los bots, sin recargas, ver cajas de impacto y registro de daño.
+- Entrar en una zona saca al jugador del escuadrón o la cola de la misión.

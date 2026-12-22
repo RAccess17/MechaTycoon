@@ -32,7 +32,7 @@ local DeployService = {}
 -- The development parts each player deployed with last (DevService), kept for the respawn.
 local devParts: { [Player]: { [string]: string } } = {}
 -- Landings reported by the simulation, applied after the step (their blast).
-local landings: { { player: Player, at: Vector3 } } = {}
+local landings: { { player: Instance, at: Vector3 } } = {}
 -- Players whose avatar is being loaded, so two requests never load two.
 local loading: { [Player]: boolean } = {}
 -- The zone each player deployed into last, where a respawn drops them again.
@@ -206,7 +206,7 @@ end
 
 -- The Frame was destroyed (CombatService): drop it in again later, unless the player has gone
 -- back to the base or left in the meantime, or the respawn policy says no.
-local function onDestroyed(player: Player, _by: Player)
+local function onDestroyed(player: Player, _by: Instance)
 	local frame = Frames.of(player)
 	if not respawnPolicy(player) then
 		return -- out of respawns: they watch their wreck until the mission ends
@@ -274,11 +274,15 @@ function DeployService.Start()
 		validateAssets()
 	end
 	FrameSimulation.start()
-	FrameSimulation.setLandListener(function(player: Player, at: Vector3)
+	FrameSimulation.setLandListener(function(player: Instance, at: Vector3)
 		table.insert(landings, { player = player, at = at })
 	end)
 	RunService.PostSimulation:Connect(applyLandings)
-	CombatService.setDestroyedHandler(onDestroyed)
+	CombatService.addDestroyedHandler(function(pilot, by)
+		if pilot:IsA("Player") then
+			onDestroyed(pilot, by)
+		end
+	end)
 	Players.PlayerRemoving:Connect(function(player)
 		devParts[player] = nil
 		loading[player] = nil

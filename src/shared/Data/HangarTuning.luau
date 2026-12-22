@@ -16,9 +16,9 @@ return table.freeze({
 	LAMP_ANGLE = 75,
 	LAMP_RANGE = 60,
 	FIELD_OF_VIEW = 40, -- narrow: the Frame reads as a machine, not as a wide-angle close-up
-	FRAME_CENTER = 12.5, -- studs above the Frame's feet
+	FRAME_CENTER = 13.8, -- studs above the Frame's feet
 	FRAME_WIDTH = 27, -- studs the camera leaves for it, turned any way
-	FRAME_HEIGHT = 31,
+	FRAME_HEIGHT = 33,
 	PITCH = math.rad(6), -- the camera looks down on it a little
 	START_YAW = math.rad(18), -- a little to its left, so the weapon shows its side
 	DRAG_TURN = 0.008, -- radians per pixel dragged

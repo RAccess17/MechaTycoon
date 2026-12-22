@@ -64,6 +64,9 @@ Tokens.motion = table.freeze({
 -- them still reads.
 Tokens.HUD_CONTROL_TRANSPARENCY = 0.45
 
+-- The recharge that fills an ability's box or its touch button, under the icon or label.
+Tokens.HUD_FILL_TRANSPARENCY = 0.68
+
 -- 4 px grid.
 Tokens.space = table.freeze({
 	s4 = 4,

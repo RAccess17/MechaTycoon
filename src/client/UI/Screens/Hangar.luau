@@ -10,6 +10,7 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Abilities = require(ReplicatedStorage.Shared.Data.Abilities)
 local Build = require(ReplicatedStorage.Shared.Logic.Build)
 local BuildRules = require(ReplicatedStorage.Shared.Data.BuildRules)
 local Button = require(script.Parent.Parent.Components.Button)
@@ -289,6 +290,42 @@ local function slotBody(props: Props, slot: string, partId: string, choose: (str
 		stat("CADENCIA", mounted.fireRate, weapon.fireRate, false, " /s")
 		stat("CARGADOR", mounted.magazine, weapon.magazine, false, "")
 		stat("RADIO DE EXPLOSIÓN", blast(mounted), blast(weapon), false, " st")
+	end
+	-- So does an ability: 0 where one of the two has no such thing.
+	local worn, shown = Abilities[now[slot]], Abilities[partId]
+	if worn and shown then
+		stat("RECARGA", worn.cooldown, shown.cooldown, true, " s")
+		if worn.charge > 0 or shown.charge > 0 then
+			stat("CARGA", worn.charge, shown.charge, true, " s")
+		end
+		if worn.salvo or shown.salvo then
+			local function salvo(of: Abilities.Ability, read: (salvo: Abilities.Salvo) -> number): number
+				return if of.salvo then read(of.salvo) else 0
+			end
+			local function both(read: (salvo: Abilities.Salvo) -> number): (number, number)
+				return salvo(worn, read), salvo(shown, read)
+			end
+			local a, b = both(function(s)
+				return s.count * s.projectile.damage
+			end)
+			stat("DAÑO TOTAL", a, b, false, "")
+			a, b = both(function(s)
+				return s.count
+			end)
+			stat("PROYECTILES", a, b, false, "")
+			a, b = both(function(s)
+				return s.projectile.rocket.radius
+			end)
+			stat("RADIO DE EXPLOSIÓN", a, b, false, " st")
+			a, b = both(function(s)
+				return s.projectile.range
+			end)
+			stat("ALCANCE", a, b, false, " st")
+		end
+		if worn.repulse and shown.repulse then
+			stat("ALCANCE", worn.repulse.range, shown.repulse.range, false, " st")
+			stat("EMPUJE", worn.repulse.push.distance, shown.repulse.push.distance, false, " st")
+		end
 	end
 	local oldChassis, newChassis = MechaParts[now.Chassis], MechaParts[new.Chassis]
 	local oldLegs, newLegs = MechaParts[now.Legs], MechaParts[new.Legs]

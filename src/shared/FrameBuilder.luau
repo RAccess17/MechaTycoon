@@ -11,8 +11,8 @@
 -- Sockets: legs stand on the ground under the movement Root; the chassis fits its
 -- Anclaje_Piernas onto the legs' Montaje; each arm's Montaje goes on Anclaje_BrazoD /
 -- Anclaje_BrazoI through a Motor6D (the arm will turn to aim); the weapon's Montaje goes on
--- the right hand's Agarre. Tactical and Shoulder stay code-built boxes on Montaje_Tactico
--- and Anclaje_Hombro until their models exist.
+-- the right hand's Agarre, the Tactical's on the left forearm's Montaje_Tactico and the
+-- Shoulder's on the chassis's Anclaje_Hombro. One without a model yet is a code-built box.
 --
 -- The server builds the Frames that deploy and the ones on show in the bays; the client builds the
 -- one the Hangar previews, with this same code.
@@ -37,6 +37,7 @@ local AIM_TARGET = "AimTarget" -- the hitbox tag (docs/mechas-y-partes.md, "Hitb
 
 local STEEL = Color3.fromHex("4A4F55")
 local ACCENT = Color3.fromHex("D9A43A")
+local HOSTILE = Color3.fromHex("B8322A")
 
 -- The movement Root spans 4 to 22 studs above the ground (a Medium Frame stands about 24 tall,
 -- with 16-stud legs): the legs below it do not collide, so any step up to 4 studs passes under
@@ -61,6 +62,7 @@ export type Spec = {
 	weight: number,
 	at: CFrame, -- where the Frame's feet stand
 	paint: { [string]: number }?, -- PaintZone -> index in Data/Paint; the rest keep their factory color
+	hostile: boolean?, -- wears the enemies' red, which no player can (docs/direccion-arte.md)
 	arriving: boolean?, -- drops from the sky until it lands (Data/Deploy, FrameSimulation)
 }
 
@@ -273,15 +275,43 @@ function FrameBuilder.build(spec: Spec): (Model?, string?)
 	end
 	weld(grip.Parent :: BasePart, weapon.PrimaryPart :: BasePart)
 
-	local tactical = placeholder("Tactical", findAttachment(armL, "Montaje_Tactico"))
-	tactical.Parent = frame
-	local shoulderPod = placeholder("Shoulder", findAttachment(chassis, "Anclaje_Hombro"))
-	shoulderPod.Parent = frame
+	local models = { legs, chassis, armR, armL, weapon }
+	local sockets: { [string]: Attachment } = {
+		Tactical = findAttachment(armL, "Montaje_Tactico"),
+		Shoulder = findAttachment(chassis, "Anclaje_Hombro"),
+	}
+	for name, socket in sockets do
+		local data = MechaParts[spec.slots[name]]
+		local model = if data and asset(data.model) then clonePart(data.model, name, frame) else nil
+		if model then
+			fit(model, "Montaje", socket.WorldCFrame)
+			local carrier, modelRoot = socket.Parent :: BasePart, model.PrimaryPart :: BasePart
+			-- Joints, so each client can turn the Tactical toward the rival as the arm comes up, and
+			-- raise the launcher and kick it back as it fires (MechaFx).
+			local mount = Instance.new("Motor6D")
+			mount.Name = `{name}Mount`
+			mount.Part0 = carrier
+			mount.Part1 = modelRoot
+			mount.C0 = socket.CFrame
+			mount.C1 = findAttachment(model, "Montaje").CFrame
+			mount.Parent = carrier
+			table.insert(models, model)
+		else
+			placeholder(name, socket).Parent = frame
+		end
+	end
 
-	for _, model in { legs, chassis, armR, armL, weapon } do
+	for _, model in models do
 		settle(model)
 		if spec.paint then
 			paintModel(model, spec.paint)
+		end
+		if spec.hostile then
+			for _, item in model:GetDescendants() do
+				if item:IsA("BasePart") and item:GetAttribute("PaintZone") == "Secundario" then
+					item.Color = HOSTILE
+				end
+			end
 		end
 	end
 	rideArmBoxes(frame, chassis, legsRoot)
@@ -340,6 +370,10 @@ function FrameBuilder.build(spec: Spec): (Model?, string?)
 	root:SetAttribute(Attr.Chassis, spec.slots.Chassis)
 	root:SetAttribute(Attr.Weight, spec.weight)
 	root:SetAttribute(Attr.Weapon, spec.slots.Weapon)
+	root:SetAttribute(Attr.Tactical, spec.slots.Tactical)
+	root:SetAttribute(Attr.Shoulder, spec.slots.Shoulder)
+	root:SetAttribute(Attr.TacUses, 0)
+	root:SetAttribute(Attr.ShoUses, 0)
 	local weaponStats = Weapons[spec.slots.Weapon]
 	root:SetAttribute(Attr.Ammo, if weaponStats then weaponStats.magazine else 0)
 	root:SetAttribute(Attr.Shots, 0)

@@ -307,7 +307,7 @@ end
 -- A squad member's Frame was destroyed: spend a respawn, or watch until the end.
 local function mayRespawn(player: Player): boolean
 	if state ~= "Running" or not inSquad(player) then
-		return state ~= "Running" -- outside a mission (dev deploys) always
+		return true -- outside the mission (the arenas) always, whatever the squad is doing
 	end
 	local respawns = player:GetAttribute(MissionService.RESPAWNS)
 	local left = if type(respawns) == "number" then respawns else 0
@@ -369,8 +369,8 @@ function begin()
 		threat = Missions.THREAT,
 		onRelayHit = onRelayHit,
 		onKilled = function() end,
-		onDamaged = function(by: Player, amount: number)
-			if inSquad(by) then
+		onDamaged = function(by: Instance, amount: number)
+			if by:IsA("Player") and inSquad(by) then
 				dealt[by] = (dealt[by] or 0) + amount
 			end
 		end,
@@ -421,6 +421,29 @@ function MissionService.join(player: Player)
 		end)
 	end
 	line("SYS", `ESCUADRÓN {#squad}/{Missions.SQUAD_SIZE} · DESPLIEGUE EN CURSO`, false)
+end
+
+-- Takes a player out of the squad and the queue: they left the game, or went to another zone.
+function MissionService.leave(player: Player)
+	local waiting = table.find(queue, player)
+	if waiting then
+		table.remove(queue, waiting)
+	end
+	local index = table.find(squad, player)
+	if index == nil then
+		return
+	end
+	table.remove(squad, index)
+	respawning[player] = nil
+	dealt[player] = nil
+	again[player] = nil
+	player:SetAttribute(MissionService.SQUAD, nil)
+	if #squad == 0 then
+		conclude()
+	else
+		checkWiped()
+		concludeIfAllChose()
+	end
 end
 
 -- Development: `count` more drones into the running wave, up to Enemies.MAX_ACTIVE alive (DevService
@@ -518,26 +541,7 @@ function MissionService.Start()
 	DeployService.setRespawnPolicy(mayRespawn)
 	Net.ReportChoice.On(onChoice)
 	RunService.Heartbeat:Connect(update)
-	Players.PlayerRemoving:Connect(function(player)
-		local waiting = table.find(queue, player)
-		if waiting then
-			table.remove(queue, waiting)
-		end
-		local index = table.find(squad, player)
-		if index == nil then
-			return
-		end
-		table.remove(squad, index)
-		respawning[player] = nil
-		dealt[player] = nil
-		again[player] = nil
-		if #squad == 0 then
-			conclude()
-		else
-			checkWiped()
-			concludeIfAllChose()
-		end
-	end)
+	Players.PlayerRemoving:Connect(MissionService.leave)
 end
 
 return MissionService

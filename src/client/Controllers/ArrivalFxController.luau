@@ -15,6 +15,7 @@ local Deploy = require(ReplicatedStorage.Shared.Data.Deploy)
 local FrameBudget = require(script.Parent.Parent.FrameBudget)
 local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
 local Frames = require(ReplicatedStorage.Shared.Frames)
+local Pilots = require(ReplicatedStorage.Shared.Pilots)
 
 local ArrivalFxController = {}
 
@@ -112,7 +113,7 @@ end
 
 local function update()
 	local own = Frames.of(Players.LocalPlayer)
-	for _, player in Players:GetPlayers() do
+	for _, player in Pilots.all() do
 		local frame = Frames.of(player)
 		local root = frame and frame.PrimaryPart
 		if root == nil then

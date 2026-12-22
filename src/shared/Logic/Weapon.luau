@@ -17,9 +17,10 @@ export type State = {
 }
 
 -- Whether the weapon is down and cannot fire (docs/combate-controles.md, "Correr" and C7):
--- while running, during a run-dash and during its stabilization. A normal dash keeps it up.
-function Weapon.lowered(running: boolean, runDashing: boolean, stabilize: number): boolean
-	return running or runDashing or stabilize > 0
+-- while running, during a run-dash and during its stabilization, and while a Tactical or
+-- Shoulder ability acts (RAccess17, 2026-12-21). A normal dash keeps it up.
+function Weapon.lowered(running: boolean, runDashing: boolean, stabilize: number, acting: boolean?): boolean
+	return running or runDashing or stabilize > 0 or acting == true
 end
 
 -- Seconds left before the weapon is aimed again: held at `readyTime` while it is lowered,

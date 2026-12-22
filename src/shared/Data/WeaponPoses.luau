@@ -90,6 +90,53 @@ WeaponPoses.COCKPIT = table.freeze({} :: { [string]: ViewmodelFraming.Framing })
 -- girdle came in (2026-12-17); `inward` takes the viewmodel's to the same place as before.
 WeaponPoses.VIEW_SHOULDERS = table.freeze({ inward = 4.8, y = -3, z = -8 })
 
+-- The left arm raised for the Tactical (asked by RAccess17 on 2026-12-21, from a reference): the
+-- forearm upright, the fist up. On the Frame itself, as every other screen and the server's hitboxes
+-- have it: the ways the upper arm and the forearm point, chassis space (left is -x, ahead is -z).
+WeaponPoses.RAISED = table.freeze({
+	upper = { x = -0.35, y = -0.5, z = -0.8 },
+	fore = { x = 0.12, y = 0.96, z = -0.25 },
+})
+-- And from its own cockpit, on the left third of the view: where the elbow is from the eye, studs,
+-- which way the forearm points, and which way its outer side, where the Tactical sits, faces.
+WeaponPoses.RAISED_VIEW = table.freeze({
+	elbow = { x = -5.7, y = -5.3, z = -7 },
+	fore = { x = 0.1, y = 0.98, z = -0.12 },
+	outer = { x = -1, y = 0, z = 0.15 },
+})
+
+-- The Tactical points along the forearm, at the hand. As the arm comes up it swings this many degrees
+-- on its mount, about the axis that leaves the forearm's outer side, and faces the rival
+-- (RAccess17, 2026-12-21): the forearm itself never turns (Data/ArmLimits).
+WeaponPoses.TACTICAL_SWING = -90
+
+-- An ability takes the weapon out of the cockpit's view, both arms with it: this far from where they
+-- are, studs from the eye.
+WeaponPoses.AWAY = table.freeze({ x = 2, y = -15, z = 3 })
+
+-- The Shoulder's launcher comes into the cockpit's view at its upper left corner while it is used
+-- (RAccess17, 2026-12-21): `right` and `up` are shares of half the view at `depth` studs, so it sits
+-- there on any screen; from `hidden` studs away, up and out. It points at the crosshair `converge`
+-- studs ahead.
+WeaponPoses.LAUNCHER_VIEW = table.freeze({
+	depth = 12,
+	right = -0.6,
+	up = 0.56,
+	hidden = { x = -5, y = 9, z = 2 },
+	converge = 90,
+	-- The folding arm that holds it, so it never floats: from its left side to an elbow and on out of
+	-- the view, studs from the launcher's Root.
+	arm = {
+		from = { x = -1.8, y = 0.1, z = 1.2 },
+		elbow = { x = -4, y = 2.3, z = 2.2 },
+		to = { x = -7.8, y = 13, z = 4.8 },
+		width = 0.95,
+	},
+})
+
+-- On every other screen the launcher rises this far off the shoulder on its mast while it is used.
+WeaponPoses.LAUNCHER_LIFT = 1.3
+
 -- Bladed stance (decided by RAccess17 on 2026-12-16): in Fire the chassis turns this many
 -- degrees to the right at the hip, the left shoulder forward, as a rifleman shoulders a weapon,
 -- so the left hand reaches the foregrip without the stock entering the chest. The weapon keeps
