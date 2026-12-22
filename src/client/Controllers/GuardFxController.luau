@@ -250,8 +250,10 @@ local function onGuardHit(value: { Shooter: Pilot?, Victim: Pilot, At: Vector3 }
 	end
 	if value.Shooter == player then
 		SoundController.play(Sounds.HIT, nil, Sounds.GUARD_PITCH)
-	elseif value.Victim == player and root then
-		SoundController.play(Sounds.HIT, 0.7, Sounds.GUARD_PITCH)
+	elseif value.Victim ~= player then
+		SoundController.playAt(Sounds.GUARD_HIT, value.At, Sounds.NEAR)
+	elseif root then
+		SoundController.play(Sounds.GUARD_HIT, Sounds.OWN_VOLUME)
 		CameraController.addTrauma(HIT_TRAUMA)
 		local shooter = value.Shooter and Frames.of(value.Shooter)
 		local from = shooter and shooter.PrimaryPart

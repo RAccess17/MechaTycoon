@@ -330,7 +330,9 @@ local function step(entry: Tracked, dt: number)
 	if struck and entry.sways then
 		-- Another Frame's step, heard from its foot (the own steps play in CameraController).
 		local foot = entry.gait.feet[struck]
-		SoundController.playAt(Sounds.STEP, Vector3.new(foot.x, bottom, foot.z), Sounds.STEP_ROLL_OFF)
+		-- Camouflaged, it is heard no further than it is seen (RAccess17, 2026-12-22).
+		local rollOff = if FrameSimulation.cloaked(entry.root) then Sounds.CLOAK_ROLL_OFF else Sounds.STEP_ROLL_OFF
+		SoundController.playAt(Sounds.STEP, Vector3.new(foot.x, bottom, foot.z), rollOff)
 	end
 	if dashing then
 		-- Both feet skid along a little behind the hips instead of one staying planted. The ease

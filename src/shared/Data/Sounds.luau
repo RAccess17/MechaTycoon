@@ -37,4 +37,183 @@ Sounds.HIT = table.freeze({
 Sounds.WEAK_SPOT_PITCH = 1.25 -- times the hit's pitch
 Sounds.GUARD_PITCH = 0.5 -- the same, stopped by an energy shield
 
+-- Combat (CombatSoundController, RocketController). Each clip starts where its loudness does, as
+-- measured in Studio. The own ones play in the pilot's ears, quieter: they are the ones heard most.
+export type RollOff = { read min: number, read max: number } -- studs
+Sounds.OWN_VOLUME = 0.6
+Sounds.FAR = table.freeze({ min = 30, max = 500 }) :: RollOff -- shots, blasts and what warns of one
+Sounds.NEAR = table.freeze({ min = 15, max = 150 }) :: RollOff -- motors and reloads
+
+-- By weapon part id.
+Sounds.FIRE = table.freeze({
+	rifle_assault_kestrel = table.freeze({
+		ids = table.freeze({ "rbxassetid://9113177810" }),
+		volume = 0.5,
+		start = 0,
+		length = 0.35,
+		pitch = table.freeze({ min = 0.8, max = 0.88 }),
+	}) :: Sound,
+	launcher_rocket_shrike = table.freeze({
+		ids = table.freeze({ "rbxassetid://9120006287" }),
+		volume = 0.7,
+		start = 0.2,
+		length = 0.9,
+		pitch = table.freeze({ min = 0.85, max = 0.95 }),
+	}) :: Sound,
+	shotgun_double_kestrel = table.freeze({
+		ids = table.freeze({ "rbxassetid://9112912379" }),
+		volume = 0.9,
+		start = 0,
+		length = 0.9,
+		pitch = table.freeze({ min = 0.8, max = 0.86 }),
+	}) :: Sound,
+	minigun_heavy_vardek = table.freeze({
+		ids = table.freeze({ "rbxassetid://9116335315" }),
+		volume = 0.45,
+		start = 0,
+		length = 0.2,
+		pitch = table.freeze({ min = 0.85, max = 0.95 }),
+	}) :: Sound,
+}) :: { [string]: Sound }
+
+-- The barrels' motor, on a loop: `pitch` is standing still and at full speed.
+Sounds.SPIN = table.freeze({
+	ids = table.freeze({ "rbxassetid://9114583509" }),
+	volume = 0.5,
+	start = 1.05,
+	length = 1.2,
+	pitch = table.freeze({ min = 0.6, max = 1.7 }),
+}) :: Sound
+
+Sounds.RELOAD_START = table.freeze({
+	ids = table.freeze({ "rbxassetid://9113104176" }),
+	volume = 0.6,
+	start = 0.05,
+	length = 0.45,
+	pitch = table.freeze({ min = 0.65, max = 0.7 }),
+}) :: Sound
+Sounds.RELOAD_END = table.freeze({
+	ids = table.freeze({ "rbxassetid://9116545827" }),
+	volume = 0.9,
+	start = 1.12,
+	length = 0.4,
+	pitch = table.freeze({ min = 0.85, max = 0.9 }),
+}) :: Sound
+-- Weapons that open some other way.
+Sounds.RELOAD = table.freeze({
+	shotgun_double_kestrel = table.freeze({
+		ids = table.freeze({ "rbxassetid://9112911786" }),
+		volume = 0.8,
+		start = 0,
+		length = 0.75,
+		pitch = table.freeze({ min = 0.8, max = 0.85 }),
+	}) :: Sound,
+}) :: { [string]: Sound }
+
+-- By Shoulder part id: each projectile leaving, and a long charge that announces it.
+Sounds.LAUNCH = table.freeze({
+	sh_microrockets = table.freeze({
+		ids = table.freeze({ "rbxassetid://9113051587" }),
+		volume = 0.4,
+		start = 0,
+		length = 0.35,
+		pitch = table.freeze({ min = 1.0, max = 1.15 }),
+	}) :: Sound,
+	sh_mortar = table.freeze({
+		ids = table.freeze({ "rbxassetid://9125698534" }),
+		volume = 0.9,
+		start = 0.28,
+		length = 1.0,
+		pitch = table.freeze({ min = 0.75, max = 0.82 }),
+	}) :: Sound,
+	sh_pulse_cannon = table.freeze({
+		ids = table.freeze({ "rbxassetid://9114315051" }),
+		volume = 0.8,
+		start = 0.15,
+		length = 0.9,
+		pitch = table.freeze({ min = 0.75, max = 0.8 }),
+	}) :: Sound,
+}) :: { [string]: Sound }
+Sounds.CHARGE = table.freeze({
+	sh_pulse_cannon = table.freeze({
+		ids = table.freeze({ "rbxassetid://9118808396" }),
+		volume = 1.6,
+		start = 0.45,
+		length = 0.7,
+		pitch = table.freeze({ min = 0.85, max = 0.9 }),
+	}) :: Sound,
+}) :: { [string]: Sound }
+
+-- A blast: the smaller it is, the higher and quieter (BLAST_RADIUS sounds as the clip does).
+Sounds.BLAST = table.freeze({
+	ids = table.freeze({ "rbxassetid://9120379114" }),
+	volume = 0.7,
+	start = 0,
+	length = 1.6,
+	pitch = table.freeze({ min = 0.85, max = 0.95 }),
+}) :: Sound
+Sounds.BLAST_RADIUS = 12 -- studs
+Sounds.BLAST_SCALE = table.freeze({ min = 0.6, max = 1.3 })
+
+Sounds.REPULSE = table.freeze({
+	ids = table.freeze({ "rbxassetid://9120711172" }),
+	volume = 0.8,
+	start = 0.2,
+	length = 0.65,
+	pitch = table.freeze({ min = 0.65, max = 0.7 }),
+}) :: Sound
+
+Sounds.GUARD_UP = table.freeze({
+	ids = table.freeze({ "rbxassetid://9117406326" }),
+	volume = 0.6,
+	start = 0,
+	length = 0.75,
+	pitch = table.freeze({ min = 0.7, max = 0.75 }),
+}) :: Sound
+Sounds.GUARD_HUM = table.freeze({
+	ids = table.freeze({ "rbxassetid://9114245635" }),
+	volume = 0.2,
+	start = 5.6,
+	length = 1.9,
+	pitch = table.freeze({ min = 1.0, max = 1.0 }),
+}) :: Sound
+Sounds.GUARD_DOWN = table.freeze({
+	ids = table.freeze({ "rbxassetid://9117406165" }),
+	volume = 0.5,
+	start = 0,
+	length = 0.75,
+	pitch = table.freeze({ min = 0.55, max = 0.6 }),
+}) :: Sound
+Sounds.GUARD_BREAK = table.freeze({
+	ids = table.freeze({ "rbxassetid://9116276946" }),
+	volume = 0.8,
+	start = 0.05,
+	length = 1.3,
+	pitch = table.freeze({ min = 0.75, max = 0.8 }),
+}) :: Sound
+Sounds.GUARD_HIT = table.freeze({
+	ids = table.freeze({ "rbxassetid://9125624733" }),
+	volume = 0.5,
+	start = 0.1,
+	length = 0.4,
+	pitch = table.freeze({ min = 0.9, max = 1.1 }),
+}) :: Sound
+
+Sounds.CLOAK_ON = table.freeze({
+	ids = table.freeze({ "rbxassetid://9126079778" }),
+	volume = 0.8,
+	start = 0.65,
+	length = 0.7,
+	pitch = table.freeze({ min = 0.95, max = 1.0 }),
+}) :: Sound
+Sounds.CLOAK_OFF = table.freeze({
+	ids = table.freeze({ "rbxassetid://9126000739" }),
+	volume = 1.3,
+	start = 0.2,
+	length = 0.5,
+	pitch = table.freeze({ min = 0.9, max = 1.0 }),
+}) :: Sound
+-- No further than the camouflage's own reach (Data/Abilities): beyond it, nothing gives it away.
+Sounds.CLOAK_ROLL_OFF = table.freeze({ min = 10, max = 60 }) :: RollOff
+
 return table.freeze(Sounds)

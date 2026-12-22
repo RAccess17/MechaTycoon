@@ -31,6 +31,8 @@ local Frames = require(ReplicatedStorage.Shared.Frames)
 local Net = require(ReplicatedStorage.Shared.Net.Client)
 local Pilots = require(ReplicatedStorage.Shared.Pilots)
 local ShotGroups = require(ReplicatedStorage.Shared.Simulation.ShotGroups)
+local SoundController = require(script.Parent.SoundController)
+local Sounds = require(ReplicatedStorage.Shared.Data.Sounds)
 local Teams = require(ReplicatedStorage.Shared.Teams)
 local ViewmodelController = require(script.Parent.ViewmodelController)
 local WeaponPose = require(ReplicatedStorage.Shared.Logic.WeaponPose)
@@ -251,7 +253,7 @@ local function start(
 	local character = Frames.of(shooter)
 	local root = character and character.PrimaryPart
 	local look = root and lookOf(root, source)
-	if character == nil or look == nil then
+	if character == nil or root == nil or look == nil then
 		return
 	end
 	remove(key)
@@ -263,6 +265,12 @@ local function start(
 		flash.Shape = Enum.PartType.Ball
 		flash.Position = muzzle
 		task.delay(MUZZLE_FLASH_TIME, flash.Destroy, flash)
+		local launch = Sounds.LAUNCH[root:GetAttribute(Attr.Shoulder) :: string]
+		if launch and shooter == player then
+			SoundController.play(launch, Sounds.OWN_VOLUME)
+		elseif launch then
+			SoundController.playAt(launch, muzzle, Sounds.FAR)
+		end
 	end
 	local projectile = look.projectile
 	local point = targetPoint(target, enemy)
@@ -400,12 +408,14 @@ local function onDeflected(value: {
 	end
 end
 
--- Draws a blast of `radius` at `at` and shakes the cockpit camera if it is close: rockets here,
+-- Draws and sounds a blast of `radius` at `at` and shakes the cockpit camera if it is close: rockets here,
 -- destroyed Frames from DestructionFxController.
 function RocketController.blast(at: Vector3, radius: number)
 	local flash = piece(Vector3.one, BLAST_COLOR, Enum.Material.Neon)
 	flash.Shape = Enum.PartType.Ball
 	flash.Position = at
+	local scale = math.clamp(radius / Sounds.BLAST_RADIUS, Sounds.BLAST_SCALE.min, Sounds.BLAST_SCALE.max)
+	SoundController.playAt(Sounds.BLAST, at, Sounds.FAR, scale, 1 / math.sqrt(scale))
 	local began = os.clock()
 	local connection: RBXScriptConnection
 	connection = RunService.RenderStepped:Connect(function()

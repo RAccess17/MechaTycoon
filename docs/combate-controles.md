@@ -205,7 +205,7 @@ Reglas:
 - **Hombro (artillería).** Segunda habilidad activa con recarga de 15 a 30 s: salva de misiles, mortero o humo. También la filtra el chasis. Los misiles y el mortero son proyectiles simulados en el servidor.
 - **Núcleo (Fase 3).** Una barra que se llena al hacer y recibir daño. Al llenarse, activa una habilidad fuerte durante 8 a 10 s. Se elige entre los Núcleos de tu chasis. Toma el principio de Titanfall con nombre y efectos propios.
 - **Torso.** Sin pasivos: los reemplaza la ranura Sistema, que no ocupa botón.
-- **Camuflaje (Táctico del Ligero).** Mientras está activo, la asistencia de apuntado ignora al objetivo y el modelo se ve como una distorsión, no invisible del todo. Los impactos se validan igual. Hay un límite: un tramposo puede ver su posición real, porque el cliente la recibe para dibujar la distorsión. Por eso dura poco (unos 4 s) y se rompe al disparar.
+- **Camuflaje (Táctico del Ligero).** Mientras está activo, la asistencia de apuntado ignora al objetivo y el modelo se ve como una distorsión, no invisible del todo. Los impactos se validan igual. Hay un límite: un tramposo puede ver su posición real, porque el cliente la recibe para dibujar la distorsión. Por eso dura poco (unos 4 s) y se rompe al disparar. Su sonido y sus pasos solo se oyen hasta los 60 studs de su alcance (RAccess17, 22 de diciembre de 2026); sin Camuflaje, los pasos se oyen hasta 260.
 
 ### Despliegue y destrucción
 
@@ -378,6 +378,7 @@ Esto separa un combate que se siente caro de uno genérico. Cada punto es una ta
 - [x] Tinte de 0,15 s en la zona golpeada del rival (máscara de segmentación de [ui-ux.md](ui-ux.md)). Con las armas instantáneas sale en cuanto el disparo toca la zona en tu pantalla; con los cohetes, cuando el servidor la confirma. RAccess17 lo decidió el 15 de diciembre de 2026, porque esperar al servidor lo retrasaba un viaje de ida y vuelta. En brazos y piernas se tiñe solo el tramo más cercano al impacto: hombro, brazo, antebrazo o mano; pelvis, muslo, espinilla o pie. La zona y el daño no cambian. El chasis se tiñe entero.
 - [ ] Sonido metálico del marcador de acierto: espera los audios propios de RAccess17
 - [x] Indicador direccional de daño recibido: brillo en el borde de la pantalla y un arco con flecha junto a la retícula, con la dirección congelada al recibir el golpe; gira con la cámara y se apaga en 3 s. Como máximo 4 a la vez; un golpe del mismo rival renueva el suyo
+- [x] Sonido de Armas, recargas, explosiones, Tácticos y Hombros (`Data/Sounds`, `CombatSoundController`), con audios provisionales de Pro Sound Effects. Los propios suenan al instante y más bajos; los de los demás salen de donde están, y los disparos y avisos se oyen hasta 500 studs. El motor de la Minigun sube de tono con el giro. El Camuflaje solo se oye hasta los 60 studs de su alcance. Faltan los audios propios de RAccess17
 - [ ] Pausa de impacto de 40 ms en golpes fuertes (cohete, riel cargado), solo visual
 - [ ] Fogonazos y casquillos hechos con Parts y partículas propias, nada de efectos de serie
 - [ ] Sonido del reactor que sube de tono con el calor de las armas
