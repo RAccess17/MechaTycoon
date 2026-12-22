@@ -233,7 +233,7 @@ end
 local function targetPoint(target: Pilot?, enemy: number?): Vector3?
 	if enemy then
 		local folder = Workspace:FindFirstChild("Enemies") -- EnemyService
-		local model = folder and folder:FindFirstChild(`Drone{enemy}`)
+		local model = folder and folder:FindFirstChild(`Enemy{enemy}`)
 		return if model and model:IsA("Model") then model:GetPivot().Position else nil
 	end
 	local frame = target and Frames.of(target)

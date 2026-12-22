@@ -1,5 +1,6 @@
 --!strict
--- The menu screens (docs/ui-ux.md, "Pantallas de la base"): the mission report and the Hangar.
+-- The menu screens (docs/ui-ux.md, "Pantallas de la base"): the mission report, the Hangar
+-- and the mission cards at the deploy pad.
 -- Keeps the player's profile (UI/State/ProfileState) and which menu is open (UI/State/MenuState)
 -- from what the server sends, mounts one ScreenGui per theme, and sends what the player asks for.
 -- The Hangar also takes the camera (HangarView). While a menu is open its input context sinks the game's keys (InputController).
@@ -12,6 +13,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Base = require(ReplicatedStorage.Shared.Data.Base)
 local CameraController = require(script.Parent.CameraController)
 local CombatFeedback = require(script.Parent.Parent.UI.State.CombatFeedback)
+local Deploy = require(script.Parent.Parent.UI.Screens.Deploy)
 local Format = require(ReplicatedStorage.Shared.Logic.Format)
 local Hangar = require(script.Parent.Parent.UI.Screens.Hangar)
 local HangarView = require(script.Parent.Parent.HangarView)
@@ -19,6 +21,7 @@ local InputController = require(script.Parent.InputController)
 local MechaParts = require(ReplicatedStorage.Shared.Data.MechaParts)
 local MenuState = require(script.Parent.Parent.UI.State.MenuState)
 local MissionReport = require(script.Parent.Parent.UI.Screens.MissionReport)
+local MissionStatus = require(script.Parent.Parent.UI.State.MissionStatus)
 local Net = require(ReplicatedStorage.Shared.Net.Client)
 local ProfileState = require(script.Parent.Parent.UI.State.ProfileState)
 local React = require(ReplicatedStorage.Packages.React)
@@ -60,6 +63,12 @@ local function open(menu: MenuState.Menu?)
 		HangarView.close()
 		setWalking(true)
 		CameraController.resumeOnFoot()
+	elseif menu == "Deploy" then
+		-- The highest one they have, unless they have moved it.
+		MenuState.threat(ProfileState.profile().threat)
+		setWalking(false)
+	elseif before == "Deploy" then
+		setWalking(true)
 	end
 	MenuState.open(menu)
 	MenuState.pending(false)
@@ -151,6 +160,39 @@ local function HangarMenu()
 		onDrag = HangarView.drag,
 		pointOf = HangarView.pointOf,
 		slotAt = HangarView.slotAt,
+		onClose = function()
+			open(nil)
+		end,
+	})
+end
+
+local function deploy()
+	if MenuState.open() == "Deploy" then
+		Net.DeployMission.Fire(MenuState.threat())
+		open(nil)
+	end
+end
+
+local function selectThreat(threat: number)
+	MenuState.threat(math.clamp(threat, 1, ProfileState.profile().threat))
+end
+
+local function DeployMenu()
+	local menu = useAtom(MenuState.open)
+	local profile = useAtom(ProfileState.profile)
+	local current = useAtom(MissionStatus.current)
+	local threat = useAtom(MenuState.threat)
+	if menu ~= "Deploy" then
+		return nil
+	end
+	return e(Deploy, {
+		unlocked = profile.threat,
+		selected = threat,
+		first = profile.missions == 0,
+		blueprints = profile.blueprints,
+		current = current,
+		onSelect = selectThreat,
+		onDeploy = deploy,
 		onClose = function()
 			open(nil)
 		end,
@@ -276,6 +318,7 @@ function MenuController.Start()
 	mountGui("ZoneMenus", ZoneMenu)
 	InputController.PanelKey:Connect(MenuController.toggleZonePanel)
 	mountGui("BaseMenus", HangarMenu)
+	mountGui("DeployMenus", DeployMenu)
 	HangarView.setStick(InputController.menuTurn)
 	Net.ProfileState.On(function(value)
 		local loadouts: { ProfileState.Loadout } = {}
@@ -285,6 +328,8 @@ function MenuController.Start()
 		ProfileState.profile({
 			credits = value.Credits,
 			isotopes = value.Isotopes,
+			missions = value.Missions,
+			threat = value.Threat,
 			blueprints = set(value.Blueprints),
 			parts = set(value.Parts),
 			loadouts = loadouts,
@@ -301,6 +346,10 @@ function MenuController.Start()
 			credits = value.Credits,
 			bonus = value.Bonus,
 			isotopes = value.Isotopes,
+			elite = value.Elite,
+			threat = value.Threat,
+			missed = value.Missed,
+			unlocked = value.Unlocked,
 			blueprint = value.Blueprint,
 			pityLeft = value.PityLeft,
 		})
@@ -313,6 +362,12 @@ function MenuController.Start()
 			choose(name == "Confirm")
 		elseif name == "Back" then
 			open(nil)
+		elseif MenuState.open() == "Deploy" then
+			if name == "Confirm" then
+				deploy()
+			else
+				selectThreat(MenuState.threat() + (if name == "Next" then 1 else -1))
+			end
 		elseif MenuState.open() == "Hangar" and name ~= "Confirm" then
 			selectNext(if name == "Next" then 1 else -1)
 		end
@@ -321,12 +376,15 @@ function MenuController.Start()
 		local idle = MenuState.open() == nil
 		if idle and prompt.Name == Base.HANGAR_PROMPT and StationPromptController.isOwn(prompt) then
 			open("Hangar")
+		elseif idle and prompt.Name == "DeployPrompt" then
+			open("Deploy")
 		end
 	end)
 	-- Deployed, or a new avatar, with it open. Not when the prompt hides: the Hangar's own camera
 	-- leaves the console out of view, which hides it.
 	player.CharacterAdded:Connect(function()
 		close("Hangar")
+		close("Deploy")
 		close("Zone")
 	end)
 	watchMission()

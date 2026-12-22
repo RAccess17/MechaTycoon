@@ -49,6 +49,32 @@ test("losing pays 30 % of what the cleared waves earned, nothing at once", funct
 	equal(Loot.credits(mission({ held = false, cleared = 5 })), 600)
 end)
 
+test("a latecomer is paid the waves they fought", function()
+	equal(Loot.credits(mission({ missed = 4 })), 2400)
+	equal(Loot.credits(mission({ held = false, cleared = 6, missed = 4 })), 240)
+	equal(Loot.credits(mission({ held = false, cleared = 3, missed = 4 })), 0)
+end)
+
+test("a win counts for a latecomer only with half the waves fought", function()
+	local change, report = Loot.roll(mission({ missed = 6 }), veteran(), DROP, MechaParts)
+	equal(report.blueprint, nil)
+	equal(change and change.threat, 1)
+	equal(change and change.pity, 0)
+	change, report = Loot.roll(mission({ missed = 5 }), veteran(), DROP, MechaParts)
+	equal(report.blueprint, FIRST)
+	equal(report.threat, 2)
+end)
+
+test("each hostile Frame rolls its Isotope, won or lost", function()
+	local rolls = { drop = 0.99, pick = 0, elites = { 0.1, 0.5, 0.19 } }
+	local change, report = Loot.roll(mission({ held = false, cleared = 5, elites = 3 }), veteran(), rolls, MechaParts)
+	equal(report.elite, 2)
+	equal(report.isotopes, 2)
+	equal(change and change.isotopes, 2)
+	_, report = Loot.roll(mission({ elites = 1 }), veteran(), rolls, MechaParts)
+	equal(report.elite, 1)
+end)
+
 test("no part in it: no payment, and the mission does not count", function()
 	local change, report = Loot.roll(mission({ participated = false }), ProfileSchema.new(), DROP, MechaParts)
 	equal(change, nil)

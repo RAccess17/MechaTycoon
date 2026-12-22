@@ -36,6 +36,7 @@ export type Sense = {
 	shoulderLocks: boolean, -- its Shoulder part guides on a lock
 	lock: number, -- 0 to 1
 	incoming: boolean, -- a rival projectile is about to arrive
+	object: boolean?, -- its rival is no Frame but a thing to destroy (the Relay): only its weapon
 }
 
 export type Hands = {
@@ -116,7 +117,7 @@ function BotBrain.think(mode: Mode, memory: Memory, sense: Sense, dt: number, ro
 			return hands
 		end
 	end
-	if may then
+	if may and not sense.object then
 		hands.tactical = not sense.guard
 			and sense.tacticalReady
 			and (sense.incoming or (if sense.cloak then distance >= fight.near / 2 else distance <= fight.repulse))

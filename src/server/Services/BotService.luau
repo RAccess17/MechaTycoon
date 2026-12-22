@@ -4,6 +4,8 @@
 -- combat treats as a pilot. Here it gets a Frame, hands (a CombatInputs.Virtual the simulation
 -- reads) and a brain (Logic/BotBrain) that moves them; after its destruction it stands up again
 -- where it started. The simulation, hitboxes, shots, abilities and effects are the players' own code.
+-- The hostile Frames of a mission are bots too (BotService.hunt): they drop from the sky, always
+-- fight, split their fire between the squad and the Relay, and once destroyed do not come back.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -18,6 +20,7 @@ local Bots = require(ReplicatedStorage.Shared.Data.Bots)
 local Build = require(ReplicatedStorage.Shared.Logic.Build)
 local CombatInputs = require(ReplicatedStorage.Shared.Simulation.CombatInputs)
 local CombatService = require(script.Parent.CombatService)
+local Deploy = require(ReplicatedStorage.Shared.Data.Deploy)
 local Destruction = require(ReplicatedStorage.Shared.Data.Destruction)
 local Enemies = require(ReplicatedStorage.Shared.Data.Enemies)
 local FrameBuilder = require(ReplicatedStorage.Shared.FrameBuilder)
@@ -27,6 +30,7 @@ local MechaParts = require(ReplicatedStorage.Shared.Data.MechaParts)
 local Pilots = require(ReplicatedStorage.Shared.Pilots)
 local RocketService = require(script.Parent.RocketService)
 local ShotGroups = require(ReplicatedStorage.Shared.Simulation.ShotGroups)
+local Steering = require(ReplicatedStorage.Shared.Logic.Steering)
 local Teams = require(ReplicatedStorage.Shared.Teams)
 local Weapons = require(ReplicatedStorage.Shared.Data.Weapons)
 
@@ -37,10 +41,27 @@ local BotService = {}
 BotService.MODE = "Mode" -- attribute on the Bots folder: what every bot does
 
 local Attr = FrameSimulation.Attr
+local STEER_BOX = Vector3.new(14, 8, 2) -- studs: about as wide as a Frame
 local THREAT = 1 -- its reaction is that of this threat's enemies
+
+-- What a hostile Frame is sent for.
+export type Hunt = {
+	players: { Player }, -- the squad, as it changes
+	relay: BasePart,
+	threat: number, -- 1 to 3 (Data/Enemies.FAIR)
+	toughness: number, -- times its chassis's Integrity
+	power: number, -- times its weapons' damage
+	onRelayHit: (damage: number) -> (),
+	onDestroyed: () -> (),
+}
 
 type Bot = {
 	pilot: Folder,
+	hunt: Hunt?,
+	engaged: Player?, -- whose attack turn it holds
+	onRelay: boolean, -- goes for the Relay now
+	moodLeft: number, -- seconds until it thinks again whether to
+	side: number, -- the way it goes around things, -1 or 1
 	slots: { [string]: string },
 	home: CFrame, -- where its feet stand, facing its way
 	hands: CombatInputs.Virtual,
@@ -65,7 +86,7 @@ local function number(root: BasePart, name: string): number
 end
 
 -- A player's Frame a bot may fight: standing, not a wreck.
-local function rivalRoot(player: Player): BasePart?
+local function rivalRoot(player: Pilot): BasePart?
 	if player:GetAttribute(Destruction.DOWN) == true then
 		return nil
 	end
@@ -79,7 +100,8 @@ local function standUp(bot: Bot): string?
 	local frame, problem = FrameBuilder.build({
 		slots = bot.slots,
 		weight = Build.totals(bot.slots, MechaParts).weight,
-		at = bot.home,
+		at = if bot.hunt then bot.home + Vector3.new(0, Deploy.ARRIVE_HEIGHT, 0) else bot.home,
+		arriving = bot.hunt ~= nil,
 		hostile = true,
 	})
 	local root = frame and frame.PrimaryPart
@@ -105,22 +127,28 @@ local function standUp(bot: Bot): string?
 	return nil
 end
 
--- A new bot with `slots`, its feet at `home`. Returns why it could not come.
-function BotService.add(slots: { [string]: string }, home: CFrame): string?
-	if #folder:GetChildren() >= Bots.MAX then
-		return `no more than {Bots.MAX} bots`
-	end
+local function create(slots: { [string]: string }, home: CFrame, hunt: Hunt?): string?
 	nextId += 1
 	local pilot = Instance.new("Folder")
-	pilot.Name = string.format("BOT-%02d", nextId)
+	pilot.Name = string.format(if hunt then "HOSTIL-%02d" else "BOT-%02d", nextId)
 	pilot:SetAttribute(Pilots.ID, -nextId)
-	pilot:SetAttribute(CombatService.INVULNERABLE, folder:GetAttribute(CombatService.INVULNERABLE))
+	if hunt then
+		pilot:SetAttribute(CombatService.TOUGHNESS, hunt.toughness)
+		pilot:SetAttribute(CombatService.POWER, hunt.power)
+	else
+		pilot:SetAttribute(CombatService.INVULNERABLE, folder:GetAttribute(CombatService.INVULNERABLE))
+	end
 	local value = Instance.new("ObjectValue")
 	value.Name = Pilots.FRAME
 	value.Parent = pilot
 	pilot.Parent = folder
 	local bot: Bot = {
 		pilot = pilot,
+		hunt = hunt,
+		engaged = nil,
+		onRelay = false,
+		moodLeft = 0,
+		side = if random:NextNumber() < 0.5 then -1 else 1,
 		slots = slots,
 		home = home,
 		hands = { down = {}, move = Vector2.zero, look = home.Rotation },
@@ -141,6 +169,46 @@ function BotService.add(slots: { [string]: string }, home: CFrame): string?
 	return problem
 end
 
+-- A new bot with `slots`, its feet at `home`. Returns why it could not come.
+function BotService.add(slots: { [string]: string }, home: CFrame): string?
+	if BotService.count() >= Bots.MAX then
+		return `no more than {Bots.MAX} bots`
+	end
+	return create(slots, home, nil)
+end
+
+-- A hostile Frame that drops at `home` for a mission. Returns why it could not come.
+function BotService.hunt(home: CFrame, hunt: Hunt): string?
+	return create(Enemies.ELITE.slots, home, hunt)
+end
+
+-- The hostile Frames still fighting.
+function BotService.hunting(): number
+	local standing = 0
+	for _, bot in bots do
+		if bot.hunt and bot.respawnAt == nil then
+			standing += 1
+		end
+	end
+	return standing
+end
+
+function BotService.isHunting(pilot: Pilot): boolean
+	local bot = bots[pilot]
+	return bot ~= nil and bot.hunt ~= nil
+end
+
+-- How many of them hold one of `player`'s attack turns (docs/pve-pvp.md, "Juego limpio").
+function BotService.engaging(player: Player): number
+	local held = 0
+	for _, bot in bots do
+		if bot.engaged == player and bot.respawnAt == nil then
+			held += 1
+		end
+	end
+	return held
+end
+
 function BotService.remove(pilot: Pilot)
 	if bots[pilot] == nil then
 		return
@@ -156,21 +224,40 @@ function BotService.remove(pilot: Pilot)
 	end
 end
 
+-- Takes the development room's bots away.
 function BotService.clear()
-	for pilot in table.clone(bots) do
-		BotService.remove(pilot)
+	for pilot, bot in table.clone(bots) do
+		if bot.hunt == nil then
+			BotService.remove(pilot)
+		end
 	end
 end
 
+-- Takes a mission's hostile Frames away.
+function BotService.clearHunt()
+	for pilot, bot in table.clone(bots) do
+		if bot.hunt then
+			BotService.remove(pilot)
+		end
+	end
+end
+
+-- Of the development room's.
 function BotService.count(): number
-	return #folder:GetChildren()
+	local found = 0
+	for _, bot in bots do
+		if bot.hunt == nil then
+			found += 1
+		end
+	end
+	return found
 end
 
 -- What every bot does from now on; each goes back to where it started.
 function BotService.setMode(mode: BotBrain.Mode)
 	folder:SetAttribute(BotService.MODE, mode)
 	for _, bot in bots do
-		if bot.respawnAt == nil then
+		if bot.respawnAt == nil and bot.hunt == nil then
 			standUp(bot)
 		end
 	end
@@ -179,12 +266,17 @@ end
 -- Whether hits take anything from the bots.
 function BotService.setInvulnerable(on: boolean)
 	folder:SetAttribute(CombatService.INVULNERABLE, on)
-	for pilot in bots do
-		pilot:SetAttribute(CombatService.INVULNERABLE, on)
+	for pilot, bot in bots do
+		if bot.hunt == nil then
+			pilot:SetAttribute(CombatService.INVULNERABLE, on)
+		end
 	end
 end
 
-local function mode(): BotBrain.Mode
+local function mode(bot: Bot): BotBrain.Mode
+	if bot.hunt then
+		return "Fight"
+	end
 	local value = folder:GetAttribute(BotService.MODE)
 	return if table.find(BotBrain.MODES, value :: any) then value :: BotBrain.Mode else "Still"
 end
@@ -192,14 +284,14 @@ end
 -- The nearest player it sees, or the nearest at all.
 local function chooseRival(bot: Bot, eye: Vector3): (Player?, boolean)
 	local best: Player?, bestSeen, bestDistance = nil, false, math.huge
-	for _, player in Players:GetPlayers() do
+	for _, player in if bot.hunt then bot.hunt.players else Players:GetPlayers() do
 		local root = if Teams.allies(bot.pilot, player) then nil else rivalRoot(player)
 		if root == nil or FrameSimulation.hides(root, eye) then
 			continue
 		end
 		local toward = root.Position - eye
 		local distance = toward.Magnitude
-		if distance > Bots.SIGHT then
+		if distance > Bots.SIGHT and bot.hunt == nil then
 			continue
 		end
 		local seen = Workspace:Raycast(eye, toward, sight) == nil
@@ -222,7 +314,55 @@ local function aimPoint(root: BasePart, eye: Vector3, rival: BasePart): Vector3
 	return at
 end
 
+-- The Relay, if this bot goes for it now: with no rival in sight, or in the mood to.
+local function relayOf(bot: Bot): BasePart?
+	return if bot.hunt and bot.onRelay then bot.hunt.relay else nil
+end
+
+local function seesRelay(eye: Vector3, relay: BasePart): boolean
+	local hit = Workspace:Raycast(eye, relay.Position - eye, sight)
+	return hit == nil or (relay.Parent ~= nil and hit.Instance:IsDescendantOf(relay.Parent))
+end
+
+-- Turns a wish to walk (right, ahead, as the bot looks) away from the walls in its way.
+local function steer(bot: Bot, root: BasePart, move: Vector2): Vector2
+	if move.Magnitude < 1e-3 then
+		return move
+	end
+	local look = bot.hands.look.LookVector
+	local yaw = CFrame.lookAlong(root.Position, Vector3.new(look.X, 0, look.Z))
+	local wanted = yaw:VectorToWorldSpace(Vector3.new(move.X, 0, -move.Y)).Unit
+	local angle, side = Steering.around(bot.side, function(turned: number): boolean
+		local way = CFrame.Angles(0, turned, 0):VectorToWorldSpace(wanted)
+		return Workspace:Blockcast(
+			CFrame.lookAlong(root.Position, way),
+			STEER_BOX,
+			way * Bots.LOOK_AHEAD,
+			ShotGroups.params(ShotGroups.SIGHT)
+		) == nil
+	end)
+	bot.side = side
+	if angle == 0 then
+		return move
+	end
+	local way = yaw:VectorToObjectSpace(CFrame.Angles(0, angle, 0):VectorToWorldSpace(wanted))
+	return Vector2.new(way.X, -way.Z) * math.min(move.Magnitude, 1)
+end
+
+-- Whether a hostile Frame may attack `player`: each has only so many turns.
+local function mayEngage(bot: Bot, player: Player): boolean
+	local hunt = bot.hunt
+	if hunt == nil or bot.engaged == player then
+		return true
+	end
+	local caps = Enemies.FAIR.rangedTurns
+	return BotService.engaging(player) < caps[math.clamp(hunt.threat, 1, #caps)]
+end
+
 local function think(bot: Bot, root: BasePart)
+	if root:GetAttribute(Attr.Arriving) == true then
+		return -- still in the sky
+	end
 	local eye = FrameSimulation.eye(root)
 	local rival, sees = chooseRival(bot, eye)
 	if rival ~= bot.rival or not sees then
@@ -232,13 +372,37 @@ local function think(bot: Bot, root: BasePart)
 		bot.seenSince = time()
 	end
 	bot.rival, bot.sees = rival, sees
-	local other = rival and rivalRoot(rival)
+	local hunt = bot.hunt
+	if hunt then
+		bot.moodLeft -= Bots.THINK
+		if bot.moodLeft <= 0 then
+			bot.moodLeft = Enemies.ELITE.moodTime
+			bot.onRelay = random:NextNumber() < Enemies.ELITE.relayChance
+		end
+		if not sees then
+			bot.onRelay = true
+		end
+	end
+	local relay = relayOf(bot)
+	local reacted = false
+	if relay then
+		sees = seesRelay(eye, relay)
+		reacted = true
+		bot.engaged = nil
+	elseif rival and sees and mayEngage(bot, rival) then
+		local reaction = Enemies.FAIR.reaction[if hunt then hunt.threat else THREAT]
+		reacted = bot.seenSince ~= nil and time() - bot.seenSince >= reaction
+		bot.engaged = if hunt then rival else nil
+	else
+		bot.engaged = nil
+	end
+	local other = relay or (rival and rivalRoot(rival))
 	local look = bot.hands.look.LookVector
 	local toward = other and aimPoint(root, eye, other) - eye
 	local shoulder = Abilities[bot.slots.Shoulder]
 	local held = Weapons[root:GetAttribute(Attr.Weapon) :: string]
 	local hands = BotBrain.think(
-		mode(),
+		mode(bot),
 		bot.memory,
 		{
 			clock = time() - bot.bornAt,
@@ -246,7 +410,8 @@ local function think(bot: Bot, root: BasePart)
 			visible = sees,
 			close = held ~= nil and held.maxRange < Bots.FIGHT.closeReach,
 			off = if toward then Ability.angleOff(look.X, look.Y, look.Z, toward.X, toward.Y, toward.Z) else math.pi,
-			reacted = bot.seenSince ~= nil and time() - bot.seenSince >= Enemies.FAIR.reaction[THREAT],
+			reacted = reacted,
+			object = relay ~= nil,
 			tacticalReady = number(root, Attr.TacCd) <= 0,
 			guard = FrameSimulation.guardOf(root) ~= nil,
 			cloak = FrameSimulation.cloakOf(root) ~= nil,
@@ -262,7 +427,9 @@ local function think(bot: Bot, root: BasePart)
 			return random:NextNumber()
 		end
 	)
-	bot.hands.move = Vector2.new(hands.moveX, hands.moveY)
+	bot.hands.move = if mode(bot) == "Fight"
+		then steer(bot, root, Vector2.new(hands.moveX, hands.moveY))
+		else Vector2.new(hands.moveX, hands.moveY)
 	bot.hands.down = {
 		Run = hands.run,
 		Dash = hands.dash,
@@ -274,9 +441,9 @@ end
 
 -- Turns the bot's look toward its rival, as fast as it may. The dummies keep looking their way.
 local function turn(bot: Bot, root: BasePart, dt: number)
-	local now = mode()
+	local now = mode(bot)
 	local rival = if now == "Shoot" or now == "Guard" or now == "Fight" then bot.rival else nil
-	local other = rival and rivalRoot(rival)
+	local other = relayOf(bot) or (rival and rivalRoot(rival))
 	local eye = FrameSimulation.eye(root)
 	local want = if other then CFrame.lookAt(eye, aimPoint(root, eye, other)).Rotation else bot.home.Rotation
 	local have = bot.hands.look
@@ -285,10 +452,14 @@ local function turn(bot: Bot, root: BasePart, dt: number)
 end
 
 local function step(dt: number)
-	for _, bot in bots do
+	for _, bot in table.clone(bots) do
 		if bot.respawnAt then
 			if time() >= bot.respawnAt then
-				standUp(bot)
+				if bot.hunt then
+					BotService.remove(bot.pilot)
+				else
+					standUp(bot)
+				end
 			end
 			continue
 		end
@@ -310,7 +481,7 @@ end
 local function aim(pilot: Pilot, _origin: Vector3, direction: Vector3): Vector3
 	local bot = bots[pilot]
 	local other = bot and bot.rival and rivalRoot(bot.rival)
-	if bot == nil or other == nil then
+	if bot == nil or other == nil or bot.onRelay then
 		return direction
 	end
 	local tracked = if bot.seenSince then time() - bot.seenSince else 0
@@ -337,7 +508,20 @@ function BotService.Start()
 	CombatService.addDestroyedHandler(function(pilot: Pilot)
 		local bot = bots[pilot]
 		if bot then
-			bot.respawnAt = time() + Bots.RESPAWN
+			bot.respawnAt = time() + (if bot.hunt then Enemies.ELITE.wreck else Bots.RESPAWN)
+			bot.engaged = nil
+			if bot.hunt then
+				bot.hunt.onDestroyed()
+			end
+		end
+	end)
+	-- A hostile Frame's shots on the Relay.
+	CombatService.setBotWorldHit(function(pilot: Pilot, hit: Instance, damage: number)
+		local bot = bots[pilot]
+		local hunt = bot and bot.hunt
+		local relay = hunt and hunt.relay.Parent
+		if hunt and relay and hit:IsDescendantOf(relay) then
+			hunt.onRelayHit(damage * hunt.power * Enemies.ELITE.relayShare)
 		end
 	end)
 	RunService.Heartbeat:Connect(step)

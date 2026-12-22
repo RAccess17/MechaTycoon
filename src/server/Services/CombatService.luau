@@ -57,6 +57,10 @@ local CombatService = {}
 
 -- On the pilot, development room only (ZoneService): hits are told but take nothing.
 CombatService.INVULNERABLE = "DevInvulnerable"
+-- On a hostile Frame's pilot (BotService.hunt): what divides the damage it takes and multiplies what
+-- it does.
+CombatService.TOUGHNESS = "Toughness"
+CombatService.POWER = "Power"
 
 local Attr = FrameSimulation.Attr
 
@@ -150,15 +154,18 @@ type ShotReport = {
 
 -- The enemies, as EnemyService answers for them: combat judges hits on them the same way as on
 -- Frames without knowing what they are.
+-- One of an enemy's hitboxes, and how many times the damage a hit on it takes.
+export type EnemyBox = { cframe: CFrame, half: Vector3, share: number }
+
 export type EnemyTargets = {
-	-- The enemy's box as the shooter saw it at `seen`, searching back from `shotTime` up to
-	-- `maxRewind` seconds, and how far from `seen` it passed.
-	rewind: (id: number, shotTime: number, seen: Vector3, maxRewind: number) -> (CFrame?, Vector3, number),
+	-- The enemy's boxes as the shooter saw it at `seen`, searching back from `shotTime` up to
+	-- `maxRewind` seconds, and how far from `seen` it passed. nil once it is gone.
+	rewind: (id: number, shotTime: number, seen: Vector3, maxRewind: number) -> ({ EnemyBox }?, number),
 	-- The first enemy the segment meets now, and the distance along it.
 	cast: (origin: Vector3, direction: Vector3, length: number) -> (number?, number),
 	-- Every enemy box point within `radius` of `center`: id, nearest point, distance.
 	near: (center: Vector3, radius: number) -> { { id: number, point: Vector3, distance: number } },
-	damage: (id: number, amount: number, by: Pilot, at: Vector3) -> (),
+	damage: (id: number, amount: number, by: Pilot, at: Vector3, weak: boolean) -> (),
 }
 local enemyTargets: EnemyTargets? = nil
 local lastDamaged: { [Pilot]: number } = {}
@@ -198,6 +205,10 @@ local destroyedHandlers: { DestroyedHandler } = {}
 -- Where a bot's shot really goes, told by BotService: the fairness rules make some of them miss.
 export type BotAim = (bot: Pilot, origin: Vector3, direction: Vector3) -> Vector3
 local botAim: BotAim? = nil
+export type DamagedHandler = (shooter: Pilot, target: Pilot, damage: number) -> ()
+local damagedHandlers: { DamagedHandler } = {}
+export type BotWorldHit = (bot: Pilot, hit: Instance, damage: number) -> ()
+local botWorldHit: BotWorldHit? = nil
 
 local shutDown: (player: Pilot, by: Pilot) -> ()
 
@@ -466,9 +477,16 @@ local function currentBoxes(player: Pilot): ({ Placed }, boolean)
 	return placeBoxes(player, last), last.dashGuard
 end
 
+-- A pilot's multiplier for its damage or its resistance: the hostile Frames' (BotService).
+local function scaleOf(pilot: Pilot, name: string): number
+	local value = pilot:GetAttribute(name)
+	return if type(value) == "number" and value > 0 then value else 1
+end
+
 -- Takes `damage` off `target`'s shield, then its hull (Data/Shield), and tells everyone (the
 -- shooter's marker, the victim's damage direction). At 0 hull the Frame is destroyed.
 local function applyDamage(shooter: Pilot, target: Pilot, zone: HitZones.Zone, damage: number, at: Vector3)
+	damage *= scaleOf(shooter, CombatService.POWER) / scaleOf(target, CombatService.TOUGHNESS)
 	-- Friendly fire is off (Shared/Teams): a squad member's shots, rockets and landing never hurt
 	-- another member. A Frame's own rocket still hurts itself (its self share).
 	if Teams.allies(shooter, target) then
@@ -486,6 +504,10 @@ local function applyDamage(shooter: Pilot, target: Pilot, zone: HitZones.Zone, d
 	target:SetAttribute(SHIELD, shieldLeft)
 	target:SetAttribute(INTEGRITY, left)
 	lastDamaged[target] = time()
+	local taken = integrity - left + (if type(shield) == "number" then shield - shieldLeft else 0)
+	for _, handler in damagedHandlers do
+		handler(shooter, target, taken * scaleOf(target, CombatService.TOUGHNESS))
+	end
 	Net.Hit.FireAll({
 		Shooter = shooter,
 		Victim = target,
@@ -541,27 +563,33 @@ local function raysOf(weapon: Weapons.Weapon, shotId: number, direction: Vector3
 	return rays
 end
 
--- An instant hit on an enemy: the same checks as on a Frame, against the enemy's one box.
+-- An instant hit on an enemy: the same checks as on a Frame, against the enemy's boxes.
 local function resolveEnemy(shooter: Pilot, shot: ShotRecord, report: Report, id: number)
 	local weapon = Weapons[shot.weapon]
 	local targets = enemyTargets
 	if weapon == nil or targets == nil then
 		return
 	end
-	local cframe, half, offset = targets.rewind(id, shot.t, report.seen, MAX_REWIND)
-	if cframe == nil then
+	local boxes, offset = targets.rewind(id, shot.t, report.seen, MAX_REWIND)
+	if boxes == nil then
 		return -- already destroyed: nothing to judge
 	end
 	if offset > ENEMY_SEEN_TOLERANCE then
 		return suspect(shooter, `enemy was never at the reported spot (off by {math.floor(offset * 10) / 10})`)
 	end
-	local boxes: { Placed } = { { zone = "Front", cframe = cframe, half = half } }
+	local weak = false
 	local total = 0
 	local at: Vector3? = nil
 	local problem = "the shot's ray misses the rewound enemy"
 	for index, ray in raysOf(weapon, shot.id, report.direction) do
-		local zone, distance = castBoxes(boxes, report.origin, ray)
-		if zone == nil or shot.used[index] then
+		local share: number?, distance = nil, math.huge
+		for _, box in boxes do
+			local _, reach = castBoxes({ { zone = "Front", cframe = box.cframe, half = box.half } }, report.origin, ray)
+			if reach < distance then
+				share, distance = box.share, reach
+			end
+		end
+		if share == nil or shot.used[index] then
 			continue
 		elseif distance > weapon.maxRange then
 			problem = "out of range"
@@ -569,12 +597,13 @@ local function resolveEnemy(shooter: Pilot, shot: ShotRecord, report: Report, id
 			problem = "no line of sight"
 		else
 			shot.used[index] = true
-			total += Weapon.damageAt(weapon, distance, 1)
+			total += Weapon.damageAt(weapon, distance, share)
+			weak = weak or share > 1
 			at = at or report.origin + ray * distance
 		end
 	end
 	if at then
-		targets.damage(id, total, shooter, at)
+		targets.damage(id, total, shooter, at, weak)
 	else
 		suspect(shooter, problem)
 	end
@@ -688,6 +717,7 @@ local function botShot(bot: Pilot, shotId: number, origin: Vector3, direction: V
 	if weapon == nil then
 		return
 	end
+	local onWorld = botWorldHit
 	local sight = ShotGroups.params(ShotGroups.SIGHT)
 	-- One hit for each rival, however many pellets struck it.
 	local hits: { [Pilot]: { damage: number, stopped: number, zone: HitZones.Zone, at: Vector3 } } = {}
@@ -696,6 +726,9 @@ local function botShot(bot: Pilot, shotId: number, origin: Vector3, direction: V
 		local reach = if world then (world.Position - origin).Magnitude else weapon.maxRange
 		local target, zone, distance, guarded = CombatService.castFrames(origin, ray, reach, bot)
 		if target == nil or zone == nil then
+			if world and onWorld then
+				onWorld(bot, world.Instance, Weapon.damageAt(weapon, reach, 1))
+			end
 			continue
 		end
 		local hit = hits[target] or { damage = 0, stopped = 0, zone = zone, at = origin + ray * distance }
@@ -969,7 +1002,8 @@ function CombatService.blast(owner: Pilot, center: Vector3, damage: number, shap
 					candidate.id,
 					Blast.damageAt(damage, shape, candidate.distance, 1),
 					owner,
-					candidate.point
+					candidate.point,
+					false
 				)
 			end
 		end
@@ -1037,7 +1071,9 @@ function CombatService.crush(owner: Pilot, feet: Vector3, radius: number, height
 				owner,
 				target,
 				"Front",
-				integrity + (if type(shield) == "number" then shield else 0),
+				(integrity + (if type(shield) == "number" then shield else 0))
+					* scaleOf(target, CombatService.TOUGHNESS)
+					/ scaleOf(owner, CombatService.POWER),
 				root.Position
 			)
 		end
@@ -1109,6 +1145,37 @@ end
 
 function CombatService.addDestroyedHandler(handler: DestroyedHandler)
 	table.insert(destroyedHandlers, handler)
+end
+
+-- Told of all the damage one pilot does to another's Frame.
+function CombatService.addDamagedHandler(handler: DamagedHandler)
+	table.insert(damagedHandlers, handler)
+end
+
+-- Told when a bot's instant shot ends on something that is not a Frame.
+function CombatService.setBotWorldHit(handler: BotWorldHit)
+	botWorldHit = handler
+end
+
+-- Gives back up to `amount` of a standing Frame's hull if nothing has hurt it for `calm` seconds (the
+-- repair stations). Returns how much.
+function CombatService.repair(pilot: Pilot, amount: number, calm: number): number
+	local hull = pilot:GetAttribute(INTEGRITY)
+	local root = rootOf(pilot)
+	if type(hull) ~= "number" or hull <= 0 or root == nil or time() - (lastDamaged[pilot] or -math.huge) < calm then
+		return 0
+	end
+	local max = CombatService.hullOf(root)
+	local next = math.min(max, hull + amount)
+	pilot:SetAttribute(INTEGRITY, math.max(hull, next))
+	return math.max(next - hull, 0)
+end
+
+-- A Frame's whole hull.
+function CombatService.hullOf(root: BasePart): number
+	local chassis = MechaParts[root:GetAttribute(Attr.Chassis) :: string]
+	local _, hull = Shield.split(chassis and chassis.integrity or 0, ShieldData.SHARE)
+	return hull
 end
 
 function CombatService.setBotAim(aim: BotAim)

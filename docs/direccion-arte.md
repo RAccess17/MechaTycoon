@@ -247,6 +247,13 @@ No hay fábrica ni droppers: la base es un servidor compartido y zona segura don
 
 ### Zona PvE (escala de Armazón)
 
+- **Arena del Relé: refinería en ruinas** (`assets/Maps/RelayArena.rbxm`, 264 Parts; RAccess17 decidió el 22 de diciembre de 2026 que viva en el repo y no en el place). El servidor la pone en lugar de la provisional.
+  - **Recinto:** 500 × 500 con muros de 40, contrafuertes y tuberías; losas a distinta altura y 4 plataformas de 2 a 3 studs.
+  - **Coberturas:** 8 piezas de planta de 30 de alto con techo plano para torretas: 2 hornos, 2 intercambiadores, 2 casetas y 2 silos.
+  - **Lejos del centro:** dos puentes de tuberías a 50 de alto, uno con un tramo caído. Fuera, solo de fondo: columnas, tanques, chimeneas y una antorcha encendida.
+  - Es blockout: el detalle fino lo pone RAccess17.
+- **Torreta** (`assets/Enemies/turret_gate.rbxm`, 20 Parts): base de cuatro patas y cabezal con cañón, tambor a un lado, máscara roja hostil y ojo de Neon.
+- **Estación de reparación** (`assets/Base/RepairStation.rbxm`): plataforma con franjas y anillo que se enciende al reparar, y un mástil con brazos de servicio.
 - **Arena provisional del hito 2 de la Fase 1** (`Workspace.ArenaRele`, en el place y fuera de Rojo; 37 Parts):
   - **Recinto:** 500 × 500 studs con centro en (720, 0, 0), suelo `#3B3D3F` y muros de 40 de alto.
   - **Coberturas:** 8 bloques de 30 de alto con franja amarilla, con pasos de 30 studs o más entre ellos.

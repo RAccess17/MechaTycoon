@@ -44,4 +44,24 @@ function EnemyBrain.drone(sense: DroneSense): DroneAction
 	return best
 end
 
+export type TurretAction = "Frame" | "Relay" | "Wait"
+
+export type TurretSense = {
+	frame: boolean, -- sees a Frame in range
+	ready: boolean, -- its reaction time to that Frame is up
+	hasTurn: boolean, -- may take one of that player's attack turns
+	relay: boolean, -- sees the Relay in range
+	relayBias: number, -- 0 to 1: how much this turret prefers the Relay
+}
+
+-- The turret: shoots at a Frame when allowed, at the Relay otherwise or when it prefers it.
+function EnemyBrain.turret(sense: TurretSense): TurretAction
+	local frame = if sense.frame and sense.ready and sense.hasTurn then 0.7 else 0
+	local relay = if sense.relay then 0.3 + 0.5 * sense.relayBias else 0
+	if frame <= 0 and relay <= 0 then
+		return "Wait"
+	end
+	return if frame >= relay then "Frame" else "Relay"
+end
+
 return EnemyBrain

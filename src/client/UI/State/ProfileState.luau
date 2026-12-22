@@ -16,6 +16,8 @@ export type Loadout = {
 export type Profile = {
 	credits: number,
 	isotopes: number,
+	missions: number,
+	threat: number, -- the highest unlocked
 	blueprints: { [string]: true },
 	parts: { [string]: true },
 	loadouts: { Loadout },
@@ -26,6 +28,8 @@ export type Profile = {
 ProfileState.profile = Charm.atom({
 	credits = 0,
 	isotopes = 0,
+	missions = 0,
+	threat = 1,
 	blueprints = {},
 	parts = {},
 	loadouts = {},

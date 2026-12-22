@@ -68,7 +68,11 @@ local function MissionReport(props: Props)
 		})
 	end
 
-	line("Header", "Tag", `INFORME DE MISIÓN · OLEADAS {report.cleared}/{report.waves}`)
+	line(
+		"Header",
+		"Tag",
+		`INFORME · AMENAZA {string.rep("I", report.threat)} · OLEADAS {report.cleared}/{report.waves}`
+	)
 	line("Result", "Title", if report.held then "RELÉ ASEGURADO" else "MISIÓN FALLIDA")
 	add("Rule", "Frame", { [React.Tag] = "Line", Size = UDim2.new(1, 0, 0, 1) })
 	if report.participated then
@@ -76,8 +80,17 @@ local function MissionReport(props: Props)
 		if report.bonus > 0 then
 			line("Bonus", "Tag", `+{Format.thousands(report.bonus)} CRÉD. · BONO DE PRIMERA MISIÓN`)
 		end
-		if report.isotopes > 0 then
-			line("Isotopes", "Tag", `+{report.isotopes} ISÓTOPOS · PLANO REPETIDO`)
+		if report.missed > 0 then
+			line("Missed", "Tag", `ENTRASTE EN LA OLEADA {report.missed + 1} · SE PAGAN LAS QUE PELEASTE`)
+		end
+		if report.elite > 0 then
+			line("Elite", "Tag", `+{report.elite} ISÓTOPOS · ARMAZÓN HOSTIL`)
+		end
+		if report.isotopes > report.elite then
+			line("Isotopes", "Tag", `+{report.isotopes - report.elite} ISÓTOPOS · PLANO REPETIDO`)
+		end
+		if report.unlocked then
+			line("Unlocked", "Body Good", `AMENAZA {string.rep("I", report.unlocked)} DESBLOQUEADA`)
 		end
 		local part = if report.blueprint then MechaParts[report.blueprint] else nil
 		if part then

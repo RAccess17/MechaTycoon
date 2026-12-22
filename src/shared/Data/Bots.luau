@@ -11,6 +11,7 @@ Bots.RESPAWN = 3 -- seconds a destroyed bot takes to stand up again where it sta
 Bots.THINK = 0.1 -- seconds between two decisions
 Bots.TURN = math.rad(200) -- radians per second its aim can turn
 Bots.SIGHT = 420 -- studs
+Bots.LOOK_AHEAD = 22 -- studs: it goes around what is closer than this in its way
 
 -- The share of its instant shots that go where it aims (docs/pve-pvp.md, "Juego limpio"): it grows
 -- while it follows the same rival and halves against a dash. The others leave `miss` degrees off.

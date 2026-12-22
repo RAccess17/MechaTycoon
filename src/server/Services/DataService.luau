@@ -85,6 +85,7 @@ local function publish(player: Player, data: ProfileData)
 		Isotopes = data.isotopes,
 		Pity = data.pity,
 		Missions = data.missions,
+		Threat = data.threat,
 		Blueprints = keys(data.blueprints),
 		Parts = keys(data.parts),
 		Active = data.activeLoadout,

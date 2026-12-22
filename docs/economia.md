@@ -54,6 +54,7 @@ Valores de partida para afinar en playtest.
   - **Corta:** 5 oleadas en vez de 10, solo si todo el escuadrón está en su primera misión.
   - **Garantizada:** ganes o pierdas, si participaste recibes el plano y tus Créditos suben hasta los 3.000 que cuesta fabricarlo.
   - **Plano:** el Lanzacohetes. La Escopeta de doble cañón llega al final de la Fase 1, con el Ligero.
+- **Quien entra a mitad de misión** cobra solo las oleadas que peleó; la victoria le cuenta (plano, lástima, amenaza nueva) si peleó al menos la mitad. Cada mecha hostil derribado da a cada participante un 20 % de probabilidad de 1 Isótopo, ganes o pierdas.
 - Sistema de lástima: si llevas 4 misiones seguidas sin plano, la siguiente lo garantiza.
 - Cada nivel de amenaza tiene su grupo de planos (I: Especiales, II: chasis, III: Prototipos). El plano se elige entre los que aún no tienes de ese grupo. Con el grupo completo, cada duplicado vale 5 Isótopos, así ninguna misión se siente vacía al final.
 - Para cobrar el botín hay que participar, así nadie se queda AFK. Cuenta el daño: al menos el 10 % de la parte que te toca de la vida total de los enemigos (`Logic/MissionRules`; jugando solo en amenaza I, 5 drones en la primera misión y 15 en la de 10 oleadas). El tiempo vivo no cuenta: en la prueba del 21 de diciembre de 2026, un Armazón quieto aguantó hasta el final.

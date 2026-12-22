@@ -22,6 +22,7 @@ local controllers: { Bootstrap.Entry } = {
 	{ name = "CombatSoundController", module = require(script.Controllers.CombatSoundController) },
 	{ name = "CloakFxController", module = require(script.Controllers.CloakFxController) },
 	{ name = "GuardFxController", module = require(script.Controllers.GuardFxController) },
+	{ name = "EnemyFxController", module = require(script.Controllers.EnemyFxController) },
 	{ name = "MissionController", module = require(script.Controllers.MissionController) },
 	{ name = "StationPromptController", module = require(script.Controllers.StationPromptController) },
 	{ name = "ZoneController", module = require(script.Controllers.ZoneController) },

@@ -3,7 +3,8 @@
 -- the caller's Frame with that part, to try it without fabricating it (decided by
 -- RAccess17 on 2026-12-15). Nothing is saved: the profile and its parts stay as they are.
 -- "/base" takes the caller back to their bay on foot. "/mision" starts the Relay Defense now
--- instead of waiting SQUAD_WINDOW seconds for others to join; "/mision 3" with that many waves. "/oleada 30" adds that many drones
+-- instead of waiting SQUAD_WINDOW seconds for others to join; "/mision 3" with that many waves,
+-- "/mision 10 2 5" at threat II from wave 5 on. "/oleada 30" adds that many drones
 -- to the running mission (up to the 30 alive cap), to measure a full swarm on a phone.
 -- Like /prueba, the command only exists in Studio or on a test place from Data/DevAccess.
 
@@ -61,7 +62,8 @@ local function onMissionCommand(source: TextSource, text: string)
 	if player == nil or not StressTest.allowed(DevAccess, player.UserId, RunService:IsStudio()) then
 		return
 	end
-	MissionService.startNow(player, tonumber(string.match(text, "^%S+%s+(%d+)")))
+	local count, level, from = string.match(text, "^%S+%s+(%d+)%s*(%d*)%s*(%d*)")
+	MissionService.startNow(player, tonumber(count), tonumber(level or ""), tonumber(from or ""))
 end
 
 local function onSwarmCommand(source: TextSource, text: string)

@@ -8,6 +8,7 @@ local BuildRules = require("../Data/BuildRules")
 local Crafting = require("./Crafting")
 local Economy = require("../Data/Economy")
 local MechaParts = require("../Data/MechaParts")
+local Missions = require("../Data/Missions")
 local Transaction = require("./Transaction")
 
 local Loot = {}
@@ -20,6 +21,8 @@ export type Mission = {
 	waves: number, -- waves the mission had
 	threat: number,
 	participated: boolean, -- Logic/MissionRules
+	missed: number?, -- waves already over when they joined
+	elites: number?, -- hostile Frames the squad brought down since then
 }
 
 -- The parts of the profile the loot depends on.
@@ -33,24 +36,29 @@ export type Operator = {
 }
 
 -- Both from 0 (included) to 1 (not included).
-export type Rolls = { drop: number, pick: number }
+export type Rolls = { drop: number, pick: number, elites: { number }? }
 
 export type Report = {
 	credits: number, -- earned by the mission
 	bonus: number, -- the first mission's top up
-	isotopes: number,
+	isotopes: number, -- in all
+	elite: number, -- of them, from the hostile Frames
+	threat: number?, -- the threat level this mission opened
 	blueprint: string?, -- newly unlocked
 	pityLeft: number, -- wins until a blueprint is certain, this one already counted
 }
 
--- Credits the mission itself earned.
+-- Credits the mission itself earned: only the waves this Operator was there for.
 function Loot.credits(mission: Mission): number
-	if mission.held then
-		return Economy.MISSION_BASE + Economy.MISSION_PER_WAVE * mission.waves
-	end
-	local share = if mission.waves > 0 then mission.cleared / mission.waves else 0
-	local earned = Economy.MISSION_BASE * share + Economy.MISSION_PER_WAVE * mission.cleared
-	return math.floor(earned * Economy.LOSS_SHARE + 0.5)
+	local fought = math.max((if mission.held then mission.waves else mission.cleared) - (mission.missed or 0), 0)
+	local share = if mission.waves > 0 then fought / mission.waves else 0
+	local earned = Economy.MISSION_BASE * share + Economy.MISSION_PER_WAVE * fought
+	return math.floor(earned * (if mission.held then 1 else Economy.LOSS_SHARE) + 0.5)
+end
+
+-- Whether a won mission counts as this Operator's win: a latecomer must have fought enough of it.
+function Loot.won(mission: Mission): boolean
+	return mission.held and mission.waves - (mission.missed or 0) >= mission.waves * Missions.WIN_SHARE
 end
 
 -- Whether a chassis the Operator owns can carry the part. Chassis and Systems always can.
@@ -99,12 +107,15 @@ function Loot.roll(mission: Mission, operator: Operator, rolls: Rolls, parts: Pa
 				credits = 0,
 				bonus = 0,
 				isotopes = 0,
+				elite = 0,
+				threat = nil,
 				blueprint = nil,
 				pityLeft = math.max(Economy.PITY_AFTER - operator.pity + 1, 1),
 			}
 	end
 	local credits = Loot.credits(mission)
 	local pool = Loot.pool(mission.threat, operator, parts)
+	local won = Loot.won(mission)
 	local bonus, isotopes, pity = 0, 0, operator.pity
 	local blueprint: string? = nil
 
@@ -115,7 +126,7 @@ function Loot.roll(mission: Mission, operator: Operator, rolls: Rolls, parts: Pa
 		if blueprint then
 			bonus = math.max(Crafting.cost(parts[blueprint]) - operator.credits - credits, 0)
 		end
-	elseif mission.held then
+	elseif won then
 		if pity >= Economy.PITY_AFTER or rolls.drop < Economy.BLUEPRINT_CHANCE then
 			blueprint = pick(pool, rolls.pick)
 			isotopes = if blueprint then 0 else Economy.DUPLICATE_ISOTOPES
@@ -126,12 +137,19 @@ function Loot.roll(mission: Mission, operator: Operator, rolls: Rolls, parts: Pa
 	end
 
 	local threat = operator.threat
-	if mission.held and mission.threat >= threat then
+	if won and mission.threat >= threat then
 		threat = math.min(mission.threat + 1, Economy.MAX_THREAT)
+	end
+	local elite = 0
+	for index = 1, mission.elites or 0 do
+		local roll = rolls.elites and rolls.elites[index]
+		if roll and roll < Economy.ELITE_CHANCE then
+			elite += Economy.ELITE_ISOTOPES
+		end
 	end
 	return {
 		credits = credits + bonus,
-		isotopes = isotopes,
+		isotopes = isotopes + elite,
 		blueprints = if blueprint then { blueprint } else nil,
 		missions = 1,
 		pity = pity,
@@ -139,7 +157,9 @@ function Loot.roll(mission: Mission, operator: Operator, rolls: Rolls, parts: Pa
 	}, {
 		credits = credits,
 		bonus = bonus,
-		isotopes = isotopes,
+		isotopes = isotopes + elite,
+		elite = elite,
+		threat = if threat > operator.threat then threat else nil,
 		blueprint = blueprint,
 		pityLeft = Economy.PITY_AFTER - pity + 1,
 	}

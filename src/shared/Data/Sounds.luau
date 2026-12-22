@@ -199,6 +199,22 @@ Sounds.GUARD_HIT = table.freeze({
 	pitch = table.freeze({ min = 0.9, max = 1.1 }),
 }) :: Sound
 
+-- A turret's laser, and its shot.
+Sounds.TURRET_AIM = table.freeze({
+	ids = table.freeze({ "rbxassetid://9118808396" }),
+	volume = 1.4,
+	start = 0.5,
+	length = 0.55,
+	pitch = table.freeze({ min = 1.35, max = 1.4 }),
+}) :: Sound
+Sounds.TURRET_FIRE = table.freeze({
+	ids = table.freeze({ "rbxassetid://9118173988" }),
+	volume = 0.9,
+	start = 0,
+	length = 0.7,
+	pitch = table.freeze({ min = 0.8, max = 0.86 }),
+}) :: Sound
+
 Sounds.CLOAK_ON = table.freeze({
 	ids = table.freeze({ "rbxassetid://9126079778" }),
 	volume = 0.8,

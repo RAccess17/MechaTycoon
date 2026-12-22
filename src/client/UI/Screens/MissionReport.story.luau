@@ -18,6 +18,9 @@ local function report(over: { [string]: any }): MenuState.Report
 		credits = 4000,
 		bonus = 0,
 		isotopes = 0,
+		elite = 0,
+		threat = 1,
+		missed = 0,
 		blueprint = nil,
 		pityLeft = 3,
 	}
@@ -30,7 +33,8 @@ end
 local REPORTS: { [string]: MenuState.Report } = {
 	First = report({ cleared = 5, waves = 5, credits = 2750, bonus = 250, blueprint = "launcher_rocket_shrike" }),
 	Win = report({}),
-	Duplicate = report({ isotopes = 5, pityLeft = 5 }),
+	Duplicate = report({ isotopes = 6, elite = 1, pityLeft = 5, threat = 2, unlocked = 3 }),
+	Late = report({ missed = 4, credits = 2400 }),
 	Loss = report({ held = false, cleared = 6, credits = 720, pityLeft = 1 }),
 	Absent = report({ participated = false, credits = 0 }),
 }

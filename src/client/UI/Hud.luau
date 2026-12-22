@@ -88,7 +88,7 @@ local function lockPoint(lock: LockState.Lock, scale: number): (Vector2?, number
 	local half = FRAME_HALF
 	if lock.enemy then
 		local enemies = Workspace:FindFirstChild("Enemies") -- EnemyService
-		local model = enemies and enemies:FindFirstChild(`Drone{lock.enemy}`)
+		local model = enemies and enemies:FindFirstChild(`Enemy{lock.enemy}`)
 		at = if model and model:IsA("Model") then model:GetPivot().Position else nil
 		half = ENEMY_HALF
 	else
@@ -264,6 +264,7 @@ local function Hud(props: Props)
 					deadline = mission.deadline,
 					respawns = mission.respawns,
 					result = mission.result,
+					threat = mission.threat,
 				}),
 			})
 			else nil,

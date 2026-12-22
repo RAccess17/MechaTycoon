@@ -147,6 +147,16 @@ Reglas para los enemigos, alineadas con la spec de combate:
 - Escalado por jugadores: +60 % de vida y +40 % de enemigos por cada jugador extra del escuadrón.
 - Tres niveles de amenaza (I, II, III). Cada nivel sube vida, daño y número de enemigos, y mejora el botín. El nivel II se desbloquea al completar el I, y así sucesivamente.
 - Duración objetivo: de 8 a 12 minutos por partida.
+- **Versión del hito 5a de la Fase 1** (22 de diciembre de 2026; `Data/Missions`, `Data/Enemies`). Cambia lo que sigue del hito 2:
+  - **Oleadas:** drones siempre, torretas desde la 3, un mecha hostil en la 5 y dos en la 10. Topes: 7 torretas y 4 mechas hostiles, 30 drones y torretas a la vez.
+  - **Amenaza:** la elige quien abre el escuadrón, entre las que tiene desbloqueadas. Los demás se unen aunque no la tengan y cobran su botín (RAccess17).
+  - **Entrar a mitad:** con lugar en el escuadrón, quien despliega durante una misión cae al terminar la oleada (RAccess17). Cobra las oleadas que peleó.
+  - **Torreta:** cae del cielo sobre una cobertura, 900 de vida, cabezal +50 %. Láser de 0,5 s antes de cada disparo; si te escondes o te camuflas, lo pierde. 260 por disparo, 25 al Relé. Su acierto sigue las reglas de juego limpio.
+  - **Mecha ligero hostil:** un bot con la build de `Enemies.ELITE`. Cae lejos de los jugadores, rodea las coberturas (`Logic/Steering`) y reparte el fuego: va a por el Relé si no ve a nadie, y a ratos aunque vea. Cada uno ocupa un turno de ataque a distancia; las torretas usan los que sobran.
+  - **Reparación:** 2 estaciones (`REP-01` y `REP-02`): 8 % del blindaje por segundo tras 3 s sin daño.
+  - **Relé:** 8.000 de Integridad.
+  - **Duración medida** en Studio, un jugador en amenaza I: 5 min 20 s con puntería perfecta; con un piloto automático mediocre, 8 oleadas en 5 min 13 s.
+  - **Arena:** refinería en ruinas, un modelo del repo que el servidor coloca al iniciar; ver [dirección de arte](direccion-arte.md).
 - **Versión del hito 2 de la Fase 1** (21 de diciembre de 2026; números en `Data/Missions` y `Data/Enemies`):
   - **Contenido:** 10 oleadas de solo drones (de 6 a 24) en amenaza I desde el hito 3a (eran 3). Si todo el escuadrón está en su primera misión, solo 5. Las torretas, el mecha hostil y las demás amenazas llegan en el hito 5. Medido en Studio: las 5 oleadas duran unos 2 min 15 s; las 10 deberían rondar los 5 minutos, por debajo de los 8 a 12 que pide la spec.
   - **Escuadrón:** el primero que mantiene DESPLEGAR en la plataforma de la base abre el escuadrón. Los demás tienen 20 s para unirse, hasta 4. Hay una sola misión a la vez por servidor; con una en curso, quien mantiene DESPLEGAR queda en cola y entra con el siguiente escuadrón.
