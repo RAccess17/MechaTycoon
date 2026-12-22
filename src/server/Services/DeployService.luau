@@ -39,6 +39,10 @@ local loading: { [Player]: boolean } = {}
 local zones: { [Player]: string } = {}
 -- Whether a destroyed Frame drops in again (MissionService counts the respawns). Yes by default.
 export type RespawnPolicy = (player: Player) -> boolean
+local function noModules(_: Player): string?
+	return nil
+end
+local moduleSource: (Player) -> string? = noModules
 local respawnPolicy: RespawnPolicy = function(_player: Player): boolean
 	return true
 end
@@ -149,6 +153,14 @@ function DeployService.deploy(player: Player, devSlots: { [string]: string }?, z
 		return buildProblem or "the Frame could not be built"
 	end
 	model.Name = player.Name
+	-- What they chose in this mission stays on (ModuleService).
+	local modules = moduleSource(player)
+	local root = model.PrimaryPart
+	if root and modules then
+		root:SetAttribute(FrameSimulation.Attr.Modules, modules)
+		local weapon = FrameSimulation.weaponOf(root)
+		root:SetAttribute(FrameSimulation.Attr.Ammo, if weapon then weapon.magazine else 0)
+	end
 	CombatService.registerFrame(player, model, slots.Chassis)
 	devParts[player] = devSlots
 	player:SetAttribute(Destruction.DOWN, nil)
@@ -197,6 +209,11 @@ function DeployService.toBase(player: Player)
 			end
 		end)
 	end
+end
+
+-- Who knows a player's mission Modules (ModuleService).
+function DeployService.setModuleSource(source: (Player) -> string?)
+	moduleSource = source
 end
 
 -- Who decides whether a destroyed Frame drops in again (MissionService).

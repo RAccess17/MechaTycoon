@@ -131,7 +131,12 @@ local function launcherKick(entry: Tracked, now: number): number
 		return 0
 	end
 	local since = now - entry.launchedAt
-	local index = if salvo.interval > 0 then math.min(math.floor(since / salvo.interval), salvo.count - 1) else 0
+	local index = if salvo.interval > 0
+		then math.min(
+			math.floor(since / salvo.interval),
+			salvo.count + FrameSimulation.systemOf(entry.source).salvo - 1
+		)
+		else 0
 	local kick = salvo.kick * math.exp(-(since - index * salvo.interval) / KICK_TIME)
 	return if kick > 0.01 then kick else 0
 end

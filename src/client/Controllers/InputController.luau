@@ -44,6 +44,9 @@ local menuActions = Instance.new("BindableEvent")
 local panelKey = Instance.new("BindableEvent")
 -- Fires when the key of the zone's panel is let go, in a Frame (MenuController).
 InputController.PanelKey = panelKey.Event
+local moduleKey = Instance.new("BindableEvent")
+-- Fires (1 | 2 | 3) when the key of a mission Module goes down, in a Frame (ModuleController).
+InputController.ModuleKey = moduleKey.Event
 
 -- Fires ("Back" | "Confirm" | "Previous" | "Next") while a menu is open.
 InputController.MenuAction = menuActions.Event
@@ -187,6 +190,12 @@ function InputController.Init()
 	action(clientContext :: InputContext, "ZonePanel", { Key.G, Key.DPadDown }).Released:Connect(function()
 		panelKey:Fire()
 	end)
+	-- Choosing a mission Module: the number keys, or the D-pad's left, up and right.
+	for index, keys in { { Key.One, Key.DPadLeft }, { Key.Two, Key.DPadUp }, { Key.Three, Key.DPadRight } } do
+		action(clientContext :: InputContext, "Module" .. index, keys).Pressed:Connect(function()
+			moduleKey:Fire(index)
+		end)
+	end
 
 	menuContext = context("Menu", InputTuning.MENU_PRIORITY, true, false)
 	local menuKeys: { [string]: { Enum.KeyCode } } = {

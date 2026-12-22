@@ -309,6 +309,33 @@ event MissionReport {
 	},
 }
 
+-- Mission Modules (ModuleService): three to choose from, for Seconds.
+event ModuleOffer {
+	From: Server,
+	Type: Reliable,
+	Call: SingleSync,
+	Data: struct {
+		Options: string[],
+		Seconds: u8,
+	},
+}
+
+-- The chosen one, by its place in the offer.
+event ModuleChoice {
+	From: Client,
+	Type: Reliable,
+	Call: SingleSync,
+	Data: u8(1..3),
+}
+
+-- It is on, chosen or taken at random.
+event ModuleTaken {
+	From: Server,
+	Type: Reliable,
+	Call: SingleSync,
+	Data: string,
+}
+
 -- The mission cards at the deploy pad: deploy at this threat. With a squad gathering or a mission
 -- running it is theirs that counts (MissionService).
 event DeployMission {

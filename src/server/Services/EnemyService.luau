@@ -52,6 +52,7 @@ export type Encounter = {
 	damage: number, -- times each enemy's (Data/Missions.THREATS)
 	engaging: (player: Player) -> number, -- attack turns on them the hostile Frames hold (BotService)
 	onRelayHit: (damage: number) -> (),
+	onKill: (by: Instance) -> (), -- who shot one down
 	onKilled: (id: number) -> (), -- shot down or blown up: gone either way
 	onDamaged: (by: Instance, amount: number) -> (), -- health a player took off an enemy
 }
@@ -773,6 +774,9 @@ local function applyDamage(id: number, amount: number, by: Instance, at: Vector3
 		Weak = weak,
 	})
 	if killed then
+		if current then
+			current.onKill(by)
+		end
 		remove(drone, true)
 	end
 end

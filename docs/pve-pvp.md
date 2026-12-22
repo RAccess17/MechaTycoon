@@ -183,6 +183,12 @@ Solo existen en PvE, duran una misión y no se guardan, se compran ni se interca
 | Recuperación | Cada derribo repara el 5 % de la Integridad |
 | Sobrecalentador | +25 % de daño del Arma por encima del 70 % de calor |
 | Escudo del Relé | El Relé recibe un 30 % menos de daño; ayuda a todo el escuadrón |
+| Cargador ampliado | +25 % de munición por cargador |
+| Recarga rápida | −20 % de tiempo de recarga del Arma |
+| Escudo de respuesta | El escudo vuelve 2 s antes |
+| Punto débil | +20 % de daño en puntos débiles |
+
+Los cuatro últimos los aprobó RAccess17 el 22 de diciembre de 2026, para que haya 10 útiles en el MVP. **Hito 5b:** números en `Data/Modules`, reglas en `Logic/Modules`, `ModuleService` los ofrece. Viajan como un atributo de texto en el Root del Armazón, y la simulación, el servidor y el HUD leen lo mismo.
 
 ### Contratos de la Fase 3
 

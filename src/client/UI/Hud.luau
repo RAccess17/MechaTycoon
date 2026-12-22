@@ -25,6 +25,8 @@ local LockState = require(script.Parent.State.LockState)
 local MenuState = require(script.Parent.State.MenuState)
 local MissionPanel = require(script.Parent.Components.MissionPanel)
 local MissionStatus = require(script.Parent.State.MissionStatus)
+local ModuleOffer = require(script.Parent.Components.ModuleOffer)
+local ModuleState = require(script.Parent.State.ModuleState)
 local React = require(ReplicatedStorage.Packages.React)
 local Reticle = require(script.Parent.Components.Reticle)
 local StationPrompt = require(script.Parent.Components.StationPrompt)
@@ -47,6 +49,7 @@ export type Props = {
 	onPromptPress: () -> (),
 	onPromptRelease: () -> (),
 	onZonePanel: () -> (),
+	onModule: (index: number) -> (),
 }
 
 local e = React.createElement
@@ -133,6 +136,7 @@ local function Hud(props: Props)
 	local wallet = useAtom(BaseStatus.wallet)
 	local prompt = useAtom(BaseStatus.prompt)
 	local mission = useAtom(MissionStatus.status)
+	local offer = useAtom(ModuleState.offer)
 	local menu = useAtom(MenuState.open)
 	local zoneName = useAtom(ZoneState.zone)
 	local zone = zoneName and Zones.ZONES[zoneName]
@@ -265,6 +269,26 @@ local function Hud(props: Props)
 					respawns = mission.respawns,
 					result = mission.result,
 					threat = mission.threat,
+				}),
+			})
+			else nil,
+		Modules = if offer
+				and mission
+				and menu == nil
+			then e("Frame", {
+				AnchorPoint = Vector2.new(0, 0.5),
+				Position = UDim2.new(0, EDGE, 0.42, 0),
+				AutomaticSize = Enum.AutomaticSize.XY,
+				BackgroundTransparency = 1,
+				ZIndex = 2, -- over the touch area that turns the view
+			}, {
+				Scale = e("UIScale", { Scale = grow }),
+				Offer = e(ModuleOffer, {
+					clock = clock,
+					options = offer.options,
+					endsAt = offer.endsAt,
+					input = input,
+					onChoose = props.onModule,
 				}),
 			})
 			else nil,

@@ -48,6 +48,7 @@ type Wave = {
 type Launch = {
 	player: Pilot,
 	salvo: Abilities.Salvo,
+	count: number, -- of its projectiles: a Module may add some
 	use: number,
 	next: number, -- index of the next projectile
 	wait: number, -- seconds until it leaves
@@ -167,9 +168,11 @@ local function begin(use: Use)
 	end
 	if ability.salvo then
 		local lock = locks[use.player]
+		local root = liveRoot(use.player)
 		table.insert(launches, {
 			player = use.player,
 			salvo = ability.salvo,
+			count = ability.salvo.count + (if root then FrameSimulation.systemOf(root).salvo else 0),
 			use = use.use,
 			next = 1,
 			wait = 0,
@@ -201,11 +204,11 @@ local function stepLaunch(launch: Launch, dt: number): boolean
 	end
 	local salvo = launch.salvo
 	launch.wait -= dt
-	while launch.wait <= 0 and launch.next <= salvo.count do
+	while launch.wait <= 0 and launch.next <= launch.count do
 		local eye, turn = aimOf(launch.player, root)
 		-- Only a guided salvo fans out, to come at its target from all around. Without a lock every
 		-- rocket goes straight where the pilot aims (RAccess17, 2026-12-21).
-		local yaw, pitch = Ability.fan(launch.next, salvo.count, if launch.target then salvo.fan else 0)
+		local yaw, pitch = Ability.fan(launch.next, launch.count, if launch.target then salvo.fan else 0)
 		local direction = (turn * CFrame.Angles(pitch, yaw, 0)).LookVector
 		local velocity: Vector3? = nil
 		local arc = salvo.projectile.arc
@@ -230,7 +233,7 @@ local function stepLaunch(launch: Launch, dt: number): boolean
 		launch.next += 1
 		launch.wait += salvo.interval
 	end
-	return launch.next > salvo.count
+	return launch.next > launch.count
 end
 
 -- Whether a lock may stay on (or start on) something at `point`.

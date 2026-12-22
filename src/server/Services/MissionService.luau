@@ -32,6 +32,8 @@ local LootService = require(script.Parent.LootService)
 local MechaParts = require(ReplicatedStorage.Shared.Data.MechaParts)
 local MissionRules = require(ReplicatedStorage.Shared.Logic.MissionRules)
 local Missions = require(ReplicatedStorage.Shared.Data.Missions)
+local ModuleData = require(ReplicatedStorage.Shared.Data.Modules)
+local ModuleService = require(script.Parent.ModuleService)
 local Net = require(ReplicatedStorage.Shared.Net.Server)
 local RepairService = require(script.Parent.RepairService)
 local ShotGroups = require(ReplicatedStorage.Shared.Simulation.ShotGroups)
@@ -153,6 +155,7 @@ local function reset()
 	token += 1
 	EnemyService.clear()
 	BotService.clearHunt()
+	ModuleService.clear()
 	for _, player in squad do
 		player:SetAttribute(MissionService.SQUAD, nil)
 		player:SetAttribute(MissionService.RESPAWNS, nil)
@@ -361,6 +364,11 @@ local function waveCleared()
 	setStatus(MissionService.WAVE, waveIndex + 1)
 	setStatus(MissionService.DEADLINE, Workspace:GetServerTimeNow() + Missions.PAUSE)
 	line("SYS", `OLEADA {waveIndex} DESPEJADA · SIGUIENTE EN {Missions.PAUSE} s`, false)
+	if waveIndex % ModuleData.EVERY == 0 then
+		for _, player in squad do
+			ModuleService.offer(player)
+		end
+	end
 	dropLatecomers()
 end
 
@@ -368,6 +376,7 @@ local function onRelayHit(damage: number)
 	if state ~= "Running" then
 		return
 	end
+	damage *= ModuleService.relayShare(squad)
 	relayIntegrity = math.max(0, math.floor(relayIntegrity - damage + 0.5))
 	setStatus(MissionService.RELAY, relayIntegrity)
 	if relayIntegrity <= 0 then
@@ -567,6 +576,7 @@ function dropLatecomers()
 		addMember(player)
 		squadSize = math.max(squadSize, #squad)
 		drop(player)
+		ModuleService.offer(player)
 		line("SYS", `{string.upper(player.DisplayName)} SE UNE · ESCUADRÓN {#squad}/{Missions.SQUAD_SIZE}`, false)
 	end
 end
@@ -614,6 +624,11 @@ function begin()
 		onKilled = function(id: number)
 			taken[id] = nil
 		end,
+		onKill = function(by: Instance)
+			if by:IsA("Player") and inSquad(by) then
+				ModuleService.onKill(by)
+			end
+		end,
 		onDamaged = function(by: Instance, amount: number)
 			if by:IsA("Player") and inSquad(by) then
 				dealt[by] = (dealt[by] or 0) + amount
@@ -622,6 +637,10 @@ function begin()
 	})
 	for _, player in squad do
 		drop(player)
+		-- Whoever is on their first mission has enough to look at.
+		if not LootService.isFirstMission(player) then
+			ModuleService.offer(player)
+		end
 	end
 	line("SYS", `DESPLIEGUE · DEFENSA DEL RELÉ · AMENAZA {string.rep("I", threat)}`, false)
 	pausedUntil = time() + Missions.START_DELAY
@@ -685,6 +704,7 @@ function MissionService.leave(player: Player)
 	table.remove(squad, index)
 	setStatus(MissionService.MEMBERS, #squad)
 	gone[player.UserId] = true
+	ModuleService.clear(player)
 	since[player] = nil
 	respawning[player] = nil
 	dealt[player] = nil
@@ -814,6 +834,11 @@ function MissionService.Start()
 	CombatService.addDamagedHandler(function(shooter: Instance, target: Instance, damage: number)
 		if state == "Running" and shooter:IsA("Player") and BotService.isHunting(target) and inSquad(shooter) then
 			dealt[shooter] = (dealt[shooter] or 0) + damage
+		end
+	end)
+	CombatService.addDestroyedHandler(function(pilot: Instance, by: Instance)
+		if state == "Running" and by:IsA("Player") and BotService.isHunting(pilot) and inSquad(by) then
+			ModuleService.onKill(by)
 		end
 	end)
 	local zone, relay = arena(), relayRoot()

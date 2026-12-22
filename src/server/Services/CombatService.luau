@@ -40,6 +40,7 @@ local Landing = require(ReplicatedStorage.Shared.Logic.Landing)
 local LegPose = require(ReplicatedStorage.Shared.Simulation.LegPose)
 local Locomotion = require(ReplicatedStorage.Shared.Data.Locomotion)
 local MechaParts = require(ReplicatedStorage.Shared.Data.MechaParts)
+local Modules = require(ReplicatedStorage.Shared.Logic.Modules)
 local Net = require(ReplicatedStorage.Shared.Net.Server)
 local Pilots = require(ReplicatedStorage.Shared.Pilots)
 local RunPose = require(ReplicatedStorage.Shared.Logic.RunPose)
@@ -563,6 +564,12 @@ local function raysOf(weapon: Weapons.Weapon, shotId: number, direction: Vector3
 	return rays
 end
 
+-- What the shooter's Modules add to a hit on a weak spot.
+local function weakShare(shooter: Pilot, zone: HitZones.Zone): number
+	local root = rootOf(shooter)
+	return if root and (zone == "Cockpit" or zone == "Core") then FrameSimulation.systemOf(root).weakSpot else 1
+end
+
 -- An instant hit on an enemy: the same checks as on a Frame, against the enemy's boxes.
 local function resolveEnemy(shooter: Pilot, shot: ShotRecord, report: Report, id: number)
 	local weapon = Weapons[shot.weapon]
@@ -597,7 +604,7 @@ local function resolveEnemy(shooter: Pilot, shot: ShotRecord, report: Report, id
 			problem = "no line of sight"
 		else
 			shot.used[index] = true
-			total += Weapon.damageAt(weapon, distance, share)
+			total += Weapon.damageAt(weapon, distance, share * (if share > 1 then weakShare(shooter, "Core") else 1))
 			weak = weak or share > 1
 			at = at or report.origin + ray * distance
 		end
@@ -680,7 +687,7 @@ local function resolve(shooter: Pilot, shot: ShotRecord, report: Report)
 			plateAt = plateAt or origin + ray * reach
 		elseif zone then
 			shot.used[index] = true
-			local damage = Weapon.damageAt(weapon, reach, HitZones.MULTIPLIER[zone] * guard)
+			local damage = Weapon.damageAt(weapon, reach, HitZones.MULTIPLIER[zone] * weakShare(shooter, zone) * guard)
 			dealt += damage
 			if hit == nil or damage > most then
 				hit, most = { zone = zone, at = origin + ray * reach }, damage
@@ -935,9 +942,7 @@ function CombatService.registerFrame(player: Pilot, frame: Model, chassisId: str
 	raises[player] = nil
 	inertias[player] = nil
 	poses[player] = nil
-	local chassis = MechaParts[chassisId]
-	local boost = FrameSimulation.systemOf(root).shield
-	local shield, hull = Shield.split(chassis and chassis.integrity or 0, ShieldData.SHARE, boost)
+	local shield, hull = FrameSimulation.integrityOf(root)
 	player:SetAttribute(SHIELD, shield)
 	player:SetAttribute(INTEGRITY, hull)
 	lastDamaged[player] = nil
@@ -1131,11 +1136,10 @@ local function regenerateShields(dt: number)
 		if type(shield) ~= "number" or type(hull) ~= "number" or hull <= 0 or root == nil then
 			continue
 		end
-		local chassis = MechaParts[root:GetAttribute(Attr.Chassis) :: string]
-		local system = FrameSimulation.systemOf(root)
-		local max = Shield.split(chassis and chassis.integrity or 0, ShieldData.SHARE, system.shield)
+		local max = FrameSimulation.integrityOf(root)
+		local delay = Modules.shieldDelay(ShieldData.DELAY, FrameSimulation.systemOf(root))
 		local since = now - (lastDamaged[player] or -math.huge)
-		local next = Shield.regen(shield, max, since, dt, ShieldData.DELAY * system.shieldDelay, ShieldData.REGEN_TIME)
+		local next = Shield.regen(shield, max, since, dt, delay, ShieldData.REGEN_TIME)
 		local rounded = math.floor(next + 0.5)
 		if rounded ~= shield then
 			player:SetAttribute(SHIELD, rounded)
@@ -1173,9 +1177,29 @@ end
 
 -- A Frame's whole hull.
 function CombatService.hullOf(root: BasePart): number
-	local chassis = MechaParts[root:GetAttribute(Attr.Chassis) :: string]
-	local _, hull = Shield.split(chassis and chassis.integrity or 0, ShieldData.SHARE)
+	local _, hull = FrameSimulation.integrityOf(root)
 	return hull
+end
+
+-- Changes a deployed Frame's mission Modules (ModuleService). What they add to its Integrity and its
+-- magazine it gets at once.
+function CombatService.setModules(pilot: Pilot, modules: string)
+	local root = rootOf(pilot)
+	local hull, shield = pilot:GetAttribute(INTEGRITY), pilot:GetAttribute(SHIELD)
+	if root == nil or type(hull) ~= "number" or type(shield) ~= "number" or hull <= 0 then
+		return -- the next Frame they deploy comes with them
+	end
+	local oldShield, oldHull = FrameSimulation.integrityOf(root)
+	local oldWeapon = FrameSimulation.weaponOf(root)
+	root:SetAttribute(Attr.Modules, modules)
+	local newShield, newHull = FrameSimulation.integrityOf(root)
+	local newWeapon = FrameSimulation.weaponOf(root)
+	pilot:SetAttribute(SHIELD, shield + newShield - oldShield)
+	pilot:SetAttribute(INTEGRITY, hull + newHull - oldHull)
+	local ammo = root:GetAttribute(Attr.Ammo)
+	if oldWeapon and newWeapon and type(ammo) == "number" and ammo > 0 then
+		root:SetAttribute(Attr.Ammo, ammo + newWeapon.magazine - oldWeapon.magazine)
+	end
 end
 
 function CombatService.setBotAim(aim: BotAim)

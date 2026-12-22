@@ -22,13 +22,11 @@ local Hud = require(script.Parent.Parent.UI.Hud)
 local InputController = require(script.Parent.InputController)
 local MechaParts = require(ReplicatedStorage.Shared.Data.MechaParts)
 local MenuController = require(script.Parent.MenuController)
+local ModuleController = require(script.Parent.ModuleController)
 local ProfileState = require(script.Parent.Parent.UI.State.ProfileState)
 local React = require(ReplicatedStorage.Packages.React)
 local ReactRoblox = require(ReplicatedStorage.Packages.ReactRoblox)
-local Shield = require(ReplicatedStorage.Shared.Logic.Shield)
-local ShieldData = require(ReplicatedStorage.Shared.Data.Shield)
 local StationPromptController = require(script.Parent.StationPromptController)
-local Weapons = require(ReplicatedStorage.Shared.Data.Weapons)
 
 local Attr = FrameSimulation.Attr
 local INTEGRITY = "Integrity" -- on the Player, written by CombatService
@@ -45,13 +43,19 @@ local function text(instance: Instance, name: string): string
 	return if type(value) == "string" then value else ""
 end
 
+-- What the System and the mission Modules do to an ability's recharge.
+local function rechargeOf(root: BasePart, tactical: boolean): number
+	local changed = FrameSimulation.systemOf(root)
+	return changed.cooldown * (if tactical then changed.tactical else 1)
+end
+
 -- How ready the ability in a slot is, in FrameStatus.READY_STEPS steps: 1 only once it really is.
 local function ready(root: BasePart, slot: string, cooldown: string): number
 	local ability = Abilities[text(root, slot)]
 	if ability == nil then
 		return 1
 	end
-	local share = Ability.readiness(number(root, cooldown), ability, FrameSimulation.systemOf(root).cooldown)
+	local share = Ability.readiness(number(root, cooldown), ability, rechargeOf(root, cooldown == Attr.TacCd))
 	return math.floor(share * FrameStatus.READY_STEPS) / FrameStatus.READY_STEPS
 end
 
@@ -90,15 +94,14 @@ local function read(): FrameStatus.Status?
 	end
 	local weaponId = root:GetAttribute(Attr.Weapon)
 	local chassisId = root:GetAttribute(Attr.Chassis)
-	local weapon = if type(weaponId) == "string" then Weapons[weaponId] else nil
+	local weapon = FrameSimulation.weaponOf(root)
 	local weaponPart = if type(weaponId) == "string" then MechaParts[weaponId] else nil
 	local chassis = if type(chassisId) == "string" then MechaParts[chassisId] else nil
 	local stats = FrameSimulation.statsFor(root)
 	if weapon == nil or weaponPart == nil or chassis == nil or stats == nil then
 		return nil
 	end
-	local shieldMax, hullMax =
-		Shield.split(chassis.integrity or 0, ShieldData.SHARE, FrameSimulation.systemOf(root).shield)
+	local shieldMax, hullMax = FrameSimulation.integrityOf(root)
 	local left = guardLeft(player, root, chassis) or cloakLeft(root)
 	return {
 		integrity = number(player, INTEGRITY),
@@ -161,6 +164,7 @@ function HudController.Start()
 		onPromptPress = StationPromptController.press,
 		onPromptRelease = StationPromptController.release,
 		onZonePanel = MenuController.toggleZonePanel,
+		onModule = ModuleController.choose,
 	}))
 end
 
