@@ -535,7 +535,15 @@ local function onShot(player: Player, shotId: number, origin: Vector3, direction
 	records[shotId] = record
 end
 
+local function finite(vector: Vector3): boolean
+	return Hitscan.finite(vector.X, vector.Y, vector.Z)
+end
+
 local function onReport(player: Player, value: ShotReport)
+	-- Blink checks the shape only. A NaN ray would pass every check below and hit through walls.
+	if not (finite(value.Origin) and finite(value.Direction) and finite(value.Seen)) then
+		return suspect(player, "the report has numbers that are not finite")
+	end
 	local report = {
 		at = time(),
 		origin = value.Origin,

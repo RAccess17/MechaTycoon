@@ -101,7 +101,7 @@ local function MissionPanel(props: Props)
 		Tag = label(
 			1,
 			if running then "RLY-01 · RELÉ" else "ESCUADRÓN · DEFENSA DEL RELÉ",
-			color.luzCabinaTenue,
+			color.luzCabina,
 			Tokens.font.etiqueta,
 			Tokens.text.tEtiqueta
 		),
@@ -117,7 +117,7 @@ local function MissionPanel(props: Props)
 			then label(
 				4,
 				`REAPARICIONES {props.respawns}`,
-				color.luzCabinaTenue,
+				color.luzCabina,
 				Tokens.font.etiqueta,
 				Tokens.text.tEtiqueta
 			)

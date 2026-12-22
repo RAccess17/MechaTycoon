@@ -35,4 +35,11 @@ test("closest point on a segment", function()
 	equal(distance, 5)
 end)
 
+test("NaN and infinity are not finite", function()
+	equal(Hitscan.finite(0, -3.5, 1e6), true)
+	equal(Hitscan.finite(0, 0 / 0, 1), false)
+	equal(Hitscan.finite(math.huge), false)
+	equal(Hitscan.finite(1, -math.huge), false)
+end)
+
 TestKit.finish()

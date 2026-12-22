@@ -21,6 +21,10 @@ Missions.SPAWN_INTERVAL = 0.5 -- seconds between two enemies of a wave
 
 Missions.RELAY_INTEGRITY = 6000
 
+-- To be paid, a squad member must deal this share of their part of the enemies' health
+-- (Logic/MissionRules): alone at threat I, 600 of 6000, three drones.
+Missions.PARTICIPATION_SHARE = 0.1
+
 -- Each extra squad member: +60 % enemy health and +40 % enemies.
 Missions.EXTRA_HEALTH = 0.6
 Missions.EXTRA_COUNT = 0.4

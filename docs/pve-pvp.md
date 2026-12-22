@@ -153,9 +153,10 @@ Reglas para los enemigos, alineadas con la spec de combate:
   - **Despliegue:** todos caen en la arena. La primera oleada llega a los 6 s, y entre oleadas hay 20 s de pausa.
   - **Relé:** 6000 de Integridad.
   - **Reapariciones:** 2 por jugador. Sin ellas, mira su chatarra hasta el final.
-  - **Final:** la misión falla si el Relé cae o si nadie del escuadrón puede seguir peleando. A los 8 s del resultado todos vuelven a su bahía a pie. El botín llega en el hito 3.
+  - **Final:** la misión falla si el Relé cae o si nadie del escuadrón puede seguir peleando (también si el último en pie sale del juego). A los 8 s del resultado todos vuelven a su bahía a pie. El botín llega en el hito 3.
   - **Dron de enjambre:** 200 de vida (eran 300; RAccess17 la bajó tras su 2PT del 21 de diciembre de 2026, porque ni un cohete lo destruía de un impacto), 40 studs/s en crucero y 70 en picada, vuela a 16 studs del suelo. Se lanza contra un Armazón desde 90 studs y explota a 8 de su centro: 350 a ese Armazón y a nadie más, o 250 al Relé. En picada solo gira 100°/s, así que un dash lo esquiva. Si falla, se rinde a los 2,5 s y espera 2 s.
   - **Juego limpio aplicado:** tiempo de reacción de 0,7 s (+0,5 s si viene por detrás del piloto) y 3 drones a la vez como máximo por jugador. Los demás rodean al jugador a 55 studs o van a por el Relé, según una preferencia distinta para cada dron.
+  - **A quién atacan:** nunca a un Armazón destruido ni a uno que aún está cayendo. Al aterrizar, el tiempo de reacción de cada enemigo empieza de cero.
   - **Arena provisional** (`Workspace.ArenaRele`, en el place): ver [dirección de arte](direccion-arte.md).
 
 ### Módulos de misión

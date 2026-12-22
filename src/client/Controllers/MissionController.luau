@@ -43,6 +43,7 @@ local function read(): MissionStatus.Status?
 		relay = number(folder, "Relay"),
 		relayMax = number(folder, "RelayMax"),
 		deadline = number(folder, "Deadline"),
+		out = player:GetAttribute("OutOfRespawns") == true,
 		respawns = if type(respawns) == "number" then respawns else nil,
 		result = if type(result) == "string" then result else nil,
 	}

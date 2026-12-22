@@ -46,6 +46,17 @@ function Hitscan.rayBox(
 	return math.max(near, 0)
 end
 
+-- Whether every number is finite. NaN makes any comparison false, so a client's numbers must pass
+-- this before checks of the form "too far, reject", which NaN would slip through.
+function Hitscan.finite(...: number): boolean
+	for _, value in { ... } do
+		if value ~= value or math.abs(value) == math.huge then
+			return false
+		end
+	end
+	return true
+end
+
 -- Closest point to p on the segment a-b, as the fraction t in [0, 1] and the distance.
 function Hitscan.closestOnSegment(
 	ax: number,

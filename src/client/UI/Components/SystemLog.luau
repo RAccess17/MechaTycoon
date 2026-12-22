@@ -4,8 +4,8 @@
 -- in the catalog). Floating just below the reticle, where the eyes are in a fight: up to
 -- GameFeel.SYSTEM_LINES lines that fade out after GameFeel.SYSTEM_LINE_TIME, SYS in the cockpit
 -- light and ALERTA in `alarma`. While the player's Frame is destroyed, a last line counts down
--- to the next deploy. Texts arrive already in upper case: string.upper leaves accented letters
--- (Ó) lower case.
+-- to the next deploy, or says there is none left. Texts arrive already in upper case:
+-- string.upper leaves accented letters (Ó) lower case.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -24,6 +24,7 @@ export type Props = {
 	scale: number, -- the HUD's UIScale: real pixels per HUD pixel
 	lines: { SystemLine },
 	down: Down?,
+	out: boolean?, -- no respawns left in this mission
 }
 
 local LINE_HEIGHT = Tokens.space.s24
@@ -69,9 +70,11 @@ local function SystemLog(props: Props)
 	if down then
 		children.Respawn = label(
 			1e6, -- always last
-			props.clock:map(function(now: number)
-				return `SYS · REDESPLIEGUE EN {math.max(0, math.ceil(down.respawnAt - now))}`
-			end),
+			if props.out
+				then "SYS · SIN REAPARICIONES · ESPERA AL ESCUADRÓN"
+				else props.clock:map(function(now: number)
+					return `SYS · REDESPLIEGUE EN {math.max(0, math.ceil(down.respawnAt - now))}`
+				end),
 			color.luzCabina,
 			size,
 			0

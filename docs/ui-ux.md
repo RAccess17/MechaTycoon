@@ -283,7 +283,7 @@ La UI se adapta al tipo de entrada que el jugador usa ahora (`UserInputService.P
 
 ### Escala y zonas seguras
 
-- Tamaños en Offset con la rejilla de 4 px, dentro de un UIScale raíz que se calcula por altura de pantalla. El rango inicial propuesto es de 0,75 a 1,5 y se afina en pruebas reales.
+- Tamaños en Offset con la rejilla de 4 px, dentro de un UIScale raíz que se calcula por altura de pantalla. El rango inicial propuesto es de 0,75 a 1,5 y se afina en pruebas reales. Los paneles de la base y de la misión no bajan de 0,8 (`Tokens.MIN_PANEL_SCALE`): en un celular, sus etiquetas de 13 px y el aviso de la estación quedaban demasiado pequeños.
 - El HUD usa `ScreenInsets = CoreUISafeInsets` para no chocar con la barra superior de Roblox ni con el notch. Los fondos a pantalla completa usan `DeviceSafeInsets`.
 - En pantalla grande, la información crítica queda dentro de un margen del 5 % por si el televisor recorta bordes.
 

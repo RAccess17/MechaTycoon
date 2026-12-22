@@ -46,6 +46,10 @@ Tokens.text = table.freeze({
 Tokens.REFERENCE_HEIGHT = 1080
 -- No text smaller than this many real pixels, however far the root UIScale shrinks.
 Tokens.MIN_TEXT_REAL = 10
+-- The panels of the base and the mission never shrink below this many real pixels per HUD pixel
+-- (docs/ui-ux.md, "Escala y zonas seguras"): on a phone their 13 px labels stay over
+-- MIN_TEXT_REAL and the station prompt over the 48 px of a touch target.
+Tokens.MIN_PANEL_SCALE = 0.8
 
 -- Motion, in seconds.
 Tokens.motion = table.freeze({

@@ -21,6 +21,7 @@ local Destruction = require(ReplicatedStorage.Shared.Data.Destruction)
 local Enemies = require(ReplicatedStorage.Shared.Data.Enemies)
 local EnemyService = require(script.Parent.EnemyService)
 local Frames = require(ReplicatedStorage.Shared.Frames)
+local MissionRules = require(ReplicatedStorage.Shared.Logic.MissionRules)
 local Missions = require(ReplicatedStorage.Shared.Data.Missions)
 local Net = require(ReplicatedStorage.Shared.Net.Server)
 local Teams = require(ReplicatedStorage.Shared.Teams)
@@ -39,6 +40,7 @@ MissionService.RESULT = "Result" -- "Held" | "Fell" | "Wiped" once Ended
 -- On each squad member's Player.
 MissionService.SQUAD = Teams.SQUAD
 MissionService.RESPAWNS = "Respawns"
+MissionService.OUT = "OutOfRespawns" -- true once destroyed with none left
 
 type State = "Idle" | "Gathering" | "Running" | "Ended"
 
@@ -54,6 +56,9 @@ local nextEntry = 1
 local pausedUntil: number? = nil -- time() the next wave starts, while pausing
 local token = 0 -- bumped when a mission starts or ends, so stale timers do nothing
 local respawning: { [Player]: boolean } = {} -- down, but dropping in again
+local dealt: { [Player]: number } = {} -- health each member took off the enemies
+local enemyHealth = 0 -- of every enemy sent in so far
+local squadSize = 0 -- members when the mission started
 
 local function setStatus(name: string, value: any)
 	status:SetAttribute(name, value)
@@ -97,9 +102,13 @@ local function reset()
 	for _, player in squad do
 		player:SetAttribute(MissionService.SQUAD, nil)
 		player:SetAttribute(MissionService.RESPAWNS, nil)
+		player:SetAttribute(MissionService.OUT, nil)
 	end
 	table.clear(squad)
 	table.clear(respawning)
+	table.clear(dealt)
+	enemyHealth = 0
+	squadSize = 0
 	waveIndex = 0
 	toSpawn = 0
 	pausedUntil = nil
@@ -172,6 +181,43 @@ local function onRelayHit(damage: number)
 	end
 end
 
+-- Lost if nobody of the squad can fight any more: the last one standing was destroyed for good,
+-- left the game, or nobody could deploy.
+local function checkWiped()
+	if state ~= "Running" then
+		return
+	end
+	local members: { MissionRules.Member } = {}
+	for _, player in squad do
+		if player.Parent then
+			table.insert(members, {
+				inFrame = Frames.of(player) ~= nil,
+				down = player:GetAttribute(Destruction.DOWN) == true,
+				respawning = respawning[player] == true,
+			})
+		end
+	end
+	if not MissionRules.anyFighting(members) then
+		finish("Wiped")
+	end
+end
+
+-- Sends one drone in through `entry`. False at the cap of enemies alive.
+local function spawnDrone(entry: BasePart): boolean
+	local health = Waves.health(Enemies.DRONE.health, #squad, Missions.EXTRA_HEALTH)
+	if EnemyService.spawnDrone(entry.Position + Vector3.new(0, Enemies.DRONE.hover, 0), health) == nil then
+		return false
+	end
+	enemyHealth += health
+	return true
+end
+
+-- Whether `player` did enough in this mission to be paid (docs/economia.md). Ask before the squad
+-- goes back to the base, which forgets it.
+function MissionService.participated(player: Player): boolean
+	return MissionRules.participated(dealt[player] or 0, enemyHealth, squadSize, Missions.PARTICIPATION_SHARE)
+end
+
 -- A squad member's Frame was destroyed: spend a respawn, or watch until the end.
 local function mayRespawn(player: Player): boolean
 	if state ~= "Running" or not inSquad(player) then
@@ -186,18 +232,9 @@ local function mayRespawn(player: Player): boolean
 		return true
 	end
 	respawning[player] = nil
+	player:SetAttribute(MissionService.OUT, true)
 	line("ALERTA", `{string.upper(player.DisplayName)} FUERA DE COMBATE`, true)
-	-- Anyone still able to fight (standing, or down and about to drop in again)?
-	task.defer(function()
-		for _, member in squad do
-			local down = member:GetAttribute(Destruction.DOWN) == true
-			local fighting = Frames.of(member) ~= nil and (not down or respawning[member] == true)
-			if member.Parent and fighting then
-				return
-			end
-		end
-		finish("Wiped")
-	end)
+	task.defer(checkWiped)
 	return false
 end
 
@@ -221,6 +258,7 @@ local function begin()
 		return
 	end
 	setState("Running")
+	squadSize = #squad
 	relayIntegrity = Missions.RELAY_INTEGRITY
 	setStatus(MissionService.RELAY, relayIntegrity)
 	setStatus(MissionService.RELAY_MAX, Missions.RELAY_INTEGRITY)
@@ -233,6 +271,11 @@ local function begin()
 		threat = Missions.THREAT,
 		onRelayHit = onRelayHit,
 		onKilled = function() end,
+		onDamaged = function(by: Player, amount: number)
+			if inSquad(by) then
+				dealt[by] = (dealt[by] or 0) + amount
+			end
+		end,
 	})
 	for _, player in squad do
 		player:SetAttribute(MissionService.RESPAWNS, Missions.RESPAWNS)
@@ -244,6 +287,7 @@ local function begin()
 	line("SYS", "DESPLIEGUE · DEFENSA DEL RELÉ · AMENAZA I", false)
 	pausedUntil = time() + Missions.START_DELAY
 	waveIndex = 0
+	checkWiped()
 end
 
 -- Holding DESPLEGAR at the pad: open a squad or join the one gathering.
@@ -285,10 +329,9 @@ function MissionService.swarm(count: number): number
 		return 0
 	end
 	local spawned = 0
-	local health = Waves.health(Enemies.DRONE.health, #squad, Missions.EXTRA_HEALTH)
 	for i = 1, count do
 		local entry = entries[(i - 1) % #entries + 1]
-		if EnemyService.spawnDrone(entry.Position + Vector3.new(0, Enemies.DRONE.hover, 0), health) == nil then
+		if not spawnDrone(entry) then
 			break
 		end
 		spawned += 1
@@ -321,8 +364,7 @@ local function update(dt: number)
 		if spawnTimer <= 0 and #entries > 0 then
 			local entry = entries[nextEntry]
 			nextEntry = nextEntry % #entries + 1
-			local health = Waves.health(Enemies.DRONE.health, #squad, Missions.EXTRA_HEALTH)
-			if EnemyService.spawnDrone(entry.Position + Vector3.new(0, Enemies.DRONE.hover, 0), health) then
+			if spawnDrone(entry) then
 				toSpawn -= 1
 			end
 			spawnTimer = Missions.SPAWN_INTERVAL
@@ -377,8 +419,11 @@ function MissionService.Start()
 		end
 		table.remove(squad, index)
 		respawning[player] = nil
+		dealt[player] = nil
 		if #squad == 0 then
 			reset()
+		else
+			checkWiped()
 		end
 	end)
 end

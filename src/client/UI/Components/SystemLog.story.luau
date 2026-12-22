@@ -1,6 +1,6 @@
 --!strict
 -- UI Labs story: the system lines with a kill (SYS) and a death (ALERTA) arriving every 4 s, and
--- the respawn countdown while destroyed.
+-- the respawn countdown while destroyed; every other time, with no respawns left.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -14,6 +14,7 @@ local e = React.createElement
 local function Loop()
 	local clock = useClock()
 	local lines, setLines = React.useState({} :: { SystemLog.SystemLine })
+	local out, setOut = React.useState(false)
 	local down, setDown = React.useState(nil :: SystemLog.Down?)
 	React.useEffect(function()
 		local running = true
@@ -27,6 +28,7 @@ local function Loop()
 					{ id = id, prefix = "ALERTA", text = "ARMAZÓN DESTRUIDO POR KRAKEN_88", alarm = true, at = now },
 				})
 				setDown({ by = "KRAKEN_88", at = now, respawnAt = now + 6 })
+				setOut(id % 4 == 0)
 				task.wait(4)
 			end
 		end)
@@ -34,7 +36,7 @@ local function Loop()
 			running = false
 		end
 	end, {})
-	return e(SystemLog, { clock = clock, scale = 1, lines = lines, down = down })
+	return e(SystemLog, { clock = clock, scale = 1, lines = lines, down = down, out = out })
 end
 
 return {

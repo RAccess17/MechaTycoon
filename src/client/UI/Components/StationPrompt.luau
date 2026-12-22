@@ -61,7 +61,7 @@ local function StationPrompt(props: Props)
 			BackgroundTransparency = 1,
 			FontFace = Tokens.font.etiqueta,
 			TextSize = Tokens.text.tEtiqueta,
-			TextColor3 = color.acero500,
+			TextColor3 = color.acero200,
 			TextXAlignment = Enum.TextXAlignment.Left,
 			Text = props.objectText,
 		}),
