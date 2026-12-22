@@ -46,6 +46,18 @@ event Hit {
 	},
 }
 
+-- An energy shield (Data/Abilities.Guard) stopped a hit: the spark on it, and the victim's direction.
+event GuardHit {
+	From: Server,
+	Type: Reliable,
+	Call: SingleSync,
+	Data: struct {
+		Shooter: Instance?,
+		Victim: Instance,
+		At: vector,
+	},
+}
+
 -- Another Frame's shot, so every other client draws its tracer (docs/combate-controles.md,
 -- "Remotes": visual effects of other players go unreliable). The server's own ray for the
 -- shot, spread included; never sent to the shooter, who draws its shot at once.
@@ -292,6 +304,14 @@ event MountPart {
 	Data: string(1..64),
 }
 
+-- Take the part off an optional slot of the active loadout.
+event UnmountSlot {
+	From: Client,
+	Type: Reliable,
+	Call: SingleSync,
+	Data: string(1..16),
+}
+
 -- Make a loadout the active one; the number after the last makes a new one.
 event SelectLoadout {
 	From: Client,
@@ -319,7 +339,7 @@ event PaintZone {
 	},
 }
 
-enum HangarAction = { Craft, Mount, Select, BuySlot, Paint }
+enum HangarAction = { Craft, Mount, Unmount, Select, BuySlot, Paint }
 
 event HangarResult {
 	From: Server,
@@ -351,8 +371,10 @@ event DevRequest {
 	Data: struct {
 		Action: DevAction,
 		Mode: string(0..16),
+		Chassis: string(0..64),
 		Weapon: string(0..64),
 		Shoulder: string(0..64),
+		System: string(0..64), -- empty for none
 		On: boolean,
 	},
 }

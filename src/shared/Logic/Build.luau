@@ -24,13 +24,43 @@ function Build.totals(slots: Slots, parts: { [string]: MechaParts.Part }): Total
 	return { cr = cr, weight = weight }
 end
 
+-- The build with `partId` mounted. A chassis takes its kit in place of what it cannot carry, and
+-- drops the System if that puts the build over the Reactor's capacity.
+function Build.mount(slots: Slots, partId: string, parts: { [string]: MechaParts.Part }): Slots
+	local new = table.clone(slots)
+	local part = parts[partId]
+	if part == nil then
+		return new
+	end
+	new[part.slot] = partId
+	if part.slot ~= "Chassis" then
+		return new
+	end
+	local allowed, kit = part.allowed or {}, part.kit or {}
+	local changed = false
+	for _, slot in BuildRules.CHASSIS_FILTERED_SLOTS do
+		if not table.find(allowed[slot] or {}, new[slot]) then
+			new[slot] = kit[slot]
+			changed = true
+		end
+	end
+	if changed and Build.totals(new, parts).cr > BuildRules.REACTOR_CAPACITY then
+		new.System = nil
+	end
+	return new
+end
+
 -- Returns why the build cannot deploy, or nil if it is legal.
 -- `owned` is the profile's fabricated parts.
 function Build.validate(slots: Slots, owned: { [string]: true }, parts: { [string]: MechaParts.Part }): string?
 	for _, slot in BuildRules.REQUIRED_SLOTS do
-		local partId = slots[slot]
-		if partId == nil then
+		if slots[slot] == nil then
 			return `empty slot: {slot}`
+		end
+	end
+	for slot, partId in slots do
+		if not table.find(BuildRules.REQUIRED_SLOTS, slot) and not table.find(BuildRules.OPTIONAL_SLOTS, slot) then
+			return `unknown slot: {slot}`
 		end
 		local part = parts[partId]
 		if part == nil then
@@ -41,11 +71,6 @@ function Build.validate(slots: Slots, owned: { [string]: true }, parts: { [strin
 		end
 		if not owned[partId] then
 			return `part not fabricated: {partId}`
-		end
-	end
-	for slot in slots do
-		if not table.find(BuildRules.REQUIRED_SLOTS, slot) then
-			return `unknown slot: {slot}`
 		end
 	end
 

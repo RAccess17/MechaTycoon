@@ -197,19 +197,19 @@ Una cadena de 5 a 7 encuentros cortos en orden aleatorio (oleada, defensa, embos
 
 ### Planos por nivel de amenaza (MVP)
 
-El jugador empieza con la build Inicial fabricada (Medio, Bípedas, Rifle, Repulsor, Microcohetes). Quedan 10 planos por ganar, repartidos para que cada nivel abra opciones nuevas.
+El jugador empieza con la build Inicial fabricada (Medio, Rifle, Repulsor, Microcohetes, Supercapacitores). Quedan 7 planos por ganar, repartidos para que cada nivel abra opciones nuevas.
 
 | Amenaza | Planos que puede soltar | Por qué ahí |
 | --- | --- | --- |
-| I | Escopeta Pesada, Lanzacohetes, Piernas Digitígradas, Piernas Reforzadas, Cañón de Pulso | Todo se puede montar en el chasis Medio inicial |
-| II | Chasis Ligero, Chasis Pesado | Cambian el papel del jugador; piden dominar lo básico |
-| III | Camuflaje óptico, Escudo de Placa, Mortero | Son exclusivos de Ligero o Pesado, que ya se consiguieron en II |
+| I | Lanzacohetes, Motor Turbo, Refrigeración, Cañón de Pulso | Todo se puede montar en el chasis Medio inicial |
+| II | Chasis Ligero, Chasis Pesado (con su equipo básico) | Cambian el papel del jugador; piden dominar lo básico |
+| III | Mortero | Exclusivo del Pesado, que ya se consiguió en II |
 
 El sorteo da prioridad a planos que el jugador puede usar con los chasis que ya tiene. Un nivel superior también puede soltar planos de los inferiores.
 
 ## Mapas
 
-Los mapas se diseñan para un Armazón de 18 a 22 studs de alto que corre a unos 32 studs/s, con salto corto y sin planeo. Las medidas son de partida y se validan en la Fase 0.
+Los mapas se diseñan para Armazones de 22 a 26 studs de alto y hasta 24 de ancho que corren entre 26 y 38 studs/s, con salto corto y sin planeo. Las medidas son de partida y se validan en la Fase 0.
 
 | Mapa | Fase | Tamaño | Diseño |
 | --- | --- | --- | --- |
@@ -311,5 +311,5 @@ Añadido el 21 de diciembre de 2026 a petición de RAccess17: probar combate ent
 - **Reaparición:** a los 3 s, donde empezó. Máximo 7, que con el jugador suman los 8 Armazones medidos en cada dispositivo.
 - **Arena PvP, abierta a todos.** Terminal "ARN-01 · ARENA PVP" junto a la plataforma de despliegue. Despliega en `ArenaPrueba`, todos contra todos. En la Fase 2 el PvP pasa a su propio place.
 - **Sala de pruebas, solo desarrollo.** Se entra por el cartel del campo de tiro (CDT-01) y existe solo en Studio y en el place de pruebas, para las cuentas de `Data/DevAccess`. Los jugadores ahí no se hacen daño entre sí. El campo de tiro para todos los jugadores, con dianas, sigue pendiente.
-- **Panel de zona** (tecla G, cruceta abajo o el botón de arriba en táctil): volver a la base. En la sala de pruebas añade: poner y quitar bots, su modo, arma y hombro, ponerse ese equipo, invulnerabilidad propia y de los bots, sin recargas, ver cajas de impacto y registro de daño.
+- **Panel de zona** (tecla G, cruceta abajo o el botón de arriba en táctil): volver a la base. En la sala de pruebas añade: poner y quitar bots, su modo, chasis, arma, hombro y Sistema, ponerse ese equipo, invulnerabilidad propia y de los bots, sin recargas, ver cajas de impacto y registro de daño.
 - Entrar en una zona saca al jugador del escuadrón o la cola de la misión.

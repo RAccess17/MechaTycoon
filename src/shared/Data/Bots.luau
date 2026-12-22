@@ -23,6 +23,9 @@ Bots.STRAFE_TIME = 1.4
 Bots.FIGHT = table.freeze({
 	near = 70, -- studs: backs off closer than this
 	far = 120, -- closes in farther than this
+	closeNear = 15, -- the same two with a weapon that only works up close
+	closeFar = 35,
+	closeReach = 150, -- a weapon's range under which that is
 	aimed = math.rad(4), -- fires with the rival this close to its aim
 	turnMin = 0.7, -- seconds it keeps strafing to one side
 	turnMax = 1.8,
@@ -30,6 +33,7 @@ Bots.FIGHT = table.freeze({
 	dashMax = 5,
 	runFrom = 160, -- runs to close in from beyond this
 	repulse = 24, -- studs: pushes a rival this close away
+	guard = 2, -- seconds it keeps its energy shield up against a projectile
 })
 
 return table.freeze(Bots)

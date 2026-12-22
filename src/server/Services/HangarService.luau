@@ -33,12 +33,16 @@ local function craft(player: Player, partId: string): string?
 	if status ~= "Craftable" then
 		return status
 	end
-	local ok, problem =
-		DataService.transact(player, `craft:{partId}`, { credits = -Crafting.cost(part), parts = { partId } })
+	local parts, blueprints = Crafting.grants(partId, part, profile)
+	local ok, problem = DataService.transact(
+		player,
+		`craft:{partId}`,
+		{ credits = -Crafting.cost(part), parts = parts, blueprints = blueprints }
+	)
 	return if ok then nil else problem
 end
 
-type Action = "Craft" | "Mount" | "Select" | "BuySlot" | "Paint"
+type Action = "Craft" | "Mount" | "Unmount" | "Select" | "BuySlot" | "Paint"
 
 -- Runs a request if the player may make it now, and tells them how it went.
 local function answer(player: Player, name: Action, partId: string?, action: () -> string?)
@@ -85,6 +89,11 @@ function HangarService.Start()
 	Net.MountPart.On(function(player: Player, partId: string)
 		answer(player, "Mount", partId, function()
 			return LoadoutService.mount(player, partId)
+		end)
+	end)
+	Net.UnmountSlot.On(function(player: Player, slot: string)
+		answer(player, "Unmount", nil, function()
+			return LoadoutService.unmount(player, slot)
 		end)
 	end)
 	Net.SelectLoadout.On(function(player: Player, index: number)

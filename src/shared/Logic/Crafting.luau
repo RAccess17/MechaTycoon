@@ -31,4 +31,19 @@ function Crafting.status(partId: string, part: MechaParts.Part, wallet: Wallet):
 	return "Craftable"
 end
 
+-- What fabricating `partId` gives: the part, and with a chassis the parts of its kit. Only what the
+-- Operator lacks; the kit's blueprints come too, so no mission drops them later.
+function Crafting.grants(partId: string, part: MechaParts.Part, wallet: Wallet): ({ string }, { string })
+	local parts, blueprints = { partId }, {}
+	for _, id in part.kit or {} do
+		if not wallet.parts[id] then
+			table.insert(parts, id)
+		end
+		if not wallet.blueprints[id] then
+			table.insert(blueprints, id)
+		end
+	end
+	return parts, blueprints
+end
+
 return Crafting

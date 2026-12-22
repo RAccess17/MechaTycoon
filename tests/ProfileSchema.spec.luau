@@ -1,4 +1,6 @@
 --!strict
+local Build = require("../src/shared/Logic/Build")
+local MechaParts = require("../src/shared/Data/MechaParts")
 local ProfileSchema = require("../src/shared/Logic/ProfileSchema")
 local TestKit = require("./TestKit")
 
@@ -43,17 +45,39 @@ test("migrate accepts a current profile unchanged", function()
 	equal(data.version, ProfileSchema.CURRENT_VERSION, "version")
 end)
 
-test("migrate brings a v1 profile to v2: no paid missions, threat I", function()
+test("migrate brings a v1 profile to today: no paid missions, threat I", function()
 	local data: any = ProfileSchema.new()
 	data.version = 1
 	data.missions = nil
 	data.threat = nil
 	data.credits = 700
 	equal((ProfileSchema.migrate(data)), true, "ok")
-	equal(data.version, 2, "version")
+	equal(data.version, ProfileSchema.CURRENT_VERSION, "version")
 	equal(data.missions, 0, "missions")
 	equal(data.threat, 1, "threat")
 	equal(data.credits, 700, "credits kept")
+end)
+
+test("migrate turns the legs of a v2 profile into a System", function()
+	local data: any = ProfileSchema.new()
+	data.version = 2
+	for _, owned in { data.parts, data.blueprints } do
+		owned.sys_supercapacitors = nil
+		owned.legs_biped_osric = true
+		owned.launcher_rocket_shrike = true
+	end
+	local slots = data.loadouts[1].slots
+	slots.System = nil
+	slots.Legs = "legs_biped_osric"
+	data.loadouts[2] = { name = "Build 2", slots = table.clone(slots) }
+	equal((ProfileSchema.migrate(data)), true, "ok")
+	for _, loadout in data.loadouts do
+		equal(loadout.slots.Legs, nil, "no legs")
+		equal(loadout.slots.System, "sys_supercapacitors", "a System")
+		equal(Build.validate(loadout.slots, data.parts, MechaParts), nil, "still deploys")
+	end
+	equal(data.parts.legs_biped_osric, nil, "legs gone")
+	equal(data.parts.launcher_rocket_shrike, true, "the rest kept")
 end)
 
 test("migrate refuses a profile newer than the server", function()

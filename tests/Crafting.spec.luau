@@ -31,4 +31,16 @@ test("every starter part is owned and free", function()
 	end
 end)
 
+test("a chassis brings the parts of its kit the Operator lacks", function()
+	local profile = ProfileSchema.new()
+	local id = "chassis_heavy_vardek"
+	local parts, blueprints = Crafting.grants(id, MechaParts[id], profile)
+	table.sort(parts)
+	table.sort(blueprints)
+	equal(table.concat(parts, " "), "chassis_heavy_vardek minigun_heavy_vardek sh_pulse_cannon tac_energy_shield")
+	equal(table.concat(blueprints, " "), "minigun_heavy_vardek sh_pulse_cannon tac_energy_shield")
+	parts = Crafting.grants(ID, MechaParts[ID], profile)
+	equal(table.concat(parts, " "), ID, "any other part comes alone")
+end)
+
 TestKit.finish()

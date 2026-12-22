@@ -128,7 +128,7 @@ end)
 test("the pool holds this threat and below, first what the owned chassis can carry", function()
 	local parts: { [string]: MechaParts.Part } = {
 		mine = part("Chassis", "Standard", { Tactical = { "tac_mine" } }),
-		legs = part("Legs", "Special"),
+		turbo = part("System", "Special"),
 		heavy = part("Chassis", "Chassis"),
 		tac_mine = part("Tactical", "Prototype"),
 		tac_other = part("Tactical", "Prototype"),
@@ -136,10 +136,10 @@ test("the pool holds this threat and below, first what the owned chassis can car
 	local profile = veteran()
 	profile.parts = { mine = true }
 	profile.blueprints = { mine = true }
-	equal(table.concat(Loot.pool(1, profile, parts), ","), "legs")
-	equal(table.concat(Loot.pool(2, profile, parts), ","), "heavy,legs")
-	equal(table.concat(Loot.pool(3, profile, parts), ","), "heavy,legs,tac_mine")
-	profile.blueprints = { mine = true, legs = true, heavy = true, tac_mine = true }
+	equal(table.concat(Loot.pool(1, profile, parts), ","), "turbo")
+	equal(table.concat(Loot.pool(2, profile, parts), ","), "heavy,turbo")
+	equal(table.concat(Loot.pool(3, profile, parts), ","), "heavy,tac_mine,turbo")
+	profile.blueprints = { mine = true, turbo = true, heavy = true, tac_mine = true }
 	equal(table.concat(Loot.pool(3, profile, parts), ","), "tac_other")
 end)
 

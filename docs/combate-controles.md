@@ -28,21 +28,22 @@ Siete decisiones definen el combate. RAccess17 las cerró todas el 13 de diciemb
 
 **Decidido: una variante de C**, propuesta por RAccess17.
 
-**Cerrado el 14 de diciembre con el thread de Mechas y partes, por decisión de RAccess17.** Todo parte del **chasis** (Ligero, Medio o Pesado), que fija la hitbox, la Integridad y el peso, y filtra qué Tácticos, Hombros y Núcleos puedes equipar. La mano derecha lleva el **Arma**. El antebrazo izquierdo lleva el **Táctico**, con recarga. El **Hombro** es una ranura de artillería con recarga. El torso da un pasivo a elegir. Los brazos son cosméticos y las piernas, sidegrades. Los botones de combate quedan así: Disparo, Táctico, Hombro, Dash, Salto y Núcleo (este solo aparece cuando está cargado).
+**Cerrado el 14 de diciembre con el thread de Mechas y partes, por decisión de RAccess17.** Todo parte del **chasis** (Ligero, Medio o Pesado), que fija la hitbox, la Integridad y el peso, y filtra qué Tácticos, Hombros y Núcleos puedes equipar. La mano derecha lleva el **Arma**. El antebrazo izquierdo lleva el **Táctico**, con recarga. El **Hombro** es una ranura de artillería con recarga. La ranura Sistema da una mejora con desventaja. Los brazos son cosméticos y las piernas son las del chasis (actualizado el 22 de diciembre de 2026). Los botones de combate quedan así: Disparo, Táctico, Hombro, Dash, Salto y Núcleo (este solo aparece cuando está cargado).
 
 - **Tácticos:** son exclusivos de cada chasis, tres por chasis. Los valores están en la tabla de abajo.
 - **Hombros del MVP:** Microcohetes (Ligero y Medio), Cañón de Pulso (Medio y Pesado) y Mortero (Pesado).
+  - **Mortero** (RAccess17, 22 de diciembre de 2026; valores iniciales): 3 proyectiles curvos, uno cada 0,45 s, y cada uno cae donde apunta la mira al salir, hasta 240 studs. Con la mira fija golpean el mismo punto; moviéndola se espacian para cubrir una línea. Suben unos 70 a 150 studs y vuelan entre 2 y 2,9 s, así que pasan sobre cualquier cobertura. 700 de daño cada uno en un radio de 15 studs (40 % en el borde); 22 s de recarga. La zona de caída se marca en el suelo para todos: naranja si es aliada, roja si es rival. El Repulsor los devuelve en línea recta.
 - **Vórtice:** sigue fuera del MVP; si vuelve, tendrá nombre y aspecto propios.
 
 | Chasis | Táctico | Fase | Efecto y valores iniciales | Recarga |
 | --- | --- | --- | --- | --- |
-| Ligero | Camuflaje | MVP | Activación de 0,5 s (la animación de oleada de paneles): durante ese medio segundo el Armazón sigue visible y la asistencia de apuntado sí lo apunta. Después, distorsión durante 4 s; se rompe al disparar y la asistencia lo ignora | 18 s |
+| Ligero | Camuflaje | MVP | Activación de 0,5 s (la animación de oleada de paneles): durante ese medio segundo el Armazón sigue visible y la asistencia de apuntado sí lo apunta. Después, distorsión durante 4 s; se rompe al presionar disparo o usar el Hombro. A más de 60 studs lo ignoran la asistencia, la fijación de los Microcohetes, los cohetes guiados que ya venían, los bots y los drones; más cerca no esconde nada. Con el gatillo apretado no se activa. El Arma sigue en la mano y se puede correr y hacer dash | 18 s |
 | Ligero | Pulso de escaneo | F2 | Revela enemigos en 120 studs durante 3 s para todo el equipo | 20 s |
 | Ligero | Blink | F3 | Teletransporte de hasta 40 studs en línea de vista. Deja una estela del color del equipo, visible 4 s para todos. Sin invulnerabilidad. El servidor valida el destino (línea de vista y sin atravesar geometría) | 22 s |
 | Medio | Repulsor | MVP | Cono de 25 studs: empuja y desvía proyectiles del servidor durante 0,7 s, con un impulso propio hacia atrás | 12 s |
 | Medio | Pulso EMP | F2 | Radio de 30 studs: ralentiza un 30 % y bloquea el Táctico enemigo durante 3 s | 20 s |
 | Medio | Dron dirigido | F3 | Apuntas a un aliado (cono de 10°, hasta 80 studs) y pulsas; el dron vuela hasta él y repara el 20 % de su Integridad en 6 s. Sin objetivo, o con doble pulsación, vuelve y te repara a ti. Se puede derribar (vida igual al 15 % de la Integridad del Medio) | 25 s desde que termina o lo derriban |
-| Pesado | Escudo de Placa | MVP | Escudo frontal mientras lo mantienes, 6 s como máximo; absorbe hasta el 30 % de la Integridad del Pesado | 10 s desde que se agota o se suelta |
+| Pesado | Escudo de Energía | MVP | Escudo frontal mientras lo mantienes, 6 s como máximo; absorbe hasta el 30 % de la Integridad del Pesado y se rompe. Es una caja real de 26 × 21 studs delante del Armazón, más ancha que sus hombros: lo que la cruza se detiene, pero los pies y los costados quedan libres, y un cohete al piso daña por debajo. Mientras está arriba no se dispara el Arma ni se corre; sí se camina y se hace dash | 10 s desde que se agota o se suelta |
 | Pesado | Barrera | F2 | Muro de 20 × 12 studs que dura 8 s o hasta que lo destruyen | 22 s |
 | Pesado | Embestida | F2 | Carga de 25 studs en 0,6 s; empuja 15 studs y derriba 0,8 s a quien golpea; se detiene contra paredes | 16 s |
 
@@ -118,15 +119,15 @@ Al hacer dash mientras corres, el Armazón se impulsa 1,7 veces más lejos. Para
 
 ## Movimiento del Armazón
 
-Las piernas deciden cómo te mueves: son la parte que más cambia la forma de jugar. Los valores son puntos de partida para afinar en la Fase 0, pensados para un Armazón de unos 18 a 22 studs de alto (la escala exacta la fija el thread de Mechas y partes).
+El chasis decide cómo te mueves (RAccess17, 22 de diciembre de 2026): cada uno trae sus propias piernas, que ya no se eligen aparte. Los valores son puntos de partida para afinar en playtests y viven en `Data/Locomotion`.
 
-| Piernas | Caminar (studs/s) | Correr (studs/s) | Dash | Salto | Identidad |
-| --- | --- | --- | --- | --- | --- |
-| Bípedas | 24 (referencia) | 32 | 2 cargas, 24 studs, recarga 4 s por carga | 8 studs de alto | Equilibrio, la opción por defecto |
-| Digitígradas | 29 (×1,2) | 38 | 3 cargas, 18 studs, recarga 3 s | 12 studs de alto | Movilidad y flanqueo, menos estabilidad al disparar |
-| Reforzadas | 20 (×0,85) | 26 | 1 carga, 24 studs, recarga 5 s | 5 studs de alto | Más Carga y Estabilidad alta al disparar |
+| Chasis | Caminar (studs/s) | Correr (studs/s) | Dash | Salto | Carga | Identidad |
+| --- | --- | --- | --- | --- | --- | --- |
+| Ligero | 29 | 38 | 3 cargas, 18 studs, recarga 3 s por carga | 12 studs | 59 | Movilidad y flanqueo |
+| Medio | 24 (referencia) | 32 | 2 cargas, 24 studs, recarga 4 s | 8 studs | 70 | Equilibrio |
+| Pesado | 20 | 26 | 1 carga, 24 studs, recarga 5 s | 5 studs | 100 | Aguantar |
 
-Cada tipo de pierna se escala al tamaño del chasis. El chasis aplica además un multiplicador a la velocidad y la recarga del dash; como punto de partida: Ligero ×1,15, Medio ×1 y Pesado ×0,85. Los valores finales los fija la spec de Mechas y partes. Las orugas quedan descartadas por estética; su papel lo cubren las piernas Reforzadas.
+El Sistema Motor Turbo suma una carga y alarga la recarga ([Sistemas](mechas-y-partes.md#sistemas)). Las orugas quedan descartadas por estética.
 
 Reglas comunes:
 
@@ -134,7 +135,7 @@ Reglas comunes:
 - **Peso.** Aceleración de 0 a velocidad de caminar en 0,35 s y frenado en 0,25 s; el Armazón nunca arranca ni para en seco.
 - **Correr.** Mantienes el botón (en móvil, el joystick al borde) y el Armazón alcanza la velocidad de carrera en 1 s, en curva: arranca despacio, empuja a mitad y se asienta al llegar (pedido por RAccess17 el 21 de diciembre de 2026 para dar más peso; antes 0,5 s lineal; `Locomotion.RUN_ACCELERATION_TIME` y `RUN_RAMP_EDGE`). Como el dash en carrera pide 0,5 s a velocidad máxima, ahora está disponible 1,5 s después de empezar a correr desde el paso. Mientras corres, el Arma va baja y no dispara. Al soltar o disparar, volver a apuntar tarda 0,3 s. El Táctico y el Hombro sí se pueden usar. Implementado en la simulación (`Weapon.lowered` y `Weapon.aimIn`): correr, el dash en carrera y su estabilización bajan el Arma y el gatillo no hace nada; al terminar, el Arma tarda 0,3 s en poder disparar. Recargar sí se puede. En un dash normal el Arma sigue arriba y dispara. Apretar el gatillo corta la carrera (`Movement.runs`; decidido por RAccess17 el 14 de diciembre de 2026): el Armazón baja a velocidad de paso y dispara tras los 0,3 s de volver a apuntar; al soltar el gatillo con el botón de correr apretado, vuelve a correr.
 - **Dash.** Dura 0,3 s, en cualquier dirección relativa a la cámara, en el suelo o en el aire. Da 0,1 s de reducción de daño del 50 % para premiar esquivar a tiempo.
-- **Dash en carrera.** Si llevas al menos 0,5 s corriendo a toda velocidad, el dash recorre 1,7 veces más (unos 40 studs en bípedas) en 0,45 s y solo hacia delante o en diagonal. Al terminar llega la estabilización de C7: 0,6 s sin disparar ni usar el Táctico, con la cámara al 50 %.
+- **Dash en carrera.** Si llevas al menos 0,5 s corriendo a toda velocidad, el dash recorre 1,7 veces más (unos 40 studs con el Medio) en 0,45 s y solo hacia delante o en diagonal. Al terminar llega la estabilización de C7: 0,6 s sin disparar ni usar el Táctico, con la cámara al 50 %.
 - **Salto sin planeo.** Un salto corto que sirve para superar obstáculos, no para ganar altura en combate. Los mapas no necesitan diseño vertical. Al aterrizar desde alto hay sacudida de cámara y polvo, sin daño por caída. Un solo salto: solo se salta de pie sobre el suelo (a la altura de pie, sin caer ni subir; `Movement.canJump`). Antes el sensor de suelo veía el piso durante toda la caída y una segunda pulsación en el aire volvía a saltar (encontrado por RAccess17 el 17 de diciembre de 2026).
 - **Giro.** Las piernas siguen a la cámara con retraso (360°/s, menos en el chasis Pesado); en primera persona se nota en el sonido y la vibración de la cabina.
 - **Escalones.** Puede subir desniveles de hasta 4 studs sin saltar, para que el mapa no frene a un mecha.
@@ -162,11 +163,12 @@ Cada ranura aporta algo distinto al combate. La mano derecha lleva el Arma, el a
 | Familia | Registro | Munición | Papel |
 | --- | --- | --- | --- |
 | Ametralladora | Instantáneo | Calor: se sobrecalienta si no sueltas | Daño constante a media distancia |
-| Escopeta de placas | Instantáneo, 8 perdigones | Cargador de 4, recarga 2,5 s | Ráfaga brutal a corta distancia |
-| Cañón de riel | Instantáneo, carga de 0,8 s | Calor | Precisión a larga distancia |
+| Minigun | Instantáneo, 0,7 s de giro antes de disparar | Cargador de 120, recarga 4,5 s | Fuego sostenido de cerca |
+| Escopeta de doble cañón (antes Escopeta de placas) | Instantáneo, 10 perdigones | 2 tiros, recarga 2 s | Ráfaga brutal a corta distancia |
+| Cañón de riel | Instantáneo, de carga; sin cargar, daño minúsculo. Presionar disparo rompe el Camuflaje | Cargador de menos de 5, recarga lenta (RAccess17, 22 de diciembre de 2026) | Precisión a larga distancia |
 | Lanzacohetes | Proyectil en servidor | Cargador de 6 | Daño de área, castiga a quien no se mueve |
 
-**Armas del MVP (consolidado):** la lista de piezas de [mechas-y-partes.md](mechas-y-partes.md) manda. Rifle de Asalto = instantáneo con cargador (daño constante a media distancia); Escopeta Pesada = la Escopeta de placas de esta tabla; Lanzacohetes = igual. La Ametralladora de calor y el Cañón de riel quedan para la Fase 2 o después, y con ellas llega el sistema de calor (un arma sobrecalentada se bloquea 2 s). En el MVP todas las armas usan cargador.
+**Armas del MVP (consolidado):** la lista de piezas de [mechas-y-partes.md](mechas-y-partes.md) manda. Rifle de Asalto = instantáneo con cargador (daño constante a media distancia); la Escopeta Pesada pasó a ser la Escopeta de doble cañón del Ligero; Lanzacohetes = igual. La Ametralladora de calor y el Cañón de riel quedan para la Fase 2 o después, y con ellas llega el sistema de calor (un arma sobrecalentada se bloquea 2 s). En el MVP todas las armas usan cargador. Cada Arma es exclusiva de un chasis ([lista](mechas-y-partes.md#armas-por-chasis)).
 
 ### Daño
 
@@ -202,7 +204,7 @@ Reglas:
 - **Táctico (antebrazo izquierdo).** Habilidad activa con recarga de 10 a 20 s. El chasis decide cuáles puedes equipar.
 - **Hombro (artillería).** Segunda habilidad activa con recarga de 15 a 30 s: salva de misiles, mortero o humo. También la filtra el chasis. Los misiles y el mortero son proyectiles simulados en el servidor.
 - **Núcleo (Fase 3).** Una barra que se llena al hacer y recibir daño. Al llenarse, activa una habilidad fuerte durante 8 a 10 s. Se elige entre los Núcleos de tu chasis. Toma el principio de Titanfall con nombre y efectos propios.
-- **Torso.** Un pasivo a elegir entre 2 por chasis; no ocupa botón.
+- **Torso.** Sin pasivos: los reemplaza la ranura Sistema, que no ocupa botón.
 - **Camuflaje (Táctico del Ligero).** Mientras está activo, la asistencia de apuntado ignora al objetivo y el modelo se ve como una distorsión, no invisible del todo. Los impactos se validan igual. Hay un límite: un tramposo puede ver su posición real, porque el cliente la recibe para dibujar la distorsión. Por eso dura poco (unos 4 s) y se rompe al disparar.
 
 ### Despliegue y destrucción
@@ -249,7 +251,7 @@ Los Ajustes (Fase 2) cuentan en PvP, así que cada uno debe ser un intercambio: 
 | Recarga del Táctico | ±15 % | Duración o fuerza del Táctico |  |
 | Proyectiles del Hombro | ±1 proyectil, como máximo un 20 % del total | Recarga del Hombro (+15 % a +20 %) o daño por proyectil | El daño total por salva no sube más del 5 % |
 | Recarga del Hombro | ±20 % | Proyectiles o radio |  |
-| Velocidad de movimiento | ±8 % | Recarga del dash o Integridad | Las cargas de dash nunca cambian con Ajustes |
+| Velocidad de movimiento | ±8 % | Recarga del dash o Integridad | Las cargas de dash nunca cambian con Ajustes (sí con el Sistema Motor Turbo) |
 
 Reglas que el balance comprueba automáticamente:
 

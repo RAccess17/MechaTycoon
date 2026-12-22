@@ -22,6 +22,7 @@ local MechaParts = require("../Data/MechaParts")
 local Movement = require("../Logic/Movement")
 local Pilots = require("../Pilots")
 local ShotGroups = require("./ShotGroups")
+local Systems = require("../Data/Systems")
 local Weapon = require("../Logic/Weapon")
 local WeaponPoses = require("../Data/WeaponPoses")
 local Weapons = require("../Data/Weapons")
@@ -33,7 +34,7 @@ local FrameSimulation = {}
 -- Attribute names on the Root part (short, well under the 64-attribute limit).
 FrameSimulation.Attr = table.freeze({
 	-- Set by the server when the Frame is built
-	Legs = "Legs", -- part id
+	System = "System", -- part id; none with the slot empty
 	Chassis = "Chassis", -- part id
 	Weight = "Weight",
 	Weapon = "Weapon", -- part id
@@ -58,6 +59,7 @@ FrameSimulation.Attr = table.freeze({
 	Ammo = "Ammo",
 	FireCd = "FireCd", -- seconds until the next shot may fire
 	Reload = "Reload", -- seconds of reload left
+	Spin = "Spin", -- 0 to 1, a rotary weapon's barrels (Weapon.State)
 	Shots = "Shots", -- shots fired since deploy; also the shot's id and spread seed
 	AimPitch = "AimPitch", -- radians, up positive: the pilot's vertical aim, for the body's pose
 	ReloadWas = "ReloadWas",
@@ -69,6 +71,7 @@ FrameSimulation.Attr = table.freeze({
 	TacLeft = "TacLeft", -- seconds it still acts, the left arm up
 	TacUses = "TacUses", -- times used since deploy; also the use's id
 	TacWas = "TacWas",
+	Cloak = "Cloak", -- seconds its camouflage still lasts, its rise included
 	ShoCd = "ShoCd",
 	ShoCharge = "ShoCharge", -- seconds until a charging one fires
 	ShoLeft = "ShoLeft", -- seconds the launcher still stays out after firing
@@ -84,6 +87,9 @@ FrameSimulation.Attr = table.freeze({
 })
 local Attr = FrameSimulation.Attr
 
+-- On the pilot, written by the server (CombatService): what its energy shield still takes. At 0 it is
+-- broken and comes down.
+FrameSimulation.GUARD = "Guard"
 FrameSimulation.NO_COOLDOWN = "DevNoCooldown" -- on the pilot, development room only
 
 local MIN_SPEED = 0.05
@@ -160,6 +166,38 @@ function FrameSimulation.tacticalBusy(root: BasePart): boolean
 	return number(root, Attr.TacLeft) > 0
 end
 
+-- The camouflage this Frame carries, whether it is up now, risen, and whether it hides the Frame from
+-- `from`: up close it hides nothing.
+function FrameSimulation.cloakOf(root: BasePart): Abilities.Cloak?
+	local ability = Abilities[root:GetAttribute(Attr.Tactical) :: string]
+	return ability and ability.cloak
+end
+
+function FrameSimulation.cloaked(root: BasePart): boolean
+	local left = number(root, Attr.Cloak)
+	local cloak = FrameSimulation.cloakOf(root)
+	return cloak ~= nil and left > 0 and left <= cloak.time
+end
+
+function FrameSimulation.hides(root: BasePart, from: Vector3): boolean
+	local cloak = FrameSimulation.cloakOf(root)
+	return cloak ~= nil and FrameSimulation.cloaked(root) and (root.Position - from).Magnitude > cloak.reach
+end
+
+-- The energy shield this Frame carries, whether it is up now, and where it stands when it is.
+function FrameSimulation.guardOf(root: BasePart): Abilities.Guard?
+	local ability = Abilities[root:GetAttribute(Attr.Tactical) :: string]
+	return ability and ability.guard
+end
+
+function FrameSimulation.guarding(root: BasePart): boolean
+	return FrameSimulation.tacticalBusy(root) and FrameSimulation.guardOf(root) ~= nil
+end
+
+function FrameSimulation.guardFrame(root: CFrame, guard: Abilities.Guard): CFrame
+	return root * CFrame.new(0, guard.up, -guard.ahead)
+end
+
 function FrameSimulation.shoulderBusy(root: BasePart): boolean
 	return number(root, Attr.ShoCharge) > 0 or number(root, Attr.ShoLeft) > 0
 end
@@ -181,18 +219,22 @@ function FrameSimulation.weaponCarried(root: BasePart): boolean
 	)
 end
 
+-- What a Frame's System changes (Data/Systems).
+function FrameSimulation.systemOf(root: BasePart): Systems.Effects
+	return Systems.of(root:GetAttribute(Attr.System))
+end
+
 -- Final movement stats for a Frame, from the part ids and weight the server wrote.
 function FrameSimulation.statsFor(root: BasePart): Movement.Stats?
-	local legs = MechaParts[root:GetAttribute(Attr.Legs) :: string]
 	local chassis = MechaParts[root:GetAttribute(Attr.Chassis) :: string]
 	local weight = root:GetAttribute(Attr.Weight)
-	if legs == nil or chassis == nil or legs.legsType == nil or chassis.chassisClass == nil then
+	if chassis == nil or chassis.chassisClass == nil then
 		return nil
 	end
 	if type(weight) ~= "number" then
 		return nil
 	end
-	return Movement.stats(Locomotion.Legs[legs.legsType], Locomotion.Chassis[chassis.chassisClass], weight)
+	return Movement.stats(Locomotion.Chassis[chassis.chassisClass], weight, FrameSimulation.systemOf(root))
 end
 
 local function flat(vector: Vector3): Vector3
@@ -244,6 +286,12 @@ function FrameSimulation.shotRay(root: BasePart, look: CFrame, shot: number, spr
 	return origin, direction
 end
 
+-- The ray of a shotgun's pellet, off its shot's `direction`.
+function FrameSimulation.pelletRay(direction: Vector3, shot: number, index: number, count: number, spread: number)
+	local yaw, pitch = Weapon.pelletOffset(shot, index, count, spread)
+	return (CFrame.lookAlong(Vector3.zero, direction) * CFrame.Angles(pitch, yaw, 0)).LookVector
+end
+
 local function stepWeapon(
 	player: Pilot,
 	frame: FrameParts,
@@ -270,15 +318,19 @@ local function stepWeapon(
 		ammo = number(root, Attr.Ammo),
 		cooldown = number(root, Attr.FireCd),
 		reload = number(root, Attr.Reload),
+		spin = if weapon.spin then number(root, Attr.Spin) else nil,
 	}, weapon, not down and aimIn <= 0 and CombatInputs.isDown(context, "Fire"), reloadPressed, dt)
 	root:SetAttribute(Attr.Ammo, state.ammo)
 	root:SetAttribute(Attr.FireCd, state.cooldown)
 	root:SetAttribute(Attr.Reload, state.reload)
+	if state.spin then
+		root:SetAttribute(Attr.Spin, state.spin)
+	end
 	if fired then
 		local shot = (number(root, Attr.Shots) + 1) % SHOT_ID_RANGE
 		root:SetAttribute(Attr.Shots, shot)
 		if shotListener then
-			local origin, direction = FrameSimulation.shotRay(root, look, shot, weapon.spread)
+			local origin, direction = FrameSimulation.shotRay(root, look, shot, Weapon.aimSpread(weapon))
 			shotListener(player, shot, origin, direction)
 		end
 	end
@@ -332,6 +384,9 @@ local function stepAbility(
 	local charge = if names.charge then number(root, names.charge) else 0
 	local state, acted =
 		Ability.step({ cooldown = number(root, names.cooldown), charge = charge }, ability, pressed, locked, dt)
+	if acted then
+		state.cooldown *= FrameSimulation.systemOf(root).cooldown
+	end
 	-- In the development room a pilot may ask for no recharges (ZoneService).
 	root:SetAttribute(
 		names.cooldown,
@@ -354,6 +409,28 @@ end
 local TACTICAL_NAMES: AbilityNames = { was = Attr.TacWas, cooldown = Attr.TacCd, uses = Attr.TacUses }
 local SHOULDER_NAMES: AbilityNames =
 	{ was = Attr.ShoWas, cooldown = Attr.ShoCd, charge = Attr.ShoCharge, uses = Attr.ShoUses }
+
+-- An energy shield stays up while its button is down, its time lasts and it is not broken. Its cooldown
+-- waits, full, until it ends.
+local function stepGuard(player: Pilot, root: BasePart, context: Instance | CombatInputs.Virtual, locked: boolean)
+	local ability = Abilities[root:GetAttribute(Attr.Tactical) :: string]
+	local guard = ability and ability.guard
+	local left = number(root, Attr.TacLeft)
+	if ability == nil or guard == nil or left <= 0 then
+		return
+	end
+	local held = not locked and CombatInputs.isDown(context, "Tactical")
+	local broken = player:GetAttribute(FrameSimulation.GUARD) == 0
+	if broken or (not held and ability.hold - left >= guard.least) then
+		root:SetAttribute(Attr.TacLeft, 0)
+	end
+	root:SetAttribute(
+		Attr.TacCd,
+		if player:GetAttribute(FrameSimulation.NO_COOLDOWN) == true
+			then 0
+			else ability.cooldown * FrameSimulation.systemOf(root).cooldown
+	)
+end
 
 local function stepFrame(player: Pilot, frame: FrameParts, dt: number)
 	local root = frame.root
@@ -386,7 +463,8 @@ local function stepFrame(player: Pilot, frame: FrameParts, dt: number)
 	if locked then
 		move = Vector2.zero
 	end
-	local runHeld = not locked and CombatInputs.isDown(context, "Run")
+	-- Behind its shield a Frame only walks (and dashes).
+	local runHeld = not locked and not FrameSimulation.guarding(root) and CombatInputs.isDown(context, "Run")
 	local triggerHeld = not locked and CombatInputs.isDown(context, "Fire")
 	local dashDown = not locked and CombatInputs.isDown(context, "Dash")
 	local jumpDown = not locked and CombatInputs.isDown(context, "Jump")
@@ -467,10 +545,14 @@ local function stepFrame(player: Pilot, frame: FrameParts, dt: number)
 	-- The Tactical waits out the stabilization after a run-dash (C7); the Shoulder does not.
 	root:SetAttribute(Attr.TacLeft, math.max(0, number(root, Attr.TacLeft) - dt))
 	root:SetAttribute(Attr.ShoLeft, math.max(0, number(root, Attr.ShoLeft) - dt))
-	local tactical = stepAbility(player, root, context, "Tactical", TACTICAL_NAMES, locked, stabilize > 0, dt)
+	local cloak = FrameSimulation.cloakOf(root)
+	-- With the trigger down a camouflage would break as it starts: the press does nothing.
+	local barred = stabilize > 0 or (cloak ~= nil and triggerHeld)
+	local tactical = stepAbility(player, root, context, "Tactical", TACTICAL_NAMES, locked, barred, dt)
 	if tactical then
 		root:SetAttribute(Attr.TacLeft, tactical.hold)
 	end
+	stepGuard(player, root, context, locked)
 	local repulse = tactical and tactical.repulse
 	if repulse then
 		FrameSimulation.shove(root, -forward, repulse.recoil.distance, repulse.recoil.time)
@@ -478,6 +560,15 @@ local function stepFrame(player: Pilot, frame: FrameParts, dt: number)
 	local shoulder = stepAbility(player, root, context, "Shoulder", SHOULDER_NAMES, locked, false, dt)
 	if shoulder then
 		root:SetAttribute(Attr.ShoLeft, shoulder.hold)
+	end
+	if cloak then
+		local left = math.max(0, number(root, Attr.Cloak) - dt)
+		if tactical then
+			left = cloak.rise + cloak.time
+		elseif locked or triggerHeld or shoulder or number(root, Attr.ShoCharge) > 0 then
+			left = 0
+		end
+		root:SetAttribute(Attr.Cloak, left)
 	end
 	local shove = stepShove(root, dt)
 

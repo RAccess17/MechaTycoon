@@ -12,6 +12,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
+local CloakFxController = require(script.Parent.CloakFxController)
 local CombatFeedback = require(script.Parent.Parent.UI.State.CombatFeedback)
 local Destruction = require(ReplicatedStorage.Shared.Data.Destruction)
 local FrameBudget = require(script.Parent.Parent.FrameBudget)
@@ -166,6 +167,7 @@ local LEG_PIECES = {
 	PelvisShell = "Pelvis",
 }
 local function groups(frame: Model): { [string]: { BasePart } }
+	CloakFxController.reveal(frame)
 	local found: { [string]: { BasePart } } = {}
 	local function add(key: string, container: Instance)
 		local list = found[key] or {}

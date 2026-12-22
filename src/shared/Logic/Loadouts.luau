@@ -33,7 +33,6 @@ function Loadouts.select(profile: ProfileSchema.Profile, index: number): string?
 		profile.loadouts[index] = {
 			name = `Build {index}`,
 			slots = table.clone(active.slots),
-			torsoPassive = active.torsoPassive,
 			adjustmentsBySlot = table.clone(active.adjustmentsBySlot),
 			cosmetic = table.clone(active.cosmetic),
 			paint = table.clone(active.paint),

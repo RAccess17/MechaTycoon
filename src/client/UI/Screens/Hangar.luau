@@ -27,7 +27,10 @@ local ProfileState = require(script.Parent.Parent.State.ProfileState)
 local React = require(ReplicatedStorage.Packages.React)
 local ReactorMeter = require(script.Parent.Parent.Components.ReactorMeter)
 local Screen = require(script.Parent.Parent.Components.Screen)
+local Shield = require(ReplicatedStorage.Shared.Logic.Shield)
+local ShieldData = require(ReplicatedStorage.Shared.Data.Shield)
 local Shortcut = require(script.Parent.Parent.Components.Shortcut)
+local Systems = require(ReplicatedStorage.Shared.Data.Systems)
 local Themes = require(script.Parent.Parent.Styles.Themes)
 local Tokens = require(script.Parent.Parent.Styles.Tokens)
 local Tuning = require(ReplicatedStorage.Shared.Data.HangarTuning)
@@ -42,6 +45,7 @@ export type Props = {
 	pending: boolean, -- waiting for the server's answer
 	onCraft: (partId: string) -> (),
 	onMount: (partId: string) -> (),
+	onUnmount: (slot: string) -> (), -- of an optional slot
 	onSelect: (loadout: number) -> (), -- the number after the last makes a new one
 	onBuySlot: (loadout: number) -> (),
 	onPaint: (zone: string, color: number) -> (),
@@ -72,8 +76,8 @@ local SLOTS = {
 	{ id = "Shoulder", name = "HOMBRO" },
 	{ id = "Chassis", name = "CHASIS" },
 	{ id = "Tactical", name = "TÁCTICO" },
-	{ id = "Legs", name = "PIERNAS" },
 	{ id = "Weapon", name = "ARMA" },
+	{ id = "System", name = "SISTEMA" },
 }
 local ZONES: { [string]: string } =
 	{ Primario = "PRIMARIO", Secundario = "SECUNDARIO", Acento = "ACENTO", Luz = "LUCES" }
@@ -111,12 +115,12 @@ end
 
 -- How a Frame with these parts moves, or nil if they do not make one.
 local function movement(slots: Build.Slots): Movement.Stats?
-	local legs, chassis = MechaParts[slots.Legs], MechaParts[slots.Chassis]
-	if legs == nil or chassis == nil or legs.legsType == nil or chassis.chassisClass == nil then
+	local chassis = MechaParts[slots.Chassis]
+	if chassis == nil or chassis.chassisClass == nil then
 		return nil
 	end
 	local weight = Build.totals(slots, MechaParts).weight
-	return Movement.stats(Locomotion.Legs[legs.legsType], Locomotion.Chassis[chassis.chassisClass], weight)
+	return Movement.stats(Locomotion.Chassis[chassis.chassisClass], weight, Systems.of(slots.System))
 end
 
 -- A statistic now and with the part: the arrow says which way it goes, the color whether it is good.
@@ -163,10 +167,15 @@ local function column(gap: number)
 	return e("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, gap) })
 end
 
-local function partsOf(slot: string): { string }
+-- The parts of a slot, only those the mounted chassis can carry where its catalog says which.
+local function partsOf(slot: string, profile: ProfileState.Profile): { string }
+	local chassis = MechaParts[loadoutOf(profile).slots.Chassis]
+	local catalog = if table.find(BuildRules.CHASSIS_FILTERED_SLOTS, slot)
+		then (chassis and chassis.allowed or {})[slot] or {}
+		else nil
 	local ids: { string } = {}
 	for partId, part in MechaParts do
-		if part.slot == slot then
+		if part.slot == slot and (catalog == nil or table.find(catalog, partId)) then
 			table.insert(ids, partId)
 		end
 	end
@@ -176,7 +185,7 @@ end
 
 -- A part of the slot ready to fabricate, if any: what an Operator most likely came for.
 local function craftable(slot: string, profile: ProfileState.Profile): string?
-	for _, partId in partsOf(slot) do
+	for _, partId in partsOf(slot, profile) do
 		if Crafting.status(partId, MechaParts[partId], profile) == "Craftable" then
 			return partId
 		end
@@ -215,7 +224,7 @@ local function action(props: Props, partId: string)
 			merged[key] = value
 		end
 		-- A new button for each state, so a hold never carries over from FABRICAR to MONTAR.
-		merged.key = partId .. status
+		merged.key = partId .. status .. (merged.text or "")
 		return e(Button, merged)
 	end
 	if props.pending then
@@ -236,10 +245,18 @@ local function action(props: Props, partId: string)
 	elseif status == "Locked" then
 		return button({ text = `PLANO EN AMENAZA {THREATS[Economy.THREAT[part.rarity]] or "I"}`, disabled = true })
 	elseif loadoutOf(profile).slots[part.slot] == partId then
+		if table.find(BuildRules.OPTIONAL_SLOTS, part.slot) then
+			return button({
+				text = "QUITAR",
+				primary = false,
+				onAction = function()
+					props.onUnmount(part.slot)
+				end,
+			})
+		end
 		return button({ text = "MONTADA", disabled = true })
 	end
-	local slots = table.clone(loadoutOf(profile).slots)
-	slots[part.slot] = partId
+	local slots = Build.mount(loadoutOf(profile).slots, partId, MechaParts)
 	if Build.validate(slots, profile.parts, MechaParts) then
 		return button({ text = "NO CABE EN TU BUILD", disabled = true })
 	end
@@ -257,8 +274,7 @@ local function slotBody(props: Props, slot: string, partId: string, choose: (str
 	local profile = props.profile
 	local part = MechaParts[partId]
 	local now = loadoutOf(profile).slots
-	local new = table.clone(now)
-	new[slot] = partId
+	local new = Build.mount(now, partId, MechaParts)
 	local before, after = Build.totals(now, MechaParts), Build.totals(new, MechaParts)
 	local rows: { [string]: any } = { Layout = column(space.s8) }
 	local order = 0
@@ -266,7 +282,7 @@ local function slotBody(props: Props, slot: string, partId: string, choose: (str
 		order += 1
 		return order
 	end
-	for _, id in partsOf(slot) do
+	for _, id in partsOf(slot, profile) do
 		local status = Crafting.status(id, MechaParts[id], profile)
 		rows[id] = row(nextOrder(), id == partId, function()
 			choose(id)
@@ -276,6 +292,17 @@ local function slotBody(props: Props, slot: string, partId: string, choose: (str
 		})
 	end
 	rows.Trait = label(nextOrder(), "Body", part.trait)
+	-- A chassis also changes what it cannot carry.
+	local swaps: { string } = {}
+	for _, other in SLOTS do
+		if other.id ~= slot and new[other.id] ~= now[other.id] then
+			local swapped = MechaParts[new[other.id]]
+			table.insert(swaps, `{other.name}: {if swapped then swapped.displayName else "VACÍO"}`)
+		end
+	end
+	if #swaps > 0 then
+		rows.Swaps = label(nextOrder(), "Tag", `TAMBIÉN CAMBIA · {table.concat(swaps, " · ")}`)
+	end
 	rows.Rule = e("Frame", { [React.Tag] = "Line", LayoutOrder = nextOrder(), Size = UDim2.new(1, 0, 0, 1) })
 	local function stat(name: string, old: number, value: number, lowerIsBetter: boolean, unit: string)
 		rows[name] = comparison(nextOrder(), name, old, value, lowerIsBetter, unit)
@@ -286,10 +313,22 @@ local function slotBody(props: Props, slot: string, partId: string, choose: (str
 		local function blast(of: Weapons.Weapon): number
 			return if of.rocket then of.rocket.radius else 0
 		end
-		stat("DAÑO POR DISPARO", mounted.damage, weapon.damage, false, "")
+		stat(
+			"DAÑO POR DISPARO",
+			mounted.damage * (mounted.pellets or 1),
+			weapon.damage * (weapon.pellets or 1),
+			false,
+			""
+		)
 		stat("CADENCIA", mounted.fireRate, weapon.fireRate, false, " /s")
 		stat("CARGADOR", mounted.magazine, weapon.magazine, false, "")
 		stat("RADIO DE EXPLOSIÓN", blast(mounted), blast(weapon), false, " st")
+		if mounted.spin or weapon.spin then
+			local function windup(of: Weapons.Weapon): number
+				return if of.spin then of.spin.up else 0
+			end
+			stat("ESPERA DEL GIRO", windup(mounted), windup(weapon), true, " s")
+		end
 	end
 	-- So does an ability: 0 where one of the two has no such thing.
 	local worn, shown = Abilities[now[slot]], Abilities[partId]
@@ -318,7 +357,8 @@ local function slotBody(props: Props, slot: string, partId: string, choose: (str
 			end)
 			stat("RADIO DE EXPLOSIÓN", a, b, false, " st")
 			a, b = both(function(s)
-				return s.projectile.range
+				local arc = s.projectile.arc
+				return if arc then arc.reach else s.projectile.range
 			end)
 			stat("ALCANCE", a, b, false, " st")
 		end
@@ -328,20 +368,35 @@ local function slotBody(props: Props, slot: string, partId: string, choose: (str
 		end
 	end
 	local oldChassis, newChassis = MechaParts[now.Chassis], MechaParts[new.Chassis]
-	local oldLegs, newLegs = MechaParts[now.Legs], MechaParts[new.Legs]
 	local old, moved = movement(now), movement(new)
-	if oldChassis and newChassis and oldLegs and newLegs and old and moved then
-		stat("INTEGRIDAD", oldChassis.integrity or 0, newChassis.integrity or 0, false, "")
+	if oldChassis and newChassis and old and moved then
+		local oldSystem, newSystem = Systems.of(now.System), Systems.of(new.System)
+		local oldShield, oldHull = Shield.split(oldChassis.integrity or 0, ShieldData.SHARE, oldSystem.shield)
+		local newShield, newHull = Shield.split(newChassis.integrity or 0, ShieldData.SHARE, newSystem.shield)
+		stat("INTEGRIDAD", oldShield + oldHull, newShield + newHull, false, "")
+		if slot == "System" or slot == "Chassis" then
+			local delay = ShieldData.DELAY
+			stat("ESCUDO", oldShield, newShield, false, "")
+			stat("ESPERA DEL ESCUDO", delay * oldSystem.shieldDelay, delay * newSystem.shieldDelay, true, " s")
+		end
+		local tactical, shoulder = Abilities[now.Tactical], Abilities[now.Shoulder]
+		if slot == "System" and tactical and shoulder then
+			local a, b = oldSystem.cooldown, newSystem.cooldown
+			stat("RECARGA DEL TÁCTICO", tactical.cooldown * a, tactical.cooldown * b, true, " s")
+			stat("RECARGA DEL HOMBRO", shoulder.cooldown * a, shoulder.cooldown * b, true, " s")
+		end
 		stat("VELOCIDAD", old.walkSpeed, moved.walkSpeed, false, " st/s")
 		stat("CARRERA", old.runSpeed, moved.runSpeed, false, " st/s")
 		stat("CARGAS DE DASH", old.dashCharges, moved.dashCharges, false, "")
 		stat("RECARGA DE DASH", old.dashRecharge, moved.dashRecharge, true, " s")
-		local carry = if newLegs.legsType then Locomotion.Legs[newLegs.legsType].carryCapacity else 0
+		local class = newChassis.chassisClass
+		local carry = if class then Locomotion.Chassis[class].carryCapacity else 0
 		stat(`PESO (CARGA {carry})`, before.weight, after.weight, true, "")
 	end
 	local foot = ROW_HEIGHT + space.s32 + space.s8 * 2
 	return {
 		Info = e("ScrollingFrame", {
+			Selectable = false, -- its buttons are: never the stock selection box around the list
 			Size = UDim2.new(1, 0, 1, -foot),
 			CanvasSize = UDim2.new(),
 			AutomaticCanvasSize = Enum.AutomaticSize.Y,
@@ -433,6 +488,7 @@ local function paintBody(props: Props, zone: string, chooseZone: (string) -> ())
 	end
 	return {
 		Info = e("ScrollingFrame", {
+			Selectable = false, -- its buttons are: never the stock selection box around the list
 			Size = UDim2.fromScale(1, 1),
 			CanvasSize = UDim2.new(),
 			AutomaticCanvasSize = Enum.AutomaticSize.Y,
@@ -593,11 +649,12 @@ local function Layout(props: Props & { screen: Vector2, top: number })
 	local drag = React.useRef(nil :: { input: InputObject, x: number, moved: number }?)
 
 	local worn = loadoutOf(profile)
-	local partId = (if picked.active == profile.active then picked.part else nil) or worn.slots[section]
-	local slots = table.clone(worn.slots)
-	if section ~= PAINT and partId then
-		slots[section] = partId
-	end
+	local viewed = (if picked.active == profile.active then picked.part else nil) or worn.slots[section]
+	-- An empty slot shows its first part in the panel, and nothing on the Frame until it is picked.
+	local partId = viewed or partsOf(section, profile)[1]
+	local slots = if section ~= PAINT and viewed
+		then Build.mount(worn.slots, viewed, MechaParts)
+		else table.clone(worn.slots)
 	React.useEffect(function()
 		props.onView(slots, worn.paint)
 		props.onMark(section, hovered)
@@ -724,6 +781,7 @@ local function Layout(props: Props & { screen: Vector2, top: number })
 		}),
 		Lines = e("Frame", { [React.Tag] = "Clear", Size = UDim2.fromScale(1, 1) }, lines),
 		Slots = e("ScrollingFrame", {
+			Selectable = false, -- its buttons are: never the stock selection box around the list
 			Position = UDim2.fromOffset(edge, top),
 			Size = UDim2.fromOffset(SLOTS_WIDTH + space.s8, size.Y - top - space.s16),
 			CanvasSize = UDim2.new(),

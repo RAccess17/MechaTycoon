@@ -105,6 +105,7 @@ local function ask<T>(send: (T) -> ()): (T) -> ()
 	end
 end
 local craft, mount = ask(Net.CraftPart.Fire), ask(Net.MountPart.Fire)
+local unmount = ask(Net.UnmountSlot.Fire)
 local selectLoadout, buySlot = ask(Net.SelectLoadout.Fire), ask(Net.BuyLoadoutSlot.Fire)
 local paint = ask(Net.PaintZone.Fire)
 
@@ -138,6 +139,7 @@ local function HangarMenu()
 		pending = pending,
 		onCraft = craft,
 		onMount = mount,
+		onUnmount = unmount,
 		onSelect = selectLoadout,
 		onBuySlot = buySlot,
 		onPaint = function(zone: string, color: number)
@@ -160,6 +162,7 @@ local function ZoneMenu()
 	local name = useAtom(ZoneState.zone)
 	local room = useAtom(ZoneState.room)
 	local weapon, shoulder = useAtom(ZoneState.weapon), useAtom(ZoneState.shoulder)
+	local system, chassis = useAtom(ZoneState.system), useAtom(ZoneState.chassis)
 	local boxes, log = useAtom(ZoneState.boxes), useAtom(ZoneState.log)
 	local zone = name and Zones.ZONES[name]
 	if menu ~= "Zone" or zone == nil then
@@ -168,12 +171,16 @@ local function ZoneMenu()
 	return e(ZonePanel, {
 		title = zone.title,
 		room = if zone.dev then room else nil,
+		chassis = chassis,
 		weapon = weapon,
 		shoulder = shoulder,
+		system = system,
 		boxes = boxes,
 		log = log,
+		onChassis = ZoneState.chassis,
 		onWeapon = ZoneState.weapon,
 		onShoulder = ZoneState.shoulder,
+		onSystem = ZoneState.system,
 		onAddBot = function()
 			ZoneController.ask("AddBot")
 		end,
@@ -229,9 +236,11 @@ local function mountGui(name: string, component: any)
 	ReactRoblox.createRoot(gui):render(e(component))
 end
 
-local function onResult(
-	value: { Action: "Craft" | "Mount" | "Select" | "BuySlot" | "Paint", Part: string?, Ok: boolean }
-)
+local function onResult(value: {
+	Action: "Craft" | "Mount" | "Unmount" | "Select" | "BuySlot" | "Paint",
+	Part: string?,
+	Ok: boolean,
+})
 	MenuState.pending(false)
 	local part = value.Part and MechaParts[value.Part]
 	local name = if part then `: {Format.upper(part.displayName)}` else ""

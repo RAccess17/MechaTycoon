@@ -25,6 +25,7 @@ return table.freeze({
 	CLICK_SLOP = 6, -- pixels a press may drift and still be a click on a part, not a turn
 	HOVER_FILL = 0.6, -- transparency of the fill on the part under the pointer
 	POINTER_REACH = 200, -- studs
+	FACE_TURN = math.rad(300), -- radians per second it turns on its own, to show the part on its back
 	STICK_TURN = math.rad(140), -- radians per second with the stick all the way
 	ENTER_TIME = 0.24, -- seconds, from the avatar's camera (docs/ui-ux.md, "mLento")
 })

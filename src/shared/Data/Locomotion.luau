@@ -1,63 +1,55 @@
 --!strict
--- Movement numbers by leg type and chassis class (docs/combate-controles.md,
--- "Movimiento del Armazón"). Starting values to tune in Phase 0 playtests.
+-- Movement numbers by chassis class (docs/combate-controles.md, "Movimiento del Armazón"). Each
+-- chassis has its own legs, so it alone decides how a Frame moves (RAccess17, 2026-12-22). Starting
+-- values to tune in playtests.
 
-export type LegsType = "Biped" | "Digitigrade" | "Reinforced"
 export type ChassisClass = "Light" | "Medium" | "Heavy"
 
-export type LegsLocomotion = {
+export type ChassisLocomotion = {
 	walkSpeed: number, -- studs/s
 	runSpeed: number, -- studs/s
 	dashCharges: number,
 	dashDistance: number, -- studs
 	dashRecharge: number, -- seconds per charge
 	jumpHeight: number, -- studs
-	carryCapacity: number, -- "Carga": weight the legs carry before slowing down
-}
-
-export type ChassisLocomotion = {
-	-- Multiplies the legs' speed and the dash recharge rate (higher = faster recharge).
-	speedMultiplier: number,
+	carryCapacity: number, -- "Carga": weight it carries before slowing down
 	turnRate: number, -- degrees/s the legs follow the camera
 }
 
 local Locomotion = {}
 
-Locomotion.Legs = table.freeze({
-	Biped = table.freeze({
-		walkSpeed = 24,
-		runSpeed = 32,
-		dashCharges = 2,
-		dashDistance = 24,
-		dashRecharge = 4,
-		jumpHeight = 8,
-		carryCapacity = 82,
-	}),
-	Digitigrade = table.freeze({
+-- Turn rates: 360°/s, "menos en el chasis Pesado" (exact value not in the spec; 270 to tune).
+Locomotion.Chassis = table.freeze({
+	Light = table.freeze({
 		walkSpeed = 29,
 		runSpeed = 38,
 		dashCharges = 3,
 		dashDistance = 18,
 		dashRecharge = 3,
 		jumpHeight = 12,
-		carryCapacity = 65,
+		carryCapacity = 59,
+		turnRate = 360,
 	}),
-	Reinforced = table.freeze({
+	Medium = table.freeze({
+		walkSpeed = 24,
+		runSpeed = 32,
+		dashCharges = 2,
+		dashDistance = 24,
+		dashRecharge = 4,
+		jumpHeight = 8,
+		carryCapacity = 70,
+		turnRate = 360,
+	}),
+	Heavy = table.freeze({
 		walkSpeed = 20,
 		runSpeed = 26,
 		dashCharges = 1,
 		dashDistance = 24,
 		dashRecharge = 5,
 		jumpHeight = 5,
-		carryCapacity = 120,
+		carryCapacity = 100,
+		turnRate = 270,
 	}),
-}) :: { [LegsType]: LegsLocomotion }
-
--- Turn rates: 360°/s, "menos en el chasis Pesado" (exact value not in the spec; 270 to tune).
-Locomotion.Chassis = table.freeze({
-	Light = table.freeze({ speedMultiplier = 1.15, turnRate = 360 }),
-	Medium = table.freeze({ speedMultiplier = 1, turnRate = 360 }),
-	Heavy = table.freeze({ speedMultiplier = 0.85, turnRate = 270 }),
 }) :: { [ChassisClass]: ChassisLocomotion }
 
 -- Shared rules for every Frame.

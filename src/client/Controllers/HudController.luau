@@ -17,6 +17,7 @@ local FrameBudget = require(script.Parent.Parent.FrameBudget)
 local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
 local FrameStatus = require(script.Parent.Parent.UI.State.FrameStatus)
 local Frames = require(ReplicatedStorage.Shared.Frames)
+local Guard = require(ReplicatedStorage.Shared.Logic.Guard)
 local Hud = require(script.Parent.Parent.UI.Hud)
 local InputController = require(script.Parent.InputController)
 local MechaParts = require(ReplicatedStorage.Shared.Data.MechaParts)
@@ -50,8 +51,32 @@ local function ready(root: BasePart, slot: string, cooldown: string): number
 	if ability == nil then
 		return 1
 	end
-	local share = Ability.readiness(number(root, cooldown), ability)
+	local share = Ability.readiness(number(root, cooldown), ability, FrameSimulation.systemOf(root).cooldown)
 	return math.floor(share * FrameStatus.READY_STEPS) / FrameStatus.READY_STEPS
+end
+
+-- What is left of the camouflage while it is on; nil without it.
+local function cloakLeft(root: BasePart): number?
+	local cloak = FrameSimulation.cloakOf(root)
+	local left = number(root, Attr.Cloak)
+	if cloak == nil or left <= 0 then
+		return nil
+	end
+	return math.ceil(math.min(left / cloak.time, 1) * FrameStatus.READY_STEPS) / FrameStatus.READY_STEPS
+end
+
+-- What is left of the energy shield while it is up, by its time or by what it still takes, whichever
+-- ends first; nil while it is down.
+local function guardLeft(player: Player, root: BasePart, chassis: MechaParts.Part): number?
+	local ability = Abilities[text(root, Attr.Tactical)]
+	local guard = ability and ability.guard
+	if ability == nil or guard == nil or not FrameSimulation.guarding(root) then
+		return nil
+	end
+	local whole = Guard.capacity(chassis.integrity or 0, guard.share)
+	local taken = number(player, FrameSimulation.GUARD) / math.max(whole, 1)
+	local share = math.min(number(root, Attr.TacLeft) / ability.hold, taken)
+	return math.ceil(share * FrameStatus.READY_STEPS) / FrameStatus.READY_STEPS
 end
 
 -- The player's own Frame as the HUD shows it, or nil without one (at the base, or before the
@@ -72,7 +97,9 @@ local function read(): FrameStatus.Status?
 	if weapon == nil or weaponPart == nil or chassis == nil or stats == nil then
 		return nil
 	end
-	local shieldMax, hullMax = Shield.split(chassis.integrity or 0, ShieldData.SHARE)
+	local shieldMax, hullMax =
+		Shield.split(chassis.integrity or 0, ShieldData.SHARE, FrameSimulation.systemOf(root).shield)
+	local left = guardLeft(player, root, chassis) or cloakLeft(root)
 	return {
 		integrity = number(player, INTEGRITY),
 		integrityMax = hullMax,
@@ -83,12 +110,15 @@ local function read(): FrameStatus.Status?
 		magazine = weapon.magazine,
 		reload = number(root, Attr.Reload),
 		reloadTime = weapon.reloadTime,
+		spread = weapon.spread,
+		cone = weapon.pellets ~= nil,
 		charges = number(root, Attr.Charges),
 		chargesMax = stats.dashCharges,
 		recharge = number(root, Attr.Recharge),
 		rechargeTime = stats.dashRecharge,
 		tacticalId = text(root, Attr.Tactical),
-		tacticalReady = ready(root, Attr.Tactical, Attr.TacCd),
+		tacticalReady = left or ready(root, Attr.Tactical, Attr.TacCd),
+		tacticalActive = left ~= nil,
 		tacticalBlocked = number(root, Attr.Stabilize) > 0,
 		shoulderId = text(root, Attr.Shoulder),
 		shoulderReady = ready(root, Attr.Shoulder, Attr.ShoCd),

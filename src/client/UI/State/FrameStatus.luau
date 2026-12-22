@@ -20,12 +20,15 @@ export type Status = {
 	magazine: number,
 	reload: number, -- seconds of reload left; 0 when not reloading
 	reloadTime: number,
+	spread: number, -- degrees, radius of the weapon's cone
+	cone: boolean, -- a shotgun: its reticle draws the cone
 	charges: number,
 	chargesMax: number,
 	recharge: number, -- seconds toward the next charge
 	rechargeTime: number,
 	tacticalId: string,
 	tacticalReady: number, -- 0 just used to 1 ready, in steps of READY_STEPS
+	tacticalActive: boolean, -- an energy shield or a camouflage is up: `tacticalReady` is then what is left of it
 	tacticalBlocked: boolean, -- waiting out the stabilization after a run-dash
 	shoulderId: string,
 	shoulderReady: number,

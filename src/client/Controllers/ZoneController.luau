@@ -106,8 +106,10 @@ function ZoneController.ask(action: Request, mode: string?, on: boolean?)
 	Net.DevRequest.Fire({
 		Action = action,
 		Mode = mode or "",
+		Chassis = ZoneState.chassis(),
 		Weapon = ZoneState.weapon(),
 		Shoulder = ZoneState.shoulder(),
+		System = ZoneState.system(),
 		On = on == true,
 	})
 end

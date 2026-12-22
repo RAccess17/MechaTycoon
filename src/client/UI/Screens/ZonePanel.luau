@@ -24,12 +24,16 @@ export type Props = {
 	title: string,
 	-- The development room's; nil in a zone without bots.
 	room: ZoneState.Room?,
+	chassis: string,
 	weapon: string,
 	shoulder: string,
+	system: string, -- empty for none
 	boxes: boolean,
 	log: boolean,
+	onChassis: (partId: string) -> (),
 	onWeapon: (partId: string) -> (),
 	onShoulder: (partId: string) -> (),
+	onSystem: (partId: string) -> (),
 	onAddBot: () -> (),
 	onClearBots: () -> (),
 	onMode: (mode: BotBrain.Mode) -> (),
@@ -41,8 +45,13 @@ export type Props = {
 
 local WIDTH = 420
 local ROW = 60 -- 48 real pixels at the smallest scale
-local MODES: { [string]: string } =
-	{ Still = "QUIETO", Strafe = "LADO A LADO", Shoot = "QUIETO Y DISPARA", Fight = "COMBATE" }
+local MODES: { [string]: string } = {
+	Still = "QUIETO",
+	Strafe = "LADO A LADO",
+	Shoot = "QUIETO Y DISPARA",
+	Guard = "USA EL TÁCTICO",
+	Fight = "COMBATE",
+}
 
 local function heading(order: number, text: string)
 	return e("TextLabel", {
@@ -152,17 +161,25 @@ local function roomRows(props: Props, room: ZoneState.Room): { [string]: any }
 		}),
 		ModeHeading = heading(4, "QUÉ HACEN"),
 		Mode = grid(5, modes),
-		PartsHeading = heading(6, "ARMAMENTO"),
-		Weapon = grid(7, parts("Weapon", props.weapon, props.onWeapon)),
-		Shoulder = grid(8, parts("Shoulder", props.shoulder, props.onShoulder)),
+		PartsHeading = heading(6, "ARMAZÓN"),
+		Chassis = grid(7, parts("Chassis", props.chassis, props.onChassis)),
+		Weapon = grid(8, parts("Weapon", props.weapon, props.onWeapon)),
+		Shoulder = grid(9, parts("Shoulder", props.shoulder, props.onShoulder)),
+		-- A second press on the chosen one leaves the slot empty.
+		System = grid(
+			10,
+			parts("System", props.system, function(partId: string)
+				props.onSystem(if partId == props.system then "" else partId)
+			end)
+		),
 		Equip = e(Button, {
 			theme = "Cockpit" :: "Cockpit",
-			order = 9,
+			order = 11,
 			text = "USARLO EN MI ARMAZÓN",
 			onAction = props.onEquip,
 		}),
-		AidsHeading = heading(10, "DEPURACIÓN"),
-		Aids = grid(11, {
+		AidsHeading = heading(12, "DEPURACIÓN"),
+		Aids = grid(13, {
 			aid("invulnerable", "SOY INVULNERABLE", room.invulnerable),
 			aid("botsInvulnerable", "BOTS INVULNERABLES", room.botsInvulnerable),
 			aid("noCooldown", "SIN RECARGAS", room.noCooldown),

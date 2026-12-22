@@ -14,7 +14,7 @@ local HitZones = require(ReplicatedStorage.Shared.Data.HitZones)
 
 local ModelValidator = {}
 
-export type Kind = "Chassis" | "Legs" | "Arms" | "Weapon" | "Tactical" | "Shoulder"
+export type Kind = "Chassis" | "Legs" | "Arms" | "Weapon" | "Tactical" | "Shoulder" | "System"
 
 -- Visual Part budget per model.
 ModelValidator.BUDGET = table.freeze({
@@ -24,17 +24,27 @@ ModelValidator.BUDGET = table.freeze({
 	Weapon = 25,
 	Tactical = 10,
 	Shoulder = 15,
+	System = 10,
 } :: { [Kind]: number })
 
 -- Attachments each kind must carry. Arms are checked by side below.
 local REQUIRED: { [Kind]: { string } } = {
-	Chassis = { "Anclaje_Piernas", "Anclaje_BrazoD", "Anclaje_BrazoI", "Anclaje_Hombro", "Anclaje_Nucleo", "Vista" },
+	Chassis = {
+		"Anclaje_Piernas",
+		"Anclaje_BrazoD",
+		"Anclaje_BrazoI",
+		"Anclaje_Hombro",
+		"Anclaje_Nucleo",
+		"Anclaje_Sistema",
+		"Vista",
+	},
 	Legs = { "Montaje" },
 	Arms = { "Montaje" },
 	-- Weapons are two-handed: Montaje on the right hand's Agarre, Agarre_Apoyo for the left hand.
 	Weapon = { "Montaje", "Agarre_Apoyo", "Boca" },
 	Tactical = { "Montaje" },
 	Shoulder = { "Montaje", "Boca" },
+	System = { "Montaje" },
 }
 
 local ZONES = HitZones.ZONES
@@ -192,9 +202,6 @@ function ModelValidator.validate(model: Model, kind: Kind): { string }
 			if not item.Massless then
 				fail(`{where}: Visual parts must be Massless`)
 			end
-			if item.Transparency ~= 0 and item.Transparency ~= 1 then
-				fail(`{where}: transparency must be 0 or 1`)
-			end
 			if FORBIDDEN_COLORS[item.BrickColor.Name] then
 				fail(`{where}: stock color {item.BrickColor.Name} is not in the palette`)
 			end
@@ -211,7 +218,7 @@ function ModelValidator.validate(model: Model, kind: Kind): { string }
 			if not held[item] then
 				fail(`{where}: not welded to the model`)
 			end
-			if item.Transparency == 0 then
+			if item.Transparency < 1 then
 				area += surface(item)
 				if item.Material == Enum.Material.Neon then
 					neon += surface(item)

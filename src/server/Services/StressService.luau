@@ -35,7 +35,6 @@ local Attr = FrameSimulation.Attr
 
 local DUMMY_SLOTS = {
 	Chassis = "chassis_medium_osric",
-	Legs = "legs_biped_osric",
 	Weapon = "rifle_assault_kestrel",
 	Tactical = "tac_repulsor",
 	Shoulder = "sh_microrockets",

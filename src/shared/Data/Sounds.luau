@@ -35,5 +35,6 @@ Sounds.HIT = table.freeze({
 	pitch = table.freeze({ min = 1.5, max = 1.6 }),
 }) :: Sound
 Sounds.WEAK_SPOT_PITCH = 1.25 -- times the hit's pitch
+Sounds.GUARD_PITCH = 0.5 -- the same, stopped by an energy shield
 
 return table.freeze(Sounds)

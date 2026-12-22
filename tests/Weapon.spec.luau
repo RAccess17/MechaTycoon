@@ -137,4 +137,67 @@ test("aim in: held while lowered, then counts down to 0 before the weapon can fi
 	equal(aim, 0, "aimed after 0.3 s (18 frames at 60 Hz)")
 end)
 
+local minigun = Weapons.minigun_heavy_vardek
+
+-- Steps the minigun for `seconds`; returns the shots and the state.
+local function turn(state: Weapon.State, held: boolean, seconds: number): (number, Weapon.State)
+	local shots = 0
+	for _ = 1, math.floor(seconds * 60 + 0.5) do
+		local fired
+		state, fired = Weapon.step(state, minigun, held, false, DT)
+		shots += if fired then 1 else 0
+	end
+	return shots, state
+end
+
+test("the minigun fires only once its barrels are at speed", function()
+	local shots, state = turn({ ammo = 120, cooldown = 0, reload = 0 }, true, 0.65)
+	equal(shots, 0, "winding up")
+	shots, state = turn(state, true, 1.05)
+	equal(shots >= 15 and shots <= 16, true, `15 a second after it, got {shots}`)
+	-- A short pause costs only part of the wait.
+	shots, state = turn(state, false, 0.3)
+	equal(shots, 0, "let go")
+	shots = turn(state, true, 0.25)
+	equal(shots > 0, true, "back at speed sooner")
+end)
+
+test("the minigun's barrels stop while it reloads", function()
+	local _, state = turn({ ammo = 1, cooldown = 0, reload = 0, spin = 1 }, true, 1.5)
+	equal(state.ammo, 0)
+	equal(state.spin, 0)
+end)
+
+test("minigun TTK against a Medium's front torso is between 7 and 9 s, in one magazine", function()
+	local integrity = MechaParts.chassis_medium_osric.integrity :: number
+	local ttk = Weapon.timeToDestroy(minigun, integrity, HitZones.MULTIPLIER.Front)
+	equal(ttk >= 7 and ttk <= 9, true, `TTK {ttk}`)
+	equal(math.ceil(integrity / minigun.damage) <= minigun.magazine, true)
+end)
+
+local shotgun = Weapons.shotgun_double_kestrel
+
+test("shotgun TTK against a Medium's front torso up close is between 7 and 9 s", function()
+	local integrity = MechaParts.chassis_medium_osric.integrity :: number
+	local ttk = Weapon.timeToDestroy(shotgun, integrity, HitZones.MULTIPLIER.Front)
+	equal(ttk >= 7 and ttk <= 9, true, `TTK {ttk}`)
+end)
+
+test("its pellets are the same everywhere, inside the cone and spread over it", function()
+	local count = shotgun.pellets :: number
+	local limit = math.rad(shotgun.spread) + 1e-9
+	equal(Weapon.aimSpread(shotgun), 0, "the shot itself goes straight")
+	for shot = 1, 50 do
+		local x, y = 0, 0
+		for index = 1, count do
+			local yaw, pitch = Weapon.pelletOffset(shot, index, count, shotgun.spread)
+			local yaw2 = Weapon.pelletOffset(shot, index, count, shotgun.spread)
+			equal(yaw, yaw2)
+			equal(math.sqrt(yaw * yaw + pitch * pitch) <= limit, true)
+			x, y = x + yaw / count, y + pitch / count
+		end
+		equal(math.sqrt(x * x + y * y) < limit * 0.25, true, "centered on the aim")
+	end
+end)
+
 TestKit.finish()

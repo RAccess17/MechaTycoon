@@ -5,6 +5,7 @@
 -- Horizontal vectors are passed as (x, z) pairs in studs and studs/s.
 
 local Locomotion = require("../Data/Locomotion")
+local Systems = require("../Data/Systems")
 
 export type Stats = {
 	walkSpeed: number,
@@ -36,20 +37,19 @@ local RAMP_SCALE = (function(): number
 	return sum / (3 * steps)
 end)()
 
--- Final stats for a Frame. Every point of weight over the legs' carry capacity takes 1 %
--- of speed (max 30 %) and lengthens the dash recharge by the same proportion. The chassis
--- multiplies speed and dash recharge rate. Dash distance and charges never change here.
-function Movement.stats(legs: Locomotion.LegsLocomotion, chassis: Locomotion.ChassisLocomotion, weight: number): Stats
-	local overweight = math.max(0, weight - legs.carryCapacity)
+-- Final stats for a Frame. Every point of weight over the chassis's carry capacity takes 1 %
+-- of speed (max 30 %) and lengthens the dash recharge by the same proportion. Its System may add
+-- dash charges and change how long each one takes.
+function Movement.stats(chassis: Locomotion.ChassisLocomotion, weight: number, system: Systems.Effects): Stats
+	local overweight = math.max(0, weight - chassis.carryCapacity)
 	local penalty = math.min(Locomotion.OVERWEIGHT_MAX_PENALTY, Locomotion.OVERWEIGHT_PENALTY_PER_POINT * overweight)
-	local speedFactor = chassis.speedMultiplier * (1 - penalty)
 	return {
-		walkSpeed = legs.walkSpeed * speedFactor,
-		runSpeed = legs.runSpeed * speedFactor,
-		dashCharges = legs.dashCharges,
-		dashDistance = legs.dashDistance,
-		dashRecharge = legs.dashRecharge / chassis.speedMultiplier * (1 + penalty),
-		jumpHeight = legs.jumpHeight,
+		walkSpeed = chassis.walkSpeed * (1 - penalty),
+		runSpeed = chassis.runSpeed * (1 - penalty),
+		dashCharges = chassis.dashCharges + system.dashCharges,
+		dashDistance = chassis.dashDistance,
+		dashRecharge = chassis.dashRecharge * system.dashRecharge * (1 + penalty),
+		jumpHeight = chassis.jumpHeight,
 		turnRate = chassis.turnRate,
 		overweightPenalty = penalty,
 	}

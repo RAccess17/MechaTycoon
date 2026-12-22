@@ -53,9 +53,9 @@ end)
 
 test("granting the same blueprint twice in one change fails", function()
 	local profile = profileWith(0, 0)
-	local ok = Transaction.apply(profile, { blueprints = { "legs_digitigrade", "legs_digitigrade" } })
+	local ok = Transaction.apply(profile, { blueprints = { "sys_turbo", "sys_turbo" } })
 	equal(ok, false, "ok")
-	equal(profile.blueprints.legs_digitigrade, nil, "not granted")
+	equal(profile.blueprints.sys_turbo, nil, "not granted")
 end)
 
 test("fractional, NaN and infinite deltas are rejected", function()

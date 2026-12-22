@@ -4,10 +4,11 @@
 
 local Shield = {}
 
--- The shield and hull maxima of a chassis with `integrity`, whole numbers.
-function Shield.split(integrity: number, share: number): (number, number)
+-- The shield and hull maxima of a chassis with `integrity`, whole numbers. `boost` (its System,
+-- Data/Systems) multiplies the shield alone.
+function Shield.split(integrity: number, share: number, boost: number?): (number, number)
 	local shield = math.floor(integrity * share + 0.5)
-	return shield, integrity - shield
+	return math.floor(shield * (boost or 1) + 0.5), integrity - shield
 end
 
 -- `damage` taken: the shield absorbs what it can, the rest goes to the hull.

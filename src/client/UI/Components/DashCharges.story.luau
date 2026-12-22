@@ -1,6 +1,6 @@
 --!strict
 -- UI Labs story: dash charges full (3 of 3), one left with the next recharging, and empty with
--- two (the Biped legs).
+-- two (the Medium).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 

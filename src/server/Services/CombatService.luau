@@ -33,9 +33,11 @@ local Destruction = require(ReplicatedStorage.Shared.Data.Destruction)
 local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
 local Frames = require(ReplicatedStorage.Shared.Frames)
 local GameFeel = require(ReplicatedStorage.Shared.Data.GameFeel)
+local Guard = require(ReplicatedStorage.Shared.Logic.Guard)
 local HitZones = require(ReplicatedStorage.Shared.Data.HitZones)
 local Hitscan = require(ReplicatedStorage.Shared.Logic.Hitscan)
 local Landing = require(ReplicatedStorage.Shared.Logic.Landing)
+local LegPose = require(ReplicatedStorage.Shared.Simulation.LegPose)
 local Locomotion = require(ReplicatedStorage.Shared.Data.Locomotion)
 local MechaParts = require(ReplicatedStorage.Shared.Data.MechaParts)
 local Net = require(ReplicatedStorage.Shared.Net.Server)
@@ -75,9 +77,12 @@ local SIGHT_MARGIN = 0.5
 local PAIRING_WINDOW = 0.5
 local INTEGRITY = "Integrity" -- the hull, attribute on the Player (not predicted, so writable here)
 local SHIELD = "Shield" -- attribute on the Player (Data/Shield)
+local GUARD = FrameSimulation.GUARD -- attribute on the Player: what its energy shield still takes
 -- Instant hits on enemies: their pivot as the shooter saw it may be farther from the server's
 -- path than a Frame's (small, fast, drawn from replicated positions).
 local ENEMY_SEEN_TOLERANCE = 4
+-- Reports of one shot that may arrive before the shot itself: a shotgun can hit several at once.
+local MAX_EARLY = 10
 
 -- `pose` is the weapon pose blend (0 Rest, 1 Fire), `pitch` the pilot's vertical aim, `run`
 -- the blend into the run's stance (Logic/RunPose).
@@ -88,6 +93,7 @@ type Sample = {
 	t: number,
 	cframe: CFrame,
 	dashGuard: boolean,
+	guard: boolean, -- its energy shield is up
 	pose: number,
 	pitch: number,
 	run: number,
@@ -95,6 +101,7 @@ type Sample = {
 	lean: number,
 	lag: number,
 	drop: number,
+	standing: number, -- 0 walking to 1 in the shooter's stance (LegPose.settle)
 }
 -- A hitbox read once from the assembled Frame, at `offset` from what carries it: the movement
 -- Root (legs), the chassis Root (tilts with the aim) or an arm bone (follows the pose).
@@ -105,12 +112,23 @@ type Box = {
 	carrier: "Root" | "Chassis" | "Bone",
 	arm: ArmPose.ArmName?,
 	bone: ArmPose.BoneName?,
+	leg: number?, -- of a Legs box: LegPose.boxSide
 }
 type Body = {
+	class: Locomotion.ChassisClass,
 	boxes: { Box },
+	stows: boolean, -- it carries an energy shield: its right arm goes aside with it (ArmPose.stow)
 	rig: ArmPose.Rig?,
 }
-type ShotRecord = { t: number, origin: Vector3, direction: Vector3, weapon: string }
+type ShotRecord = {
+	id: number,
+	t: number,
+	origin: Vector3,
+	direction: Vector3,
+	weapon: string,
+	used: { [number]: true }, -- its rays that already hit something
+	claimed: { [any]: true }, -- whom it was already reported to hit
+}
 type Report = {
 	at: number,
 	origin: Vector3,
@@ -147,7 +165,7 @@ local lastDamaged: { [Pilot]: number } = {}
 
 local history: { [Pilot]: { Sample } } = {}
 local shots: { [Pilot]: { [number]: ShotRecord } } = {}
-local pending: { [Pilot]: { [number]: Report } } = {}
+local pending: { [Pilot]: { [number]: { Report } } } = {}
 local suspicion: { [Pilot]: number } = {}
 local bodies: { [Pilot]: Body } = {}
 local shotFx: { { player: Pilot, origin: Vector3, direction: Vector3 } } = {}
@@ -157,7 +175,7 @@ local raises: { [Pilot]: number } = {} -- each Frame's left arm on its way up fo
 -- Each Frame's motion and torso springs, the same every screen runs (LegsController), so the
 -- hitboxes lean into acceleration and lag in turns as the Frame is drawn.
 local inertias: {
-	[Pilot]: { motion: BodySway.Motion, sway: BodySway.State, air: AirPose.State, dashing: boolean },
+	[Pilot]: { motion: BodySway.Motion, sway: BodySway.State, air: AirPose.State, dashing: boolean, standing: number },
 } =
 	{}
 
@@ -195,6 +213,23 @@ local function rootOf(player: Pilot): BasePart?
 	return character and character.PrimaryPart
 end
 
+-- What a Frame's energy shield takes when whole; 0 without one.
+local function guardCapacity(root: BasePart): number
+	local guard = FrameSimulation.guardOf(root)
+	local chassis = MechaParts[root:GetAttribute(Attr.Chassis) :: string]
+	return if guard and chassis then Guard.capacity(chassis.integrity or 0, guard.share) else 0
+end
+
+-- An energy shield is whole again as soon as it is down: its cooldown is what it costs.
+local function refillGuard(player: Pilot, root: BasePart)
+	if FrameSimulation.guardOf(root) and not FrameSimulation.guarding(root) then
+		local whole = guardCapacity(root)
+		if player:GetAttribute(GUARD) ~= whole then
+			player:SetAttribute(GUARD, whole)
+		end
+	end
+end
+
 -- Records every Frame's Root after each simulation step.
 local function recordHistory()
 	local now = time()
@@ -230,9 +265,16 @@ local function recordHistory()
 			local raise =
 				Ability.reach(raises[player] or 0, FrameSimulation.tacticalBusy(root), if last then now - last.t else 0)
 			raises[player] = raise
+			refillGuard(player, root)
 			local inertia = inertias[player]
 			if inertia == nil then
-				inertia = { motion = BodySway.newMotion(), sway = BodySway.new(), air = AirPose.new(), dashing = false }
+				inertia = {
+					motion = BodySway.newMotion(),
+					sway = BodySway.new(),
+					air = AirPose.new(),
+					dashing = false,
+					standing = 0,
+				}
 				inertias[player] = inertia
 			end
 			local dt = if last then now - last.t else 0
@@ -253,6 +295,11 @@ local function recordHistory()
 				lean, lag =
 					BodySway.inertia(inertia.sway, inertia.motion.accel, inertia.motion.turn, dt, GameFeel.BODY_SWAY)
 			end
+			local stats = FrameSimulation.statsFor(root)
+			local class: Locomotion.ChassisClass = if bodies[player] then bodies[player].class else "Medium"
+			local moving = root.CFrame:VectorToObjectSpace(Vector3.new(inertia.motion.vx, 0, inertia.motion.vz))
+			local hold = if stats then LegPose.hold(-moving.Z, moving.X, stats.walkSpeed, stats.runSpeed) else 0
+			inertia.standing = LegPose.settle(inertia.standing, hold, dt)
 			local dashAge = root:GetAttribute(Attr.DashAge)
 			local dashLeft = root:GetAttribute(Attr.DashLeft)
 			-- The body's drop on landing and at the end of a dash, as each screen draws it
@@ -272,13 +319,15 @@ local function recordHistory()
 					and dashLeft > 0
 					and type(dashAge) == "number"
 					and dashAge <= Locomotion.DASH_DAMAGE_REDUCTION_WINDOW,
+				guard = FrameSimulation.guarding(root),
 				pose = alpha,
 				pitch = if type(aim) == "number" then aim else 0,
 				run = run,
 				raise = raise,
 				lean = lean,
 				lag = lag,
-				drop = drop * GameFeel.AIR_TORSO_SHARE,
+				drop = drop * GameFeel.AIR_TORSO_SHARE - GameFeel.STAND.drop[class] * inertia.standing,
+				standing = inertia.standing,
 			})
 			while samples[1] and samples[1].t < now - HISTORY_SECONDS do
 				table.remove(samples, 1)
@@ -306,6 +355,7 @@ local function rewind(player: Pilot, shotTime: number, seen: Vector3): (Sample?,
 					t = a.t + (b.t - a.t) * t,
 					cframe = a.cframe:Lerp(b.cframe, t),
 					dashGuard = if t < 0.5 then a.dashGuard else b.dashGuard,
+					guard = if t < 0.5 then a.guard else b.guard,
 					pose = a.pose + (b.pose - a.pose) * t,
 					pitch = a.pitch + (b.pitch - a.pitch) * t,
 					run = a.run + (b.run - a.run) * t,
@@ -313,6 +363,7 @@ local function rewind(player: Pilot, shotTime: number, seen: Vector3): (Sample?,
 					lean = a.lean + (b.lean - a.lean) * t,
 					lag = a.lag + (b.lag - a.lag) * t,
 					drop = a.drop + (b.drop - a.drop) * t,
+					standing = a.standing + (b.standing - a.standing) * t,
 				}
 				bestDistance = distance
 			end
@@ -333,12 +384,15 @@ local function placeBoxes(target: Pilot, at: Sample): { Placed }
 	local stance = ArmPose.run(RunPose.shape(at.run, GameFeel.RUN_POSE))
 	local torso = CFrame.new(0, at.drop, 0) * CFrame.Angles(at.lean, at.lag, 0)
 	local carry = RunPose.ease(at.run)
-	local twist = ArmPose.twist(pose)
+	local twist = if rig then ArmPose.twist(rig, pose) else 0
 	local chassis = if rig then root * ArmPose.chassis(rig, chassisPitch, stance, torso, twist) else root
 	local bones: { [ArmPose.ArmName]: ArmPose.Bones } = {}
 	local placed = {}
 	for _, box in body.boxes do
 		local boxFrame = root * box.offset
+		if box.leg then
+			boxFrame = root * LegPose.standBox(box.offset, box.half, box.leg, body.class, at.standing)
+		end
 		local arm, bone = box.arm, box.bone
 		if box.carrier == "Chassis" then
 			boxFrame = chassis * box.offset
@@ -347,7 +401,9 @@ local function placeBoxes(target: Pilot, at: Sample): { Placed }
 			if armBones == nil then
 				armBones = ArmPose.bones(rig, arm, pose, weaponPitch, nil, carry, twist)
 				if arm == "ArmL" then
-					armBones = ArmPose.raise(rig, armBones, WeaponPose.ease(at.raise))
+					armBones = ArmPose.raise(rig, armBones, WeaponPose.ease(at.raise), body.stows)
+				elseif body.stows then
+					armBones = ArmPose.stow(rig, armBones, WeaponPose.ease(at.raise))
 				end
 			end
 			bones[arm] = armBones
@@ -372,6 +428,23 @@ local function castBoxes(boxes: { Placed }, origin: Vector3, direction: Vector3)
 	return bestZone, bestDistance
 end
 
+-- How far along the segment `target`'s energy shield stops it at the moment `at`, or nil.
+local function guardStops(target: Pilot, at: Sample, origin: Vector3, direction: Vector3, length: number): number?
+	local root = rootOf(target)
+	local guard = root and FrameSimulation.guardOf(root)
+	if guard == nil or not at.guard then
+		return nil
+	end
+	local frame = FrameSimulation.guardFrame(at.cframe, guard)
+	local o, d = frame:PointToObjectSpace(origin), frame:VectorToObjectSpace(direction)
+	return Guard.crossing(o.X, o.Y, o.Z, d.X, d.Y, d.Z, length, guard.half.x, guard.half.y, guard.half.z)
+end
+
+local function lastSample(player: Pilot): Sample?
+	local samples = history[player]
+	return samples and samples[#samples]
+end
+
 -- The zone the ray hits first on `target`'s Frame at the moment `at`, and the distance.
 local function hitZone(target: Pilot, at: Sample, origin: Vector3, direction: Vector3): (HitZones.Zone?, number)
 	-- Each screen also draws the chassis and arms swaying with the steps (GameFeel.BODY_HIT_MARGIN);
@@ -386,8 +459,7 @@ end
 
 -- `player`'s hitboxes as the last simulation step left them, and its dash guard then.
 local function currentBoxes(player: Pilot): ({ Placed }, boolean)
-	local samples = history[player]
-	local last = samples and samples[#samples]
+	local last = lastSample(player)
 	if last == nil then
 		return {}, false
 	end
@@ -426,15 +498,47 @@ local function applyDamage(shooter: Pilot, target: Pilot, zone: HitZones.Zone, d
 	end
 end
 
+-- `target`'s energy shield stops `damage` at `at`. A shot from the past may find it already down:
+-- then it is stopped all the same, at no cost.
+local function strikeGuard(shooter: Pilot?, target: Pilot, damage: number, at: Vector3)
+	if shooter and Teams.allies(shooter, target) then
+		return
+	end
+	local root = rootOf(target)
+	local left = target:GetAttribute(GUARD)
+	if
+		root
+		and FrameSimulation.guarding(root)
+		and type(left) == "number"
+		and target:GetAttribute(CombatService.INVULNERABLE) ~= true
+	then
+		target:SetAttribute(GUARD, Guard.absorb(left, damage))
+	end
+	Net.GuardHit.FireAll({ Shooter = shooter, Victim = target, At = at })
+end
+
 -- Line of sight from the server's own eye, which never sits inside a wall
 -- (FrameSimulation.eye), to the hit at `distance` along the reported ray: the reported origin may
 -- be off by MAX_ORIGIN_DRIFT, far enough to start on the far side of a wall the shooter is
 -- pressed against.
-local function clearSight(shot: ShotRecord, report: Report, distance: number): boolean
-	local toward = report.origin + report.direction * distance - shot.origin
+local function clearSight(shot: ShotRecord, origin: Vector3, ray: Vector3, distance: number): boolean
+	local toward = origin + ray * distance - shot.origin
 	local sightLength = math.max(0, toward.Magnitude - SIGHT_MARGIN)
 	return sightLength <= 0
 		or Workspace:Raycast(shot.origin, toward.Unit * sightLength, ShotGroups.params(ShotGroups.SIGHT)) == nil
+end
+
+-- Every ray of a shot along `direction`: one, or a shotgun's pellets, the same the shooter's screen threw.
+local function raysOf(weapon: Weapons.Weapon, shotId: number, direction: Vector3): { Vector3 }
+	local pellets = weapon.pellets
+	if pellets == nil then
+		return { direction }
+	end
+	local rays: { Vector3 } = {}
+	for index = 1, pellets do
+		rays[index] = FrameSimulation.pelletRay(direction, shotId, index, pellets, weapon.spread)
+	end
+	return rays
 end
 
 -- An instant hit on an enemy: the same checks as on a Frame, against the enemy's one box.
@@ -451,18 +555,29 @@ local function resolveEnemy(shooter: Pilot, shot: ShotRecord, report: Report, id
 	if offset > ENEMY_SEEN_TOLERANCE then
 		return suspect(shooter, `enemy was never at the reported spot (off by {math.floor(offset * 10) / 10})`)
 	end
-	local zone, distance =
-		castBoxes({ { zone = "Front", cframe = cframe, half = half } }, report.origin, report.direction)
-	if zone == nil then
-		return suspect(shooter, "the shot's ray misses the rewound enemy")
+	local boxes: { Placed } = { { zone = "Front", cframe = cframe, half = half } }
+	local total = 0
+	local at: Vector3? = nil
+	local problem = "the shot's ray misses the rewound enemy"
+	for index, ray in raysOf(weapon, shot.id, report.direction) do
+		local zone, distance = castBoxes(boxes, report.origin, ray)
+		if zone == nil or shot.used[index] then
+			continue
+		elseif distance > weapon.maxRange then
+			problem = "out of range"
+		elseif not clearSight(shot, report.origin, ray, distance) then
+			problem = "no line of sight"
+		else
+			shot.used[index] = true
+			total += Weapon.damageAt(weapon, distance, 1)
+			at = at or report.origin + ray * distance
+		end
 	end
-	if distance > weapon.maxRange then
-		return suspect(shooter, "out of range")
+	if at then
+		targets.damage(id, total, shooter, at)
+	else
+		suspect(shooter, problem)
 	end
-	if not clearSight(shot, report, distance) then
-		return suspect(shooter, "no line of sight")
-	end
-	targets.damage(id, Weapon.damageAt(weapon, distance, 1), shooter, report.origin + report.direction * distance)
 end
 
 local function resolve(shooter: Pilot, shot: ShotRecord, report: Report)
@@ -500,7 +615,6 @@ local function resolve(shooter: Pilot, shot: ShotRecord, report: Report)
 	if targetRoot == nil then
 		return -- the target left or was rebuilt; nothing to judge
 	end
-	local direction = reported
 	if RunService:IsStudio() then
 		local most = shooter:GetAttribute("DebugAimDrift")
 		shooter:SetAttribute("DebugAimDrift", math.max(if type(most) == "number" then most else 0, math.deg(aimDrift)))
@@ -511,47 +625,103 @@ local function resolve(shooter: Pilot, shot: ShotRecord, report: Report)
 	if at == nil or offset > SEEN_TOLERANCE then
 		return suspect(shooter, `target was never at the reported spot (off by {math.floor(offset * 10) / 10})`)
 	end
-	local dashGuard = at.dashGuard
-	local zone, distance = hitZone(target, at, origin, direction)
-	if zone == nil then
-		return suspect(shooter, "the shot's ray misses the rewound hitboxes")
+	local guard = if at.dashGuard then HitZones.DASH_DAMAGE_MULTIPLIER else 1
+	-- A shotgun's pellets add up to one hit, told where the hardest one struck.
+	local dealt, most, stopped = 0, 0, 0
+	local hit: { zone: HitZones.Zone, at: Vector3 }? = nil
+	local plateAt: Vector3? = nil
+	local problem = "the shot's ray misses the rewound hitboxes"
+	for index, ray in raysOf(weapon, shot.id, reported) do
+		if shot.used[index] then
+			continue
+		end
+		local zone, distance = hitZone(target, at, origin, ray)
+		local plate = guardStops(target, at, origin, ray, weapon.maxRange)
+		local shielded = plate ~= nil and plate < distance
+		local reach = if plate and shielded then plate else distance
+		if not shielded and zone == nil then
+			continue
+		elseif reach > weapon.maxRange then
+			problem = "out of range"
+		elseif not clearSight(shot, origin, ray, reach) then
+			problem = "no line of sight"
+		elseif shielded then
+			shot.used[index] = true
+			stopped += Weapon.damageAt(weapon, reach, guard)
+			plateAt = plateAt or origin + ray * reach
+		elseif zone then
+			shot.used[index] = true
+			local damage = Weapon.damageAt(weapon, reach, HitZones.MULTIPLIER[zone] * guard)
+			dealt += damage
+			if hit == nil or damage > most then
+				hit, most = { zone = zone, at = origin + ray * reach }, damage
+			end
+		end
 	end
-	if distance > weapon.maxRange then
-		return suspect(shooter, "out of range")
+	if plateAt then
+		strikeGuard(shooter, target, stopped, plateAt)
 	end
-	if not clearSight(shot, report, distance) then
-		return suspect(shooter, "no line of sight")
+	if hit then
+		applyDamage(shooter, target, hit.zone, dealt, hit.at)
+	elseif plateAt == nil then
+		suspect(shooter, problem)
 	end
+end
 
-	local multiplier = HitZones.MULTIPLIER[zone]
-	if dashGuard then
-		multiplier *= HitZones.DASH_DAMAGE_MULTIPLIER
+-- What was reported is judged once: a second report of a shot may only name another target, and only
+-- for a shotgun's.
+local function judge(shooter: Pilot, shot: ShotRecord, report: Report)
+	local key: any = report.enemy or report.target
+	if key ~= nil then
+		if shot.claimed[key] then
+			return suspect(shooter, "reported the same shot twice")
+		end
+		shot.claimed[key] = true
 	end
-	applyDamage(shooter, target, zone, Weapon.damageAt(weapon, distance, multiplier), origin + direction * distance)
+	resolve(shooter, shot, report)
 end
 
 -- A bot's instant shot, against the Frames as they are now: the bot sees what the server sees, so
 -- there is nothing to rewind.
-local function botShot(bot: Pilot, origin: Vector3, direction: Vector3, weaponId: string)
+local function botShot(bot: Pilot, shotId: number, origin: Vector3, direction: Vector3, weaponId: string)
 	local weapon = Weapons[weaponId]
 	if weapon == nil then
 		return
 	end
-	local world = Workspace:Raycast(origin, direction * weapon.maxRange, ShotGroups.params(ShotGroups.SIGHT))
-	local reach = if world then (world.Position - origin).Magnitude else weapon.maxRange
-	local target, zone, distance = CombatService.castFrames(origin, direction, reach, bot)
-	if target == nil or zone == nil then
-		return
+	local sight = ShotGroups.params(ShotGroups.SIGHT)
+	-- One hit for each rival, however many pellets struck it.
+	local hits: { [Pilot]: { damage: number, stopped: number, zone: HitZones.Zone, at: Vector3 } } = {}
+	for _, ray in raysOf(weapon, shotId, direction) do
+		local world = Workspace:Raycast(origin, ray * weapon.maxRange, sight)
+		local reach = if world then (world.Position - origin).Magnitude else weapon.maxRange
+		local target, zone, distance, guarded = CombatService.castFrames(origin, ray, reach, bot)
+		if target == nil or zone == nil then
+			continue
+		end
+		local hit = hits[target] or { damage = 0, stopped = 0, zone = zone, at = origin + ray * distance }
+		hits[target] = hit
+		local _, dashGuard = currentBoxes(target)
+		local share = if dashGuard then HitZones.DASH_DAMAGE_MULTIPLIER else 1
+		if guarded then
+			hit.stopped += Weapon.damageAt(weapon, distance, share)
+		else
+			hit.damage += Weapon.damageAt(weapon, distance, HitZones.MULTIPLIER[zone] * share)
+		end
 	end
-	local _, dashGuard = currentBoxes(target)
-	local multiplier = HitZones.MULTIPLIER[zone] * (if dashGuard then HitZones.DASH_DAMAGE_MULTIPLIER else 1)
-	applyDamage(bot, target, zone, Weapon.damageAt(weapon, distance, multiplier), origin + direction * distance)
+	for target, hit in hits do
+		if hit.stopped > 0 then
+			strikeGuard(bot, target, hit.stopped, hit.at)
+		end
+		if hit.damage > 0 then
+			applyDamage(bot, target, hit.zone, hit.damage, hit.at)
+		end
+	end
 end
 
-local botShots: { { bot: Pilot, origin: Vector3, direction: Vector3, weapon: string } } = {}
+local botShots: { { bot: Pilot, id: number, origin: Vector3, direction: Vector3, weapon: string } } = {}
 local function judgeBotShots()
 	for _, shot in botShots do
-		botShot(shot.bot, shot.origin, shot.direction, shot.weapon)
+		botShot(shot.bot, shot.id, shot.origin, shot.direction, shot.weapon)
 	end
 	table.clear(botShots)
 end
@@ -574,19 +744,31 @@ local function onShot(player: Pilot, shotId: number, origin: Vector3, direction:
 		-- Judged after the step: a hit tells everyone, and remotes cannot fire inside it.
 		direction = if botAim then botAim(player, origin, direction) else direction
 		table.insert(shotFx, { player = player, origin = origin, direction = direction })
-		table.insert(botShots, { bot = player, origin = origin, direction = direction, weapon = weaponId })
+		table.insert(botShots, { bot = player, id = shotId, origin = origin, direction = direction, weapon = weaponId })
 		return
 	end
 	-- Every other client draws this shot's tracer; the shooter already drew it. Remotes cannot
 	-- fire inside a simulation callback, so it goes out after the step (sendShotFx).
 	table.insert(shotFx, { player = player, origin = origin, direction = direction })
-	local record = { t = time(), origin = origin, direction = direction, weapon = weaponId }
+	local record: ShotRecord = {
+		id = shotId,
+		t = time(),
+		origin = origin,
+		direction = direction,
+		weapon = weaponId,
+		used = {},
+		claimed = {},
+	}
 	local reports = pending[player]
-	local report = reports and reports[shotId]
-	if report then
+	local early = reports and reports[shotId]
+	if early then
 		reports[shotId] = nil
-		resolve(player, record, report)
-		return
+		for _, report in early do
+			judge(player, record, report)
+		end
+		if weapon == nil or weapon.pellets == nil then
+			return
+		end
 	end
 	local records = shots[player]
 	if records == nil then
@@ -617,8 +799,12 @@ local function onReport(player: Player, value: ShotReport)
 	local records = shots[player]
 	local record = records and records[value.Shot]
 	if record then
-		records[value.Shot] = nil
-		resolve(player, record, report)
+		-- A shotgun's shot may hit several: it waits for its other reports until it expires.
+		local weapon = Weapons[record.weapon]
+		if weapon == nil or weapon.pellets == nil then
+			records[value.Shot] = nil
+		end
+		judge(player, record, report)
 		return
 	end
 	local reports = pending[player]
@@ -626,10 +812,12 @@ local function onReport(player: Player, value: ShotReport)
 		reports = {}
 		pending[player] = reports
 	end
-	if reports[value.Shot] then
-		return suspect(player, "reported the same shot twice")
+	local early = reports[value.Shot] or {}
+	if #early >= MAX_EARLY then
+		return suspect(player, "reported the same shot too many times")
 	end
-	reports[value.Shot] = report
+	table.insert(early, report)
+	reports[value.Shot] = early
 end
 
 local function sendShotFx()
@@ -658,8 +846,8 @@ local function expire()
 		end
 	end
 	for _, reports in pending do
-		for id, report in reports do
-			if report.at < cutoff then
+		for id, early in reports do
+			if early[1].at < cutoff then
 				reports[id] = nil
 			end
 		end
@@ -701,17 +889,22 @@ function CombatService.registerFrame(player: Pilot, frame: Model, chassisId: str
 				offset = root.CFrame:ToObjectSpace(part.CFrame),
 				half = half,
 				carrier = "Root" :: "Root",
+				leg = LegPose.boxSide(part.Name),
 			})
 		end
 	end
-	bodies[player] = { boxes = list, rig = rig }
+	local data = MechaParts[chassisId]
+	local class: Locomotion.ChassisClass = data and data.chassisClass or "Medium"
+	bodies[player] = { class = class, boxes = list, rig = rig, stows = FrameSimulation.guardOf(root) ~= nil }
+	player:SetAttribute(GUARD, if FrameSimulation.guardOf(root) then guardCapacity(root) else nil)
 	history[player] = nil
 	runs[player] = nil
 	raises[player] = nil
 	inertias[player] = nil
 	poses[player] = nil
 	local chassis = MechaParts[chassisId]
-	local shield, hull = Shield.split(chassis and chassis.integrity or 0, ShieldData.SHARE)
+	local boost = FrameSimulation.systemOf(root).shield
+	local shield, hull = Shield.split(chassis and chassis.integrity or 0, ShieldData.SHARE, boost)
 	player:SetAttribute(SHIELD, shield)
 	player:SetAttribute(INTEGRITY, hull)
 	lastDamaged[player] = nil
@@ -723,24 +916,33 @@ function CombatService.setProjectileHandler(handler: ProjectileHandler)
 end
 
 -- The first Frame a segment meets, as the Frames are now (no rewind: the server flies the
--- projectile itself), leaving out `ignore`. Returns the player, the zone and the distance.
+-- projectile itself), leaving out `ignore`. Returns the player, the zone, the distance and whether it
+-- is its energy shield.
 function CombatService.castFrames(
 	origin: Vector3,
 	direction: Vector3,
 	length: number,
 	ignore: Pilot?
-): (Pilot?, HitZones.Zone?, number)
+): (Pilot?, HitZones.Zone?, number, boolean)
 	local bestPlayer: Pilot?, bestZone: HitZones.Zone?, bestDistance = nil, nil, math.huge
+	local guarded = false
 	for player in bodies do
 		if player ~= ignore and rootOf(player) then
 			local boxes = currentBoxes(player)
 			local zone, distance = castBoxes(boxes, origin, direction)
 			if zone and distance <= length and distance < bestDistance then
 				bestPlayer, bestZone, bestDistance = player, zone, distance
+				guarded = false
+			end
+			local last = lastSample(player)
+			local plate = last and guardStops(player, last, origin, direction, length)
+			if plate and plate < bestDistance then
+				bestPlayer, bestZone, bestDistance = player, "Front", plate
+				guarded = true
 			end
 		end
 	end
-	return bestPlayer, bestZone, bestDistance
+	return bestPlayer, bestZone, bestDistance, guarded
 end
 
 -- A blast of `damage` at `center` with `shape` (docs/combate-controles.md, "Zonas de impacto":
@@ -802,13 +1004,18 @@ function CombatService.blast(owner: Pilot, center: Vector3, damage: number, shap
 				if dashGuard then
 					multiplier *= HitZones.DASH_DAMAGE_MULTIPLIER
 				end
-				applyDamage(
-					owner,
-					target,
-					candidate.zone,
-					Blast.damageAt(damage, shape, candidate.distance, multiplier),
-					candidate.point
-				)
+				local dealt = Blast.damageAt(damage, shape, candidate.distance, multiplier)
+				-- Its energy shield is between the blast and it.
+				local toward = candidate.point - center
+				local last = lastSample(target)
+				local plate = last
+					and toward.Magnitude > 1e-3
+					and guardStops(target, last, center, toward.Unit, toward.Magnitude)
+				if plate then
+					strikeGuard(owner, target, dealt, center + toward.Unit * plate)
+				else
+					applyDamage(owner, target, candidate.zone, dealt, candidate.point)
+				end
 				break
 			end
 		end
@@ -855,8 +1062,15 @@ end
 -- the Frame they strike.
 function CombatService.strike(victim: Pilot, damage: number, from: Vector3)
 	local integrity = victim:GetAttribute(INTEGRITY)
-	if type(integrity) ~= "number" or integrity <= 0 or damage <= 0 or rootOf(victim) == nil then
+	local root = rootOf(victim)
+	if type(integrity) ~= "number" or integrity <= 0 or damage <= 0 or root == nil then
 		return
+	end
+	local toward = Frames.chest(root) - from
+	local last = lastSample(victim)
+	local plate = last and toward.Magnitude > 1e-3 and guardStops(victim, last, from, toward.Unit, toward.Magnitude)
+	if plate then
+		return strikeGuard(nil, victim, damage, from + toward.Unit * plate)
 	end
 	local shield = victim:GetAttribute(SHIELD)
 	local shieldLeft, left = Shield.absorb(if type(shield) == "number" then shield else 0, integrity, damage)
@@ -882,9 +1096,10 @@ local function regenerateShields(dt: number)
 			continue
 		end
 		local chassis = MechaParts[root:GetAttribute(Attr.Chassis) :: string]
-		local max = Shield.split(chassis and chassis.integrity or 0, ShieldData.SHARE)
+		local system = FrameSimulation.systemOf(root)
+		local max = Shield.split(chassis and chassis.integrity or 0, ShieldData.SHARE, system.shield)
 		local since = now - (lastDamaged[player] or -math.huge)
-		local next = Shield.regen(shield, max, since, dt, ShieldData.DELAY, ShieldData.REGEN_TIME)
+		local next = Shield.regen(shield, max, since, dt, ShieldData.DELAY * system.shieldDelay, ShieldData.REGEN_TIME)
 		local rounded = math.floor(next + 0.5)
 		if rounded ~= shield then
 			player:SetAttribute(SHIELD, rounded)
@@ -953,6 +1168,7 @@ function CombatService.unregisterFrame(player: Pilot)
 	poses[player] = nil
 	player:SetAttribute(INTEGRITY, nil)
 	player:SetAttribute(SHIELD, nil)
+	player:SetAttribute(GUARD, nil)
 	player:SetAttribute(Destruction.DOWN, nil)
 	lastDamaged[player] = nil
 end

@@ -53,7 +53,7 @@ Valores de partida para afinar en playtest.
 - La primera misión da un plano Especial seguro (es parte del tutorial). Decidido por RAccess17 el 21 de diciembre de 2026, para que la primera parte esté fabricada antes del minuto 10:
   - **Corta:** 5 oleadas en vez de 10, solo si todo el escuadrón está en su primera misión.
   - **Garantizada:** ganes o pierdas, si participaste recibes el plano y tus Créditos suben hasta los 3.000 que cuesta fabricarlo.
-  - **Plano:** el Lanzacohetes. La Escopeta Pesada llega al final de la Fase 1.
+  - **Plano:** el Lanzacohetes. La Escopeta de doble cañón llega al final de la Fase 1, con el Ligero.
 - Sistema de lástima: si llevas 4 misiones seguidas sin plano, la siguiente lo garantiza.
 - Cada nivel de amenaza tiene su grupo de planos (I: Especiales, II: chasis, III: Prototipos). El plano se elige entre los que aún no tienes de ese grupo. Con el grupo completo, cada duplicado vale 5 Isótopos, así ninguna misión se siente vacía al final.
 - Para cobrar el botín hay que participar, así nadie se queda AFK. Cuenta el daño: al menos el 10 % de la parte que te toca de la vida total de los enemigos (`Logic/MissionRules`; jugando solo en amenaza I, 5 drones en la primera misión y 15 en la de 10 oleadas). El tiempo vivo no cuenta: en la prueba del 21 de diciembre de 2026, un Armazón quieto aguantó hasta el final.
@@ -134,23 +134,23 @@ Fabricar es instantáneo y cada parte se fabrica una sola vez: es tuya para siem
 
 | Rareza | Partes del MVP | Plano | Costo de fabricar |
 | --- | --- | --- | --- |
-| Estándar | Chasis Medio, Piernas Bípedas, Rifle de Asalto, Repulsor, Microcohetes | Vienen con el Armazón inicial | Gratis |
-| Especial | Piernas Digitígradas y Reforzadas, Escopeta Pesada, Lanzacohetes, Cañón de Pulso | Amenaza I | 3.000 Créd. |
-| Chasis | Chasis Ligero y Pesado | Amenaza II | 15.000 Créd. |
-| Prototipo | Camuflaje óptico, Escudo de Placa, Mortero | Amenaza III | 20.000 Créd. |
+| Estándar | Chasis Medio, Rifle de Asalto, Repulsor, Microcohetes, Supercapacitores | Vienen con el Armazón inicial | Gratis |
+| Especial | Motor Turbo, Refrigeración, Lanzacohetes, Cañón de Pulso | Amenaza I | 3.000 Créd. |
+| Chasis | Chasis Ligero y Pesado, cada uno con su [equipo básico](mechas-y-partes.md#armas-por-chasis) | Amenaza II | 15.000 Créd. |
+| Prototipo | Mortero | Amenaza III | 20.000 Créd. |
 
-La rareza no da más poder: todas las partes compiten dentro del límite de 100 de Capacidad de Reactor. Los Tácticos son exclusivos de su chasis.
+La rareza no da más poder: todas las partes compiten dentro del límite de 100 de Capacidad de Reactor. Las Armas y los Tácticos son exclusivos de su chasis.
 
 ## Ritmo
 
-Conseguir los 10 planos del MVP debe tomar unas 35 misiones, cerca de 6 horas. Los planos son el límite real; los Créditos deben alcanzar para fabricar cada plano en cuanto cae.
+Con el equipo básico quedan 7 planos por ganar en lugar de 10, así que la meta de unas 35 misiones y cerca de 6 horas está **por revisar**: con la probabilidad actual tomaría unas 25. Los planos son el límite real; los Créditos deben alcanzar para fabricar cada plano en cuanto cae.
 
 | Momento | Qué debe haber pasado |
 | --- | --- |
 | Minuto 2 | Primer despliegue, guiado por el tutorial |
 | Minuto 10 | Primer plano y primera parte fabricada e instalada |
 | Hora 1 | Una parte nueva en cada ranura del MVP |
-| Unas 6 horas | Los 10 planos del MVP; empiezan los Ajustes (Fase 2) |
+| Unas 6 horas (por revisar) | Los 7 planos del MVP; empiezan los Ajustes (Fase 2) |
 
 Regla: ninguna misión debe sentirse vacía. Cada una deja Créditos hacia la siguiente parte, y la lástima garantiza algo nuevo al menos cada 5 misiones.
 
@@ -205,7 +205,7 @@ Fuentes: [Monetización en Roblox](https://create.roblox.com/docs/en-us/get-star
 ## Reglas para la implementación
 
 1. **Todos los números en configuración.** Costos, botín y tasas viven en módulos de datos (`src/shared/Data/Economy.luau`), nunca dentro de la lógica.
-2. **El servidor es la autoridad.** El cliente solo pide ("fabricar Escopeta Pesada"); el servidor valida y aplica. El cliente nunca envía cantidades ni resultados de botín.
+2. **El servidor es la autoridad.** El cliente solo pide ("fabricar Lanzacohetes"); el servidor valida y aplica. El cliente nunca envía cantidades ni resultados de botín.
 3. **El botín se calcula en el servidor al terminar la actividad**, con el contador de lástima guardado en el perfil.
 4. **Transacciones atómicas.** Cada fabricación descuenta y entrega en un solo paso; si algo falla, no se cobra.
 5. **Registro de economía** con AnalyticsService (botín, fabricaciones, gastos) para afinar el ritmo con datos reales.

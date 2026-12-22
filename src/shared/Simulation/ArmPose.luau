@@ -23,6 +23,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ArmJoints = require(ReplicatedStorage.Shared.Logic.ArmJoints)
 local ArmLimits = require(ReplicatedStorage.Shared.Data.ArmLimits)
 local HitZones = require(ReplicatedStorage.Shared.Data.HitZones)
+local MechaParts = require(ReplicatedStorage.Shared.Data.MechaParts)
 local ViewmodelFraming = require(ReplicatedStorage.Shared.Logic.ViewmodelFraming)
 local WeaponPoses = require(ReplicatedStorage.Shared.Data.WeaponPoses)
 
@@ -39,6 +40,7 @@ type Arm = {
 	wrist: Motor6D,
 	base: CFrame, -- the arm's Root (the shoulder mount), parent of the Girdle joint
 	girdlePivot: Vector3, -- where the girdle turns, mount space
+	scale: number, -- the rig's
 	side: number, -- 1 for the right arm, -1 for the left: which way is out from the body
 	rest: Bones, -- as the model is saved: the neutral pose, chassis space
 	neutral: Bones, -- each bone part's rotation off its joint frame (mount space, at neutral)
@@ -66,6 +68,8 @@ type Search = "Quick" | "Near" | "Full"
 
 export type Rig = {
 	chassisRoot: BasePart,
+	scale: number, -- MechaParts' armScale: every length of the poses is times this
+	hold: WeaponPoses.Hold, -- how its weapon is held (WeaponPoses.HOLDS, or every weapon's)
 	waist: Motor6D, -- movement Root -> chassis Root, pivot at the hip
 	shoulders: Vector3, -- midpoint between the shoulder pivots, chassis space
 	arms: { [ArmName]: Arm },
@@ -108,28 +112,31 @@ local REACH_SLACK = 1e-3 -- keeps the elbow a hair off fully straight or fully b
 local UP = Vector3.yAxis
 local POLE = ArmLimits.ELBOW_POLE
 
--- The grip of `pose`, relative to the chassis Root.
-local function place(grip: WeaponPoses.GripPlacement): CFrame
+-- The grip of `pose`, relative to the chassis Root, for arms of `scale`.
+local function place(grip: WeaponPoses.GripPlacement, scale: number): CFrame
 	local p = grip.position
-	return CFrame.new(p.x, p.y, p.z)
+	return CFrame.new(p.x * scale, p.y * scale, p.z * scale)
 		* CFrame.fromEulerAnglesYXZ(math.rad(grip.pitch), math.rad(grip.yaw), math.rad(grip.roll))
 end
 
-function ArmPose.placement(pose: WeaponPoses.Pose): CFrame
-	return place(WeaponPoses.GRIP[pose])
+function ArmPose.placement(rig: Rig, pose: WeaponPoses.Pose): CFrame
+	return place(rig.hold.grip[pose], rig.scale)
 end
 
-local GRIP_REST = ArmPose.placement("Rest")
-local GRIP_FIRE = ArmPose.placement("Fire")
-ArmPose.GRIP_FIRE = GRIP_FIRE
-local GRIP_RUN = ArmPose.placement("Run")
 local BLEND_ARC = Vector3.new(WeaponPoses.BLEND_ARC.x, WeaponPoses.BLEND_ARC.y, WeaponPoses.BLEND_ARC.z)
 
 -- The grip from the cockpit (client only), relative to the chassis Root as it sits level: the
 -- weapon framed by `framing` (Logic/ViewmodelFraming) around the eye `eye` (movement Root
 -- space). `muzzle` is the weapon's Boca seen from its Montaje (the grip), barrel along -Z.
 function ArmPose.cockpit(rig: Rig, eye: Vector3, framing: ViewmodelFraming.Framing, muzzle: Vector3): CFrame
-	local at, bore = ViewmodelFraming.muzzle(framing)
+	-- Everything about the eye shrinks alike, so any body frames the same picture.
+	local at, bore = ViewmodelFraming.muzzle({
+		right = framing.right,
+		down = framing.down,
+		depth = framing.depth * rig.scale,
+		converge = framing.converge,
+		cant = framing.cant,
+	})
 	local look = Vector3.new(bore.x, bore.y, bore.z)
 	local muzzleFrame = CFrame.lookAt(Vector3.new(at.x, at.y, at.z), Vector3.new(at.x, at.y, at.z) + look)
 		* CFrame.Angles(0, 0, -math.rad(framing.cant))
@@ -248,6 +255,7 @@ local function readArm(arm: Model, base: CFrame, side: number): Arm?
 		wrist = wrist,
 		base = base,
 		girdlePivot = base:PointToObjectSpace(clavicle.Position),
+		scale = 1, -- set by ArmPose.read
 		side = side,
 		rest = { Clavicle = clavicle, UpperArm = upper, Forearm = fore, Hand = hand },
 		neutral = {
@@ -265,6 +273,11 @@ local function readArm(arm: Model, base: CFrame, side: number): Arm?
 		body = {},
 		solves = 0,
 	}
+end
+
+-- A grip turned `degrees` around the barrel where it is (WeaponPoses.Hold).
+local function turnGrip(grip: CFrame, degrees: number): CFrame
+	return CFrame.new(grip.Position) * CFrame.Angles(0, 0, math.rad(degrees)) * grip.Rotation
 end
 
 -- Reads an assembled Frame (FrameBuilder), or nil if it is not complete.
@@ -291,7 +304,8 @@ function ArmPose.read(frame: Model): Rig?
 	-- Right hand: its Agarre is the weapon's Montaje.
 	right.hold = agarre.CFrame:Inverse()
 	-- Left hand: its Apoyo is the weapon's Agarre_Apoyo.
-	left.socket = montaje.CFrame:Inverse() * apoyo.CFrame
+	local hold = WeaponPoses.HOLDS[(root and root:GetAttribute("Weapon") or "") :: string] or WeaponPoses.DEFAULT_HOLD
+	left.socket = turnGrip(montaje.CFrame:Inverse() * apoyo.CFrame, hold.turn)
 	left.hold = palm.CFrame:Inverse()
 	left.slides = true
 	-- The torso's hitboxes (all but the arms' and the legs'), in each arm's mount space.
@@ -311,8 +325,13 @@ function ArmPose.read(frame: Model): Rig?
 			end
 		end
 	end
+	local data = root and MechaParts[root:GetAttribute("Chassis") :: string] -- FrameSimulation.Attr
+	local scale = (data and data.armScale) or 1
+	right.scale, left.scale = scale, scale
 	return {
 		chassisRoot = chassisRoot,
+		scale = scale,
+		hold = hold,
 		waist = waist,
 		shoulders = (right.rest.UpperArm.Position + left.rest.UpperArm.Position) / 2,
 		arms = { ArmR = right, ArmL = left },
@@ -338,8 +357,8 @@ local function waistTurn(pitch: number, run: CFrame?, body: CFrame?, twist: numb
 end
 
 -- How far the chassis turns into the bladed stance for the Fire blend `alpha` (0 to 1).
-function ArmPose.twist(alpha: number): number
-	return math.rad(WeaponPoses.FIRE_TWIST) * math.clamp(alpha, 0, 1)
+function ArmPose.twist(rig: Rig, alpha: number): number
+	return math.rad(rig.hold.twist) * math.clamp(alpha, 0, 1)
 end
 
 -- The chassis Root relative to the movement Root, tilted `pitch` radians (up positive) at the
@@ -459,7 +478,8 @@ local function solveArm(arm: Arm, hand: CFrame, search: Search, last: number?): 
 		local over = ArmJoints.shoulderExcess(plane, elevation, internal)
 			+ ArmJoints.wristExcess(pronation, flexion, radial)
 		local strain = math.abs(internal) + math.abs(pronation) + math.abs(flexion) + math.abs(radial)
-		local into = sink(body, shoulder, elbow, UPPER_RADIUS, SHOULDER_SKIP) + sink(body, elbow, wrist, FORE_RADIUS, 0)
+		local into = sink(body, shoulder, elbow, UPPER_RADIUS * arm.scale, SHOULDER_SKIP)
+			+ sink(body, elbow, wrist, FORE_RADIUS * arm.scale, 0)
 		return OVER_LIMIT * over + COMFORT * strain + OFF_POLE * math.abs(wrap(swing)) + INTO_BODY * into
 	end
 
@@ -535,17 +555,19 @@ function ArmPose.bones(
 	local shoulders = unturn:PointToObjectSpace(rig.shoulders)
 	local lift = CFrame.new(shoulders) * CFrame.Angles(weaponPitch * alpha, 0, 0) * CFrame.new(-shoulders)
 	local shift = CFrame.new(rig.shoulderShift)
-	local grip = unturn * lift * (shift * GRIP_REST):Lerp(fire or GRIP_FIRE, alpha)
+	local grip = unturn
+		* lift
+		* (shift * ArmPose.placement(rig, "Rest")):Lerp(fire or ArmPose.placement(rig, "Fire"), alpha)
 	local carry = if run then math.clamp(run, 0, 1) * (1 - alpha) else 0
 	if carry > 0 then
-		grip = grip:Lerp(shift * GRIP_RUN, carry)
+		grip = grip:Lerp(shift * ArmPose.placement(rig, "Run"), carry)
 	end
 	-- Halfway through a blend the weapon swings off the straight line (WeaponPoses.BLEND_ARC),
 	-- so the hands arc in front of the hatch.
 	local a = math.clamp(alpha, 0, 1)
 	local arc = math.max(4 * a * (1 - a), 4 * carry * (1 - carry))
 	if arc > 0 then
-		grip = CFrame.new(BLEND_ARC * arc) * grip
+		grip = CFrame.new(BLEND_ARC * arc * rig.scale) * grip
 	end
 	local point = grip * arm.socket
 	local barrel = grip.LookVector
@@ -624,9 +646,12 @@ end
 
 -- For a copy whose shoulder joints were moved `offset` studs (chassis space, the average of both
 -- sides) off the model's, as the cockpit viewmodel's are (WeaponPoses.VIEW_SHOULDERS): the Rest
--- and Run grips move with them, so the hands reach them as they do on the real Frame.
+-- and Run grips move with them, so the hands reach them as they do on the real Frame. The left hand
+-- also takes the turn its weapon asks for in that view (WeaponPoses.Hold).
 function ArmPose.shiftShoulders(rig: Rig, offset: Vector3)
 	rig.shoulderShift = offset
+	local left = rig.arms.ArmL
+	left.socket = turnGrip(left.socket, rig.hold.viewTurn - rig.hold.turn)
 end
 
 -- One bone of an arm as the model is saved (the neutral pose), in chassis Root space: what the
@@ -637,9 +662,15 @@ end
 
 -- The arm moved from `bones` toward joint directions `toward`, `amount` of the way: each bone turns, and
 -- each hangs from the one before, so the arm never comes apart on the way.
-local function turnBones(arm: Arm, bones: Bones, toward: { [BoneName]: CFrame }, amount: number): Bones
+local function turnBones(
+	arm: Arm,
+	bones: Bones,
+	toward: { [BoneName]: CFrame },
+	amount: number,
+	girdle: CFrame? -- the Clavicle at the end, if not at rest
+): Bones
 	local rest = arm.rest
-	local clavicle = bones.Clavicle:Lerp(rest.Clavicle, amount)
+	local clavicle = bones.Clavicle:Lerp(girdle or rest.Clavicle, amount)
 	local function hang(parent: CFrame, parentRest: CFrame, name: BoneName): CFrame
 		local at = parent * parentRest:ToObjectSpace(rest[name]).Position
 		return CFrame.new(at) * bones[name].Rotation:Lerp(toward[name], amount)
@@ -649,18 +680,18 @@ local function turnBones(arm: Arm, bones: Bones, toward: { [BoneName]: CFrame },
 	return { Clavicle = clavicle, UpperArm = upper, Forearm = fore, Hand = hang(fore, rest.Forearm, "Hand") }
 end
 
-local function vector(v: { x: number, y: number, z: number }): Vector3
+local function vector(v: { read x: number, read y: number, read z: number }): Vector3
 	return Vector3.new(v.x, v.y, v.z)
 end
 
--- The left arm `amount` of the way from `bones` to raised for the Tactical (WeaponPoses.RAISED), in
--- chassis space: on every other screen, and where the server puts the arm's hitboxes.
-function ArmPose.raise(rig: Rig, bones: Bones, amount: number): Bones
+-- An arm `amount` of the way from `bones` to pointing its upper arm and forearm the ways in `ways`
+-- (chassis space), the wrist straight.
+type Way = { read x: number, read y: number, read z: number }
+local function pointArm(arm: Arm, bones: Bones, ways: { read upper: Way, read fore: Way }, amount: number): Bones
 	if amount <= 0 then
 		return bones
 	end
-	local arm = rig.arms.ArmL
-	local upperWay, foreWay = vector(WeaponPoses.RAISED.upper).Unit, vector(WeaponPoses.RAISED.fore).Unit
+	local upperWay, foreWay = vector(ways.upper).Unit, vector(ways.fore).Unit
 	-- The hinge of a bent elbow, as solveArm has it: across the plane of both bones.
 	local hinge = upperWay:Cross(upperWay + foreWay).Unit
 	local base = arm.base.Rotation
@@ -674,21 +705,56 @@ function ArmPose.raise(rig: Rig, bones: Bones, amount: number): Bones
 	}, amount)
 end
 
+-- The left arm `amount` of the way from `bones` to raised for the Tactical (WeaponPoses.RAISED), in
+-- chassis space: on every other screen, and where the server puts the arm's hitboxes.
+function ArmPose.raise(rig: Rig, bones: Bones, amount: number, guard: boolean): Bones
+	if amount <= 0 then
+		return bones
+	end
+	local arm, ways = rig.arms.ArmL, if guard then WeaponPoses.GUARD_RAISED else WeaponPoses.RAISED
+	local upper, fore = vector(ways.upper).Unit, vector(ways.fore).Unit
+	-- The chassis rests a little tilted and the bones are saved plumb: this keeps the forearm level, or
+	-- upright, and its Tactical's face, the bones' +Z, straight ahead.
+	local plumb = ArmPose.chassis(rig, 0).Rotation
+	local function frame(x: Vector3, way: Vector3, bone: BoneName): CFrame
+		return plumb:Inverse() * CFrame.fromMatrix(Vector3.zero, x, -way) * plumb * arm.rest[bone].Rotation
+	end
+	local level = (-fore):Cross(-Vector3.zAxis).Unit
+	-- The girdle swings the shoulder forward about its pivot, in the chassis's own space.
+	local rest = arm.rest.Clavicle
+	local swung = rest * CFrame.fromAxisAngle(rest:VectorToObjectSpace(UP), -math.rad(ways.protract))
+	return turnBones(arm, bones, {
+		UpperArm = frame(upper:Cross(fore).Unit, upper, "UpperArm"),
+		Forearm = frame(level, fore, "Forearm"),
+		Hand = frame(level, fore, "Hand"),
+	}, amount, swung)
+end
+
+-- The right arm `amount` of the way to its side, the weapon in it, behind an energy shield
+-- (WeaponPoses.STOWED).
+function ArmPose.stow(rig: Rig, bones: Bones, amount: number): Bones
+	return pointArm(rig.arms.ArmR, bones, WeaponPoses.STOWED, amount)
+end
+
 -- The same from the own cockpit (WeaponPoses.RAISED_VIEW), placed from the eye: the viewmodel hides
--- the upper arm, so the forearm goes straight to where it frames well.
-function ArmPose.raiseInView(rig: Rig, eye: Vector3, bones: Bones, amount: number): Bones
+-- the upper arm, so the forearm goes straight to where it frames well. `guard`: as an energy
+-- shield wants it (WeaponPoses.GUARD_VIEW).
+function ArmPose.raiseInView(rig: Rig, eye: Vector3, bones: Bones, amount: number, guard: boolean): Bones
 	if amount <= 0 then
 		return bones
 	end
 	local arm = rig.arms.ArmL
-	local view = WeaponPoses.RAISED_VIEW
+	local view = if guard then WeaponPoses.GUARD_VIEW else WeaponPoses.RAISED_VIEW
 	local fromEye = ArmPose.chassis(rig, 0):Inverse() * CFrame.new(eye)
 	local way, outer = vector(view.fore).Unit, vector(view.outer).Unit
 	-- The bones' own axes: Y back toward the elbow, X in, away from the arm's outer side.
 	local y = -way
 	local x = (-outer - y * -outer:Dot(y)).Unit
-	local turn = fromEye.Rotation * CFrame.fromMatrix(Vector3.zero, x, y) * arm.base.Rotation
-	local elbow = fromEye * vector(view.elbow)
+	-- The chassis rests a little tilted and the arm hangs plumb from it: square to the rival, a guard's
+	-- forearm leaves that tilt out.
+	local plumb = if guard then ArmPose.chassis(rig, 0).Rotation else CFrame.identity
+	local turn = fromEye.Rotation * CFrame.fromMatrix(Vector3.zero, x, y) * plumb * arm.base.Rotation
+	local elbow = fromEye * (vector(view.elbow) * rig.scale)
 	local fore = CFrame.new(elbow) * turn * arm.neutral.Forearm
 	local hand = CFrame.new(fore * arm.rest.Forearm:ToObjectSpace(arm.rest.Hand).Position) * turn * arm.neutral.Hand
 	return {
@@ -699,10 +765,10 @@ function ArmPose.raiseInView(rig: Rig, eye: Vector3, bones: Bones, amount: numbe
 	}
 end
 
--- An arm, with whatever its hand holds, moved `offset` studs as the pilot's eye sees it.
+-- An arm, with whatever its hand holds, moved `offset` studs (of the poses' own size) as the pilot's eye sees it.
 function ArmPose.moveInView(rig: Rig, eye: Vector3, bones: Bones, offset: Vector3): Bones
 	local fromEye = ArmPose.chassis(rig, 0):Inverse() * CFrame.new(eye)
-	local by = fromEye:VectorToWorldSpace(offset)
+	local by = fromEye:VectorToWorldSpace(offset * rig.scale)
 	return {
 		Clavicle = bones.Clavicle + by,
 		UpperArm = bones.UpperArm + by,

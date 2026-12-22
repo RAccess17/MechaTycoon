@@ -133,7 +133,6 @@ end
 -- roll around the view and the vertical step sway in world space.
 local function feel(character: Model, root: BasePart, dt: number): (Vector3, number, number)
 	local now = os.clock()
-	local legs = MechaParts[root:GetAttribute(FrameSimulation.Attr.Legs) :: string]
 	local chassis = MechaParts[root:GetAttribute(FrameSimulation.Attr.Chassis) :: string]
 	local stats = FrameSimulation.statsFor(root)
 
@@ -172,8 +171,8 @@ local function feel(character: Model, root: BasePart, dt: number): (Vector3, num
 
 	local sway = 0
 	weaponSway = CFrame.identity
-	if legs and legs.legsType and stats then
-		local stride = GameFeel.STRIDE[legs.legsType]
+	if chassis and chassis.chassisClass and stats then
+		local stride = GameFeel.STRIDE[chassis.chassisClass]
 		local vx, vz = root:GetAttribute(FrameSimulation.Attr.VelX), root:GetAttribute(FrameSimulation.Attr.VelZ)
 		local planned = if type(vx) == "number" and type(vz) == "number" then math.sqrt(vx * vx + vz * vz) else 0
 		local measured = Vector3.new(eyeVelocity.X, 0, eyeVelocity.Z).Magnitude

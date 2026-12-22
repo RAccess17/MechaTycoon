@@ -7,7 +7,7 @@
 local Economy = require("./Economy")
 local Locomotion = require("./Locomotion")
 
-export type Slot = "Chassis" | "Legs" | "Weapon" | "Tactical" | "Shoulder"
+export type Slot = "Chassis" | "Weapon" | "Tactical" | "Shoulder" | "System"
 
 export type Part = {
 	slot: Slot,
@@ -22,10 +22,15 @@ export type Part = {
 	chassisClass: Locomotion.ChassisClass?,
 	integrity: number?,
 	allowed: { [string]: { string } }?,
+	-- Chassis only: what comes with it, one part it can carry per slot its catalog filters, so it can
+	-- always deploy. Mounting a chassis puts these in place of what it cannot carry (Logic/Build).
+	kit: { [string]: string }?,
 	-- Default arms, models under Assets/MechaParts/Arms (cosmetic slot opens in Phase 2)
 	arms: { right: string, left: string }?,
-	-- Legs only
-	legsType: Locomotion.LegsType?,
+	legs: string?, -- its own legs, a model path like `model`
+	-- How long its arms are, times the ones the weapon poses (Data/WeaponPoses) were made for. The
+	-- poses, the weapon and what the arms carry are drawn at this size; no number of theirs changes.
+	armScale: number?,
 }
 
 local MechaParts: { [string]: Part } = {
@@ -35,27 +40,83 @@ local MechaParts: { [string]: Part } = {
 		displayName = "Chasis Medio",
 		trait = "Versátil, sostiene la línea",
 		rarity = "Standard",
-		cr = 32,
+		cr = 46,
 		weight = 35,
 		model = "MechaParts/Chassis/chassis_medium_osric",
+		legs = "MechaParts/Legs/legs_biped_osric",
+		armScale = 0.918,
 		chassisClass = "Medium",
 		integrity = 4000,
 		allowed = {
+			Weapon = { "rifle_assault_kestrel", "launcher_rocket_shrike" },
 			Tactical = { "tac_repulsor" },
 			Shoulder = { "sh_microrockets", "sh_pulse_cannon" },
 		},
+		kit = { Weapon = "rifle_assault_kestrel", Tactical = "tac_repulsor", Shoulder = "sh_microrockets" },
 		arms = { right = "arm_r_osric", left = "arm_l_osric" },
 	},
-	legs_biped_osric = {
-		slot = "Legs",
-		manufacturer = "Osric",
-		displayName = "Piernas Bípedas",
-		trait = "Velocidad base, 2 cargas de dash",
-		rarity = "Standard",
-		cr = 22,
+	-- These two are for the development room for now: threat II, which drops them, has no missions yet.
+	chassis_light_kestrel = {
+		slot = "Chassis",
+		manufacturer = "Kestrel",
+		displayName = "Chasis Ligero",
+		trait = "Flanquea, entra y sale",
+		rarity = "Chassis",
+		cr = 36,
+		weight = 25,
+		model = "MechaParts/Chassis/chassis_light_kestrel",
+		legs = "MechaParts/Legs/legs_light_kestrel",
+		armScale = 0.87,
+		chassisClass = "Light",
+		integrity = 3000,
+		allowed = {
+			Weapon = { "shotgun_double_kestrel" },
+			Tactical = { "tac_cloak" },
+			Shoulder = { "sh_microrockets" },
+		},
+		kit = { Weapon = "shotgun_double_kestrel", Tactical = "tac_cloak", Shoulder = "sh_microrockets" },
+		arms = { right = "arm_r_kestrel", left = "arm_l_kestrel" },
+	},
+	chassis_heavy_vardek = {
+		slot = "Chassis",
+		manufacturer = "Vardek",
+		displayName = "Chasis Pesado",
+		trait = "Aguanta y niega zonas",
+		rarity = "Chassis",
+		cr = 52,
+		weight = 55,
+		model = "MechaParts/Chassis/chassis_heavy_vardek",
+		legs = "MechaParts/Legs/legs_heavy_vardek",
+		armScale = 1.07,
+		chassisClass = "Heavy",
+		integrity = 5400,
+		allowed = {
+			Weapon = { "minigun_heavy_vardek" },
+			Tactical = { "tac_energy_shield" },
+			Shoulder = { "sh_pulse_cannon", "sh_mortar" },
+		},
+		kit = { Weapon = "minigun_heavy_vardek", Tactical = "tac_energy_shield", Shoulder = "sh_pulse_cannon" },
+		arms = { right = "arm_r_vardek", left = "arm_l_vardek" },
+	},
+	shotgun_double_kestrel = {
+		slot = "Weapon",
+		manufacturer = "Kestrel",
+		displayName = "Escopeta de doble cañón",
+		trait = "Dos tiros brutales de cerca",
+		rarity = "Standard", -- comes with the Light
+		cr = 16,
+		weight = 16,
+		model = "MechaParts/Weapon/shotgun_double_kestrel",
+	},
+	minigun_heavy_vardek = {
+		slot = "Weapon",
+		manufacturer = "Vardek",
+		displayName = "Minigun",
+		trait = "Fuego sostenido de cerca; tarda en girar",
+		rarity = "Standard", -- comes with the Heavy
+		cr = 14,
 		weight = 18,
-		model = "MechaParts/Legs/legs_biped_osric",
-		legsType = "Biped",
+		model = "MechaParts/Weapon/minigun_heavy_vardek",
 	},
 	rifle_assault_kestrel = {
 		slot = "Weapon",
@@ -85,6 +146,26 @@ local MechaParts: { [string]: Part } = {
 		weight = 8,
 		model = "MechaParts/Tactical/tac_repulsor",
 	},
+	tac_cloak = {
+		slot = "Tactical",
+		manufacturer = "Kestrel",
+		displayName = "Camuflaje óptico",
+		trait = "Casi invisible de lejos; disparar lo rompe",
+		rarity = "Standard", -- comes with the Light
+		cr = 12,
+		weight = 6,
+		model = "MechaParts/Tactical/tac_cloak",
+	},
+	tac_energy_shield = {
+		slot = "Tactical",
+		manufacturer = "Vardek",
+		displayName = "Escudo de Energía",
+		trait = "Bloquea el frente mientras lo mantienes",
+		rarity = "Standard", -- comes with the Heavy
+		cr = 10,
+		weight = 16,
+		model = "MechaParts/Tactical/tac_energy_shield",
+	},
 	sh_microrockets = {
 		slot = "Shoulder",
 		displayName = "Microcohetes",
@@ -102,6 +183,44 @@ local MechaParts: { [string]: Part } = {
 		cr = 14,
 		weight = 14,
 		model = "MechaParts/Shoulder/sh_pulse_cannon",
+	},
+	-- What each System does is in Data/Systems.
+	sh_mortar = {
+		slot = "Shoulder",
+		manufacturer = "Vardek",
+		displayName = "Mortero",
+		trait = "Tiro curvo sobre coberturas; niega una zona",
+		rarity = "Prototype",
+		cr = 14,
+		weight = 18,
+		model = "MechaParts/Shoulder/sh_mortar",
+	},
+	sys_supercapacitors = {
+		slot = "System",
+		displayName = "Supercapacitores",
+		trait = "Más escudo, pero tarda más en empezar a volver",
+		rarity = "Standard",
+		cr = 10,
+		weight = 6,
+		model = "MechaParts/System/sys_supercapacitors",
+	},
+	sys_turbo = {
+		slot = "System",
+		displayName = "Motor Turbo",
+		trait = "Una carga de dash más, pero cada una tarda más en volver",
+		rarity = "Special",
+		cr = 14,
+		weight = 7,
+		model = "MechaParts/System/sys_turbo",
+	},
+	sys_cooling = {
+		slot = "System",
+		displayName = "Refrigeración",
+		trait = "Táctico y Hombro vuelven antes, a cambio de escudo",
+		rarity = "Special",
+		cr = 12,
+		weight = 6,
+		model = "MechaParts/System/sys_cooling",
 	},
 }
 
