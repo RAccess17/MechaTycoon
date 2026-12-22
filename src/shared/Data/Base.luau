@@ -31,6 +31,15 @@ Base.DEPLOY_NAME = "DESPLIEGUE"
 Base.DEPLOY_ACTION = "DESPLEGAR"
 Base.DEPLOY_HOLD = 0.6 -- seconds held, like FABRICAR in the Workshop
 
+-- The Workshop: its sign in the map (a part named WORKSHOP_SIGN) marks where the prompt stands.
+Base.WORKSHOP_SIGN = "TallerCartel"
+Base.WORKSHOP_PROMPT = "WorkshopPrompt"
+Base.WORKSHOP_PROMPT_HEIGHT = 4
+Base.WORKSHOP_REACH = 20 -- studs
+Base.WORKSHOP_CODE = "TLR-01"
+Base.WORKSHOP_NAME = "TALLER"
+Base.WORKSHOP_ACTION = "ABRIR"
+
 -- Stencils painted in the world, in the art palette (docs/direccion-arte.md): amarillo de obra
 -- on the floor, steel-gray plate with light text.
 Base.STENCIL_FONT = Font.new("rbxasset://fonts/families/Sarpanch.json", Enum.FontWeight.Bold)

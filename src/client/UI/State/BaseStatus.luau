@@ -1,6 +1,6 @@
 --!strict
--- What the HUD shows on foot in the base, as Charm atoms. HudController copies the wallet and
--- the bay every frame from the Player's attributes (written by DataService and BayService);
+-- What the HUD shows on foot in the base, as Charm atoms. HudController copies the wallet
+-- (ProfileState) and the bay (an attribute BayService writes) every frame;
 -- StationPromptController keeps the prompt of the station the player stands at. The UI only
 -- draws them.
 

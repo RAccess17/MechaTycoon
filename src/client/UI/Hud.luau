@@ -17,6 +17,7 @@ local DamageDirection = require(script.Parent.Components.DamageDirection)
 local DashCharges = require(script.Parent.Components.DashCharges)
 local FrameStatus = require(script.Parent.State.FrameStatus)
 local IntegrityPanel = require(script.Parent.Components.IntegrityPanel)
+local MenuState = require(script.Parent.State.MenuState)
 local MissionPanel = require(script.Parent.Components.MissionPanel)
 local MissionStatus = require(script.Parent.State.MissionStatus)
 local React = require(ReplicatedStorage.Packages.React)
@@ -28,6 +29,7 @@ local TouchControls = require(script.Parent.Components.TouchControls)
 local useAtom = require(script.Parent.Hooks.useAtom)
 local useClock = require(script.Parent.Hooks.useClock)
 local usePreferredInput = require(script.Parent.Hooks.usePreferredInput)
+local useViewport = require(script.Parent.Hooks.useViewport)
 
 -- What the touch controls report to (HudController passes InputController and CameraController).
 export type Props = {
@@ -63,23 +65,6 @@ local function cameraForward(): (number, number)
 	return flat.X, flat.Z
 end
 
-local function useViewport(): Vector2
-	local camera = Workspace.CurrentCamera
-	local size, setSize = React.useState(if camera then camera.ViewportSize else Vector2.new(1920, 1080))
-	React.useEffect(function()
-		local connection = camera
-			and camera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
-				setSize(camera.ViewportSize)
-			end)
-		return function()
-			if connection then
-				connection:Disconnect()
-			end
-		end
-	end, { camera })
-	return size
-end
-
 local function Hud(props: Props)
 	local clock = useClock()
 	local input = usePreferredInput()
@@ -96,6 +81,7 @@ local function Hud(props: Props)
 	local wallet = useAtom(BaseStatus.wallet)
 	local prompt = useAtom(BaseStatus.prompt)
 	local mission = useAtom(MissionStatus.status)
+	local menu = useAtom(MenuState.open)
 	local viewport = useViewport()
 	local scale = viewport.Y / Tokens.REFERENCE_HEIGHT
 	-- On a small screen the base and mission panels stop shrinking with the rest.
@@ -192,7 +178,9 @@ local function Hud(props: Props)
 				Panel = e(BaseHud, { bay = wallet.bay, credits = wallet.credits, isotopes = wallet.isotopes }),
 			})
 			else nil,
-		Prompt = if onFoot and prompt
+		Prompt = if onFoot
+				and prompt
+				and menu == nil
 			then e("Frame", {
 				AnchorPoint = Vector2.new(0.5, 1),
 				Position = UDim2.new(0.5, 0, 1, -PROMPT_LIFT),
@@ -204,13 +192,15 @@ local function Hud(props: Props)
 					objectText = prompt.objectText,
 					actionText = prompt.actionText,
 					keyLabel = prompt.keyLabel,
-					progress = clock:map(function(now: number)
-						local started = prompt.holdStartedAt
-						if started == nil or prompt.holdDuration <= 0 then
-							return 0
-						end
-						return (now - started) / prompt.holdDuration
-					end),
+					progress = if prompt.holdDuration <= 0
+						then nil
+						else clock:map(function(now: number)
+							local started = prompt.holdStartedAt
+							if started == nil then
+								return 0
+							end
+							return (now - started) / prompt.holdDuration
+						end),
 					onPress = props.onPromptPress,
 					onRelease = props.onPromptRelease,
 				}),
@@ -219,6 +209,7 @@ local function Hud(props: Props)
 		Touch = if input == Enum.PreferredInput.Touch
 				and not down
 				and not onFoot
+				and menu == nil
 			then e(TouchControls, {
 				scale = scale,
 				bindButton = props.bindButton,

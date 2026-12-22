@@ -264,6 +264,7 @@ La base es un servidor común con 6 bahías de hangar y la meta es pasar menos d
 
 Reglas de comportamiento:
 
+- Lo que se mantiene pulsado lo dice con una barra: vacía desde el principio en el borde inferior del botón o del aviso, se llena mientras se mantiene y, en los botones, se vacía si se suelta antes. Sin barra, basta una pulsación (pedido por RAccess17 el 21 de diciembre de 2026).
 - De la misión a la siguiente en el menor número de pasos: desde el informe se redespliega en un paso, sin pasar por la base.
 - Comparar antes de instalar: en el Hangar, cada estadística muestra el valor actual, el nuevo y la diferencia con ▲ o ▼, no solo con color.
 - La Capacidad de Reactor es una barra segmentada con el límite marcado; una build que se pasa no se puede guardar y la barra lo dice en texto.

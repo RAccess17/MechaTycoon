@@ -28,7 +28,9 @@ export type Profile = {
 	loadouts: { Loadout },
 	activeLoadout: number,
 	loadoutSlots: number,
-	pity: number, -- missions in a row without a blueprint
+	pity: number, -- won missions in a row without a blueprint
+	missions: number, -- paid PvE missions; 0 means the next one is their first (v2)
+	threat: number, -- highest threat level unlocked, 1 to 3 (v2)
 	rank: { level: number, xp: number }, -- Phase 2
 	pvp: { -- Phase 2
 		mmr: number?, -- nil until the first rated match (starting value is a Phase 2 decision)
@@ -58,7 +60,7 @@ export type Profile = {
 
 local ProfileSchema = {}
 
-ProfileSchema.CURRENT_VERSION = 1
+ProfileSchema.CURRENT_VERSION = 2
 ProfileSchema.FREE_LOADOUT_SLOTS = 3
 
 -- The starting build every Operator already has fabricated (docs/mechas-y-partes.md,
@@ -106,6 +108,8 @@ function ProfileSchema.new(): Profile
 		activeLoadout = 1,
 		loadoutSlots = ProfileSchema.FREE_LOADOUT_SLOTS,
 		pity = 0,
+		missions = 0,
+		threat = 1,
 		rank = { level = 1, xp = 0 },
 		pvp = {
 			mmr = nil,
@@ -131,7 +135,13 @@ end
 -- Migrations: MIGRATIONS[n] turns a version n profile into version n + 1, in place.
 -- Rule (T7): every schema change bumps CURRENT_VERSION and adds one here; never drop a
 -- field without migrating it.
-local MIGRATIONS: { [number]: (data: { [string]: any }) -> () } = {}
+local MIGRATIONS: { [number]: (data: { [string]: any }) -> () } = {
+	-- v2: loot (Phase 1, milestone 3). Nobody had been paid for a mission before it.
+	[1] = function(data)
+		data.missions = 0
+		data.threat = 1
+	end,
+}
 
 -- Brings saved data up to CURRENT_VERSION in place. Returns false and a reason when the
 -- data cannot be used (newer than this server, or no migration path), so the caller can

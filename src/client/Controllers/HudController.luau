@@ -18,6 +18,7 @@ local Frames = require(ReplicatedStorage.Shared.Frames)
 local Hud = require(script.Parent.Parent.UI.Hud)
 local InputController = require(script.Parent.InputController)
 local MechaParts = require(ReplicatedStorage.Shared.Data.MechaParts)
+local ProfileState = require(script.Parent.Parent.UI.State.ProfileState)
 local React = require(ReplicatedStorage.Packages.React)
 local ReactRoblox = require(ReplicatedStorage.Packages.ReactRoblox)
 local Shield = require(ReplicatedStorage.Shared.Logic.Shield)
@@ -91,10 +92,11 @@ function HudController.Start()
 				BaseStatus.onFoot(onFoot)
 			end
 			local bay = player:GetAttribute("Bay") -- BayService
+			local profile = ProfileState.profile()
 			BaseStatus.setWallet({
 				bay = if type(bay) == "number" then bay else nil,
-				credits = number(player, "Credits"), -- DataService
-				isotopes = number(player, "Isotopes"),
+				credits = profile.credits,
+				isotopes = profile.isotopes,
 			})
 		end)
 	)
