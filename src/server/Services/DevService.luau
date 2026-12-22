@@ -18,6 +18,7 @@ local DevAccess = require(ReplicatedStorage.Shared.Data.DevAccess)
 local MechaParts = require(ReplicatedStorage.Shared.Data.MechaParts)
 local MissionService = require(script.Parent.MissionService)
 local StressTest = require(ReplicatedStorage.Shared.Logic.StressTest)
+local ZoneService = require(script.Parent.ZoneService)
 
 local DevService = {}
 
@@ -78,6 +79,15 @@ local function onSwarmCommand(source: TextSource, text: string)
 	end
 end
 
+-- "/campo" enters the firing range as any player does: a development account's sign leads to the
+-- development room instead.
+local function onRangeCommand(source: TextSource, _text: string)
+	local player = Players:GetPlayerByUserId(source.UserId)
+	if player and StressTest.allowed(DevAccess, player.UserId, RunService:IsStudio()) then
+		ZoneService.enter(player, "Range")
+	end
+end
+
 function DevService.Init() end
 
 function DevService.Start()
@@ -104,6 +114,11 @@ function DevService.Start()
 	swarmCommand.PrimaryAlias = "/oleada"
 	swarmCommand.Triggered:Connect(onSwarmCommand)
 	swarmCommand.Parent = TextChatService
+	local rangeCommand = Instance.new("TextChatCommand")
+	rangeCommand.Name = "RangeCommand"
+	rangeCommand.PrimaryAlias = "/campo"
+	rangeCommand.Triggered:Connect(onRangeCommand)
+	rangeCommand.Parent = TextChatService
 end
 
 return DevService

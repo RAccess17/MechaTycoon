@@ -44,6 +44,9 @@ local menuActions = Instance.new("BindableEvent")
 local panelKey = Instance.new("BindableEvent")
 -- Fires when the key of the zone's panel is let go, in a Frame (MenuController).
 InputController.PanelKey = panelKey.Event
+local globalKey = Instance.new("BindableEvent")
+-- Fires when the global menu's key is let go (MenuController).
+InputController.GlobalKey = globalKey.Event
 local moduleKey = Instance.new("BindableEvent")
 -- Fires (1 | 2 | 3) when the key of a mission Module goes down, in a Frame (ModuleController).
 InputController.ModuleKey = moduleKey.Event
@@ -225,8 +228,12 @@ function InputController.Init()
 	action(menuContext :: InputContext, "BlockCombat", CombatInputs.keyCodes())
 
 	baseContext = context("Base", InputTuning.BASE_PRIORITY, false, false)
-	-- Tab opens the global menu on foot (docs/combate-controles.md, "Contextos").
-	action(baseContext :: InputContext, "GlobalMenu", { Key.Tab, Key.ButtonSelect })
+	-- Tab opens the global menu, on foot and in the cockpit (docs/combate-controles.md, "Contextos").
+	for _, where in { baseContext, clientContext } do
+		action(where :: InputContext, "GlobalMenu", { Key.Tab, Key.ButtonSelect }).Released:Connect(function()
+			globalKey:Fire()
+		end)
+	end
 end
 
 function InputController.Start()

@@ -40,6 +40,7 @@ local InputTuning = require(ReplicatedStorage.Shared.Data.InputTuning)
 local LookSway = require(ReplicatedStorage.Shared.Logic.LookSway)
 local MechaParts = require(ReplicatedStorage.Shared.Data.MechaParts)
 local Recoil = require(ReplicatedStorage.Shared.Logic.Recoil)
+local SettingsState = require(script.Parent.Parent.UI.State.SettingsState)
 local ShotGroups = require(ReplicatedStorage.Shared.Simulation.ShotGroups)
 local SoundController = require(script.Parent.SoundController)
 local Sounds = require(ReplicatedStorage.Shared.Data.Sounds)
@@ -246,7 +247,7 @@ local function feel(character: Model, root: BasePart, dt: number): (Vector3, num
 	end
 
 	local x, y, r = CameraFeel.shake(shake, dt, GameFeel.SHAKE_DECAY)
-	local scale = GameFeel.SHAKE_SCALE
+	local scale = GameFeel.SHAKE_SCALE * SettingsState.get("shake")
 	local offset = Vector3.new(x * GameFeel.SHAKE_OFFSET * scale, y * GameFeel.SHAKE_OFFSET * scale, push)
 	return offset, r * GameFeel.SHAKE_ROLL * scale + roll, sway
 end
@@ -266,9 +267,9 @@ function destructionView(camera: Camera, character: Model, root: BasePart)
 	camera.CameraType = Enum.CameraType.Scriptable
 	camera.FieldOfView = CockpitZoom.fieldOfView(0)
 	local mouse = mouseLook()
-	local touch = touchLook * InputTuning.TOUCH_LOOK_SENSITIVITY
+	local touch = touchLook * InputTuning.TOUCH_LOOK_SENSITIVITY * SettingsState.get("touch")
 	touchLook = Vector2.zero
-	yaw -= mouse.X * MOUSE_SENSITIVITY + touch.X
+	yaw -= mouse.X * MOUSE_SENSITIVITY * SettingsState.get("sensitivity") + touch.X
 
 	local chassis = character:FindFirstChild("Chassis")
 	local center = if chassis and chassis:IsA("Model") then chassis:GetPivot().Position else root.Position
@@ -324,10 +325,12 @@ local function update(dt: number)
 		* CockpitZoom.sensitivity(zoomed)
 	local mouse = mouseLook()
 	local stick = CombatInputs.direction(context, "LookStick")
-	local touch = touchLook * InputTuning.TOUCH_LOOK_SENSITIVITY
+	local touch = touchLook * InputTuning.TOUCH_LOOK_SENSITIVITY * SettingsState.get("touch")
 	touchLook = Vector2.zero
-	yaw -= (mouse.X * MOUSE_SENSITIVITY + stick.X * STICK_RATE * dt + touch.X) * factor
-	pitch -= (mouse.Y * MOUSE_SENSITIVITY - stick.Y * STICK_RATE * dt + touch.Y) * factor
+	local mouseRate = MOUSE_SENSITIVITY * SettingsState.get("sensitivity")
+	local stickRate = STICK_RATE * SettingsState.get("stick") * dt
+	yaw -= (mouse.X * mouseRate + stick.X * stickRate + touch.X) * factor
+	pitch -= (mouse.Y * mouseRate - stick.Y * stickRate + touch.Y) * factor
 	pitch = math.clamp(pitch, -PITCH_LIMIT, PITCH_LIMIT)
 
 	-- The eye moves with the Root's velocity every frame and closes the gap to where the Root

@@ -287,6 +287,15 @@ El combate se juega desde dentro de la cabina, así que hay 3 interiores, uno po
 - Presupuesto: 150 Parts por interior como máximo, sin luces con sombra. No cuenta para los demás jugadores porque no se replica en su vista.
 - El HUD se dibuja como si estuviera en esas pantallas; su diseño va en el thread de UI/UX. Se inspira en la idea de cabina con pantallas, no en el HUD de ningún juego concreto.
 
+**Hito 6** (`assets/Cockpits`, `CockpitController`; RAccess17 eligió una cabina marcada el 22 de diciembre de 2026):
+
+- Cuatro piezas por cabina (izquierda, derecha, techo y tablero), cada una pegada a su borde, así que sirve para cualquier proporción de pantalla. 46 Parts el Ligero, 75 el Medio y 70 el Pesado. Va a 0,3 studs de la cámara: el arma se ve a través de la pantalla.
+- Detrás de cada dato del HUD hay un monitor físico: Integridad, munición, habilidades, misión y mapa.
+- **Ligero:** postes delgados, techo en tres planos y tablero bajo. **Medio:** cabina de grúa, con montantes que cuelgan del techo, palancas y relojes. **Pesado:** blindaje doble, refuerzos en diagonal, remaches, soldaduras y más instrumentos.
+- Se mece un poco con el arma y dos lámparas parpadean en rojo por debajo del 25 % de blindaje. Con zoom sale de la vista por los bordes.
+- En pantallas de menos de 500 píxeles de alto se reduce sola al marco. En Ajustes se puede reducir u ocultar.
+- Faltan la estática por daño y la suciedad del entorno.
+
 ### Referencia: animación en primera persona de Bungie (GDC 2015)
 
 RAccess17 pidió usar como referencia la charla de David Helsby (Bungie) "The Art of First Person Animation for Destiny", de la GDC 2015 ([GDC Vault](https://gdcvault.com/play/1022297/The-Art-of-First-Person), [video](https://www.youtube.com/watch?v=CXFLu8cityA)). Claude no pudo ver el video, y Polygon, la fuente original de los resúmenes, no se pudo leer. Lo de abajo viene de los resúmenes de [Game Rant](https://gamerant.com/destiny-smooth-fps-boxing/) y [mein-mmo](https://mein-mmo.de/en/warum-spielt-sich-destiny-so-gut-die-tricks-entwickler-153,33071), así que es de segunda mano: si RAccess17 ve la charla y algo no coincide, manda la charla.

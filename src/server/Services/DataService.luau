@@ -17,6 +17,9 @@ local ProfileSchema = require(ReplicatedStorage.Shared.Logic.ProfileSchema)
 -- Wally's link file does not re-export ProfileStore's types, so the parts used here are
 -- declared below and the module is cast to them.
 local ProfileStore = require(ServerStorage.ServerPackages.ProfileStore) :: any
+local Settings = require(ReplicatedStorage.Shared.Logic.Settings)
+local SettingsData = require(ReplicatedStorage.Shared.Data.Settings)
+local Throttle = require(script.Parent.Parent.Throttle)
 local Transaction = require(ReplicatedStorage.Shared.Logic.Transaction)
 
 -- Studio uses its own store so playtests never touch live player data (T7). Without
@@ -46,6 +49,7 @@ local DataService = {}
 
 local store: Store
 local profiles: { [Player]: Profile } = {}
+local maySave = Throttle.new(10, 20)
 
 local profileLoaded = Instance.new("BindableEvent")
 local changed = Instance.new("BindableEvent")
@@ -80,6 +84,10 @@ local function publish(player: Player, data: ProfileData)
 	for index, loadout in data.loadouts do
 		loadouts[index] = { Slots = loadout.slots, Paint = loadout.paint }
 	end
+	local options: { [string]: number } = {}
+	for _, option in SettingsData.LIST do
+		options[option.key] = (data.settings :: any)[option.key]
+	end
 	Net.ProfileState.Fire(player, {
 		Credits = data.credits,
 		Isotopes = data.isotopes,
@@ -91,6 +99,7 @@ local function publish(player: Player, data: ProfileData)
 		Active = data.activeLoadout,
 		LoadoutSlots = data.loadoutSlots,
 		Loadouts = loadouts,
+		Settings = options,
 	})
 end
 
@@ -151,11 +160,21 @@ local function loadProfile(player: Player)
 	profileLoaded:Fire(player)
 end
 
+-- Saves one of the player's options, if it is valid. The screen already shows it: nothing goes back.
+local function saveSetting(player: Player, value: { Key: string, Value: number })
+	local profile = profiles[player]
+	local clean = Settings.clean(value.Key, value.Value)
+	if profile and profile:IsActive() and clean and maySave(player) then
+		(profile.Data.settings :: any)[value.Key] = clean
+	end
+end
+
 function DataService.Init()
 	store = ProfileStore.New(STORE_NAME, ProfileSchema.new())
 end
 
 function DataService.Start()
+	Net.SaveSetting.On(saveSetting)
 	Players.PlayerAdded:Connect(loadProfile)
 	for _, player in Players:GetPlayers() do
 		task.spawn(loadProfile, player)

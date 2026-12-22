@@ -7,7 +7,7 @@ local Charm = require(ReplicatedStorage.Packages.Charm)
 
 local MenuState = {}
 
-export type Menu = "Report" | "Hangar" | "Zone" | "Deploy"
+export type Menu = "Report" | "Hangar" | "Zone" | "Deploy" | "Global" | "Settings"
 
 -- What the last mission paid (the server's MissionReport).
 export type Report = {

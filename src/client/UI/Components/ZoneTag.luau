@@ -8,6 +8,7 @@ local React = require(ReplicatedStorage.Packages.React)
 local Shortcut = require(script.Parent.Shortcut)
 local Themes = require(script.Parent.Parent.Styles.Themes)
 local Tokens = require(script.Parent.Parent.Styles.Tokens)
+local ZoneState = require(script.Parent.Parent.State.ZoneState)
 local usePreferredInput = require(script.Parent.Parent.Hooks.usePreferredInput)
 
 local e = React.createElement
@@ -15,6 +16,7 @@ local space = Tokens.space
 
 export type Props = {
 	title: string,
+	practice: ZoneState.Practice?, -- on the range
 	onOpen: () -> (),
 	input: Enum.PreferredInput?, -- stories force one
 }
@@ -66,6 +68,14 @@ local function ZoneTag(props: Props)
 				Text = "ABRIR PANEL",
 			}),
 		}),
+		Practice = if props.practice
+			then e("TextLabel", {
+				[React.Tag] = "Number",
+				LayoutOrder = 3,
+				AutomaticSize = Enum.AutomaticSize.XY,
+				Text = `DPS {props.practice.dps} · ÚLTIMO {props.practice.last}`,
+			})
+			else nil,
 	})
 end
 

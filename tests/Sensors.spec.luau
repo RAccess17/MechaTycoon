@@ -1,0 +1,47 @@
+--!strict
+local Sensors = require("../src/shared/Logic/Sensors")
+local TestKit = require("./TestKit")
+
+local test, equal = TestKit.test, TestKit.equal
+
+local function contact(distance: number, visible: boolean, frame: boolean?, rival: boolean?): Sensors.Contact
+	return { distance = distance, visible = visible, frame = frame == true, rival = rival == true }
+end
+
+test("a rival player is never sensed through a wall, however close", function()
+	equal(Sensors.throughWalls(contact(10, false, true, true)), false)
+	equal(Sensors.throughWalls(contact(10, false, true)), true)
+	equal(Sensors.throughWalls(contact(101, false)), false)
+end)
+
+test("only what is in sight gets a box: Frames first, then the nearest", function()
+	local list = {
+		contact(50, true),
+		contact(20, false),
+		contact(200, true, true),
+		contact(10, true),
+		contact(90, true, true),
+	}
+	equal(table.concat(Sensors.boxed(list, 8), ","), "5,3,4,1")
+	equal(table.concat(Sensors.boxed(list, 2), ","), "5,3")
+end)
+
+test("a point out of view lands on the edge it is toward", function()
+	local x, y, turn = Sensors.edge(5, 0, 1000, 500)
+	equal(x, 1000)
+	equal(y, 250)
+	equal(turn, math.pi / 2)
+	x, y, turn = Sensors.edge(0, -3, 1000, 500)
+	equal(x, 500)
+	equal(y, 0)
+	equal(turn, 0)
+end)
+
+test("the map keeps north up and drops what is beyond it", function()
+	local x, y = Sensors.onMap(90, -90)
+	equal(x, 0.5)
+	equal(y, -0.5)
+	equal((Sensors.onMap(500, 0)), nil)
+end)
+
+TestKit.finish()

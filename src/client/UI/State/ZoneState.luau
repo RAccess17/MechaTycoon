@@ -35,4 +35,9 @@ ZoneState.system = Charm.atom("sys_supercapacitors") -- empty for none
 ZoneState.boxes = Charm.atom(false) -- draw every Frame's hitboxes
 ZoneState.log = Charm.atom(false) -- a system line for each hit
 
+-- On the range: the damage per second of the burst this pilot is firing and its last hit; nil before
+-- the first one.
+export type Practice = { dps: number, last: number }
+ZoneState.practice = Charm.atom(nil :: Practice?)
+
 return ZoneState

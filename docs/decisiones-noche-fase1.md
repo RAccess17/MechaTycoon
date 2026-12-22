@@ -28,3 +28,17 @@ RAccess17 pidió terminar la Fase 1 de forma autónoma y anotar aquí lo que nin
 | Salva extendida | No se ofrece con el Cañón de Pulso ni otro Hombro de un solo tiro | Tres tiros de 1.200 a la vez serían demasiado | Darle +25 % de daño en su lugar |
 | Quien entra a mitad | Recibe una oferta al caer, no las que se perdió | Mantiene el valor de llegar desde el principio | Ponerlo al día |
 | Integridad | Blindaje reforzado también sube el escudo un 15 % | La Integridad del chasis incluye los dos | Solo blindaje |
+
+## H6: HUD, Ajustes, campo de tiro y cabinas
+
+| Tema | Qué elegí | Por qué | Alternativas |
+| --- | --- | --- | --- |
+| Abandonar misión | Tab dentro del Armazón: mantener 1 s, sin botín. No se puede volver a esa misión | No había ninguna forma de salir de una misión | Cobrar como derrota |
+| Desplegar desde el menú | Las tarjetas se abren también con Tab desde cualquier punto de la base | Lo pide la spec de UI y acorta el paso por la base | Solo en la plataforma |
+| Lista de jugadores de Roblox | Desactivada | Se quedaba con la tecla Tab | Usar otra tecla para el menú |
+| Dianas del campo de tiro | Tres Armazones, no dianas planas ni drones | Se prueban las zonas de impacto, el dash y las habilidades de verdad | Añadir drones de práctica |
+| Tu cartel del campo de tiro | A ti te lleva a la sala de pruebas; `/campo` te deja ver lo que ven los demás | Así no pierdes tu herramienta | Dos carteles |
+| Distancias | En studs ("142 ST"), como en el Hangar | El mock-up usa metros, pero el juego mide todo en studs | Convertir a metros en todo el juego |
+| Minimapa | 180 studs de alcance, norte arriba. Muestra enemigos a la vista o a menos de 100 studs en PvE; en PvP, solo a la vista | Sigue la tabla de paredes de la spec | Minimapa que gira contigo |
+| Cabina en celular | Se reduce sola al marco | La completa tapaba demasiado en 338 píxeles de alto | Elegirlo a mano |
+| Ajustes sin pestañas | Son 7 opciones en una lista | Caben sin desplazarse | Pestañas ya |

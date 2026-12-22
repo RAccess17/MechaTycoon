@@ -23,12 +23,16 @@ local IntegrityPanel = require(script.Parent.Components.IntegrityPanel)
 local LockMark = require(script.Parent.Components.LockMark)
 local LockState = require(script.Parent.State.LockState)
 local MenuState = require(script.Parent.State.MenuState)
+local MenuTag = require(script.Parent.Components.MenuTag)
+local Minimap = require(script.Parent.Components.Minimap)
 local MissionPanel = require(script.Parent.Components.MissionPanel)
 local MissionStatus = require(script.Parent.State.MissionStatus)
 local ModuleOffer = require(script.Parent.Components.ModuleOffer)
 local ModuleState = require(script.Parent.State.ModuleState)
 local React = require(ReplicatedStorage.Packages.React)
 local Reticle = require(script.Parent.Components.Reticle)
+local SensorOverlay = require(script.Parent.Components.SensorOverlay)
+local SettingsState = require(script.Parent.State.SettingsState)
 local StationPrompt = require(script.Parent.Components.StationPrompt)
 local SystemLog = require(script.Parent.Components.SystemLog)
 local Tokens = require(script.Parent.Styles.Tokens)
@@ -50,6 +54,7 @@ export type Props = {
 	onPromptRelease: () -> (),
 	onZonePanel: () -> (),
 	onModule: (index: number) -> (),
+	onMenu: () -> (),
 }
 
 local e = React.createElement
@@ -61,6 +66,7 @@ local ABILITY_LIFT = Tokens.space.s24 -- from the dash charges' foot to the abil
 local TOUCH_LIFT = 544
 -- The station prompt sits low in the middle, above Roblox's own touch controls on foot.
 local PROMPT_LIFT = 192
+local MENU_ASIDE = 148 -- from the middle of the screen: past half the mission's panel
 
 local function cameraForward(): (number, number)
 	local camera = Workspace.CurrentCamera
@@ -138,7 +144,9 @@ local function Hud(props: Props)
 	local mission = useAtom(MissionStatus.status)
 	local offer = useAtom(ModuleState.offer)
 	local menu = useAtom(MenuState.open)
+	local options = useAtom(SettingsState.values)
 	local zoneName = useAtom(ZoneState.zone)
+	local practice = useAtom(ZoneState.practice)
 	local zone = zoneName and Zones.ZONES[zoneName]
 	local viewport = useViewport()
 	local scale = viewport.Y / Tokens.REFERENCE_HEIGHT
@@ -154,6 +162,35 @@ local function Hud(props: Props)
 		BackgroundTransparency = 1,
 	}, {
 		Scale = e("UIScale", { Scale = scale }),
+		Sensors = if down or onFoot
+			then nil
+			else e(SensorOverlay, { clock = clock, scale = scale, reduced = options.hudDensity == 2 }),
+		Map = if status and menu == nil
+			then e("Frame", {
+				Position = UDim2.fromOffset(EDGE, top),
+				AutomaticSize = Enum.AutomaticSize.XY,
+				BackgroundTransparency = 1,
+			}, { Map = e(Minimap, { clock = clock }) })
+			else nil,
+		Menu = if menu == nil and (onFoot or input == Enum.PreferredInput.Touch)
+			then e("Frame", {
+				AnchorPoint = Vector2.new(1, 0),
+				-- In the cockpit the zoom button has that corner: it goes beside the mission's panel.
+				Position = if onFoot
+					then UDim2.new(1, -EDGE, 0, top)
+					else UDim2.new(0.5, -MENU_ASIDE * grow, 0, Tokens.space.s16),
+				AutomaticSize = Enum.AutomaticSize.XY,
+				BackgroundTransparency = 1,
+				ZIndex = 2, -- over the touch area that turns the view
+			}, {
+				Scale = e("UIScale", { Scale = grow }),
+				Tag = e(MenuTag, {
+					theme = (if onFoot then "Base" else "Cockpit") :: any,
+					touch = input == Enum.PreferredInput.Touch,
+					onOpen = props.onMenu,
+				}),
+			})
+			else nil,
 		DamageDirection = if down or onFoot
 			then nil
 			else e(DamageDirection, { clock = clock, marks = marks, forward = cameraForward }),
@@ -303,11 +340,11 @@ local function Hud(props: Props)
 				ZIndex = 2, -- over the touch area that turns the view
 			}, {
 				Scale = e("UIScale", { Scale = grow }),
-				Tag = e(ZoneTag, { title = zone.title, onOpen = props.onZonePanel }),
+				Tag = e(ZoneTag, { title = zone.title, practice = practice, onOpen = props.onZonePanel }),
 			})
 			else nil,
 		-- The Hangar has the Credits on its own panel, and its slots stand where this one hangs.
-		Base = if onFoot and menu ~= "Hangar"
+		Base = if onFoot and (menu == nil or menu == "Deploy")
 			then e("Frame", {
 				Position = UDim2.fromOffset(EDGE, top),
 				AutomaticSize = Enum.AutomaticSize.XY,

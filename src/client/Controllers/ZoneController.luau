@@ -52,6 +52,7 @@ local function read()
 			ZoneState.boxes(false)
 			ZoneState.log(false)
 		end
+		ZoneState.practice(nil)
 	end
 	if name ~= "DevRoom" then
 		return
@@ -114,6 +115,21 @@ function ZoneController.ask(action: Request, mode: string?, on: boolean?)
 	})
 end
 
+-- A burst goes on while its hits come less than BURST_GAP seconds apart.
+local BURST_GAP = 2.5
+local burstFrom, burstLast, burstTotal = 0, -math.huge, 0
+local function countHit(damage: number)
+	local now = os.clock()
+	if now - burstLast > BURST_GAP then
+		burstFrom, burstTotal = now, 0
+	end
+	burstLast = now
+	burstTotal += damage
+	-- Under a second there is no rate to speak of yet.
+	local rate = burstTotal / math.max(now - burstFrom, 1)
+	ZoneState.practice({ dps = math.floor(rate + 0.5), last = math.floor(damage + 0.5) })
+end
+
 function ZoneController.leave()
 	Net.LeaveZone.Fire(0)
 end
@@ -123,6 +139,9 @@ function ZoneController.Init() end
 function ZoneController.Start()
 	RunService.Heartbeat:Connect(FrameBudget.wrap("Zone", update))
 	WeaponController.HitSeen:Connect(function(shooter: Instance, victim: Instance, zone: HitZones.Zone, damage: number)
+		if shooter == player and (ZoneState.zone() == "Range" or ZoneState.zone() == "DevRoom") then
+			countHit(damage)
+		end
 		if ZoneState.log() and (shooter == player or victim == player) then
 			CombatFeedback.addLine(
 				"DBG",

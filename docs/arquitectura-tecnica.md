@@ -185,7 +185,7 @@ Un error de guardado borra el progreso de un jugador, y eso mata un juego nuevo 
 Esquema del perfil (versión 3), alineado con la spec de mechas y partes: el chasis (Ligero, Medio o Pesado) va primero y filtra Táctico, Hombro y Núcleo; las partes no tienen niveles ni copias:
 
 ```lua
--- Perfil v3 (ProfileStore). La v3 cambió la ranura Legs por System. Claves en inglés; ver docs/consolidacion.md.
+-- Perfil v4 (ProfileStore). La v3 cambió la ranura Legs por System; la v4 guarda los Ajustes de pantalla. Claves en inglés; ver docs/consolidacion.md.
 version        -- número de esquema, para migraciones
 credits        -- número
 isotopes       -- número (solo cosméticos)
@@ -204,7 +204,7 @@ pvp            -- { mmr, leaguePoints, league, warmupDay, warmupLeft,
                --   streak = { level, updatedAt }, frozenStreak = { level, frozenAt } }  Fase 2
 cosmetics      -- { paints, decals, arms, cockpits, accessories }
 purchases      -- { [purchaseId] = true }  recibos procesados
-settings       -- { sensitivity, controls, autoFirePvE, hudDensity, ... }
+settings       -- las opciones de Data/Settings, todas números (v4), más controls y autoFirePvE
 ```
 
 Reglas: cada cambio de esquema sube `version` y añade una migración en `DataService`; nunca se borra un campo sin migrarlo. Las definiciones fijas del juego (estadísticas de partes, costos de fabricación, tablas de botín, armas) no se guardan en el perfil: viven como tablas Luau tipadas en `src/shared/Data`. Las compras con Robux se procesan en `ProcessReceipt` y se registran en `compras` para no darlas dos veces. En Studio se usa un perfil de prueba con un nombre de store distinto, para no tocar datos reales.
@@ -259,7 +259,7 @@ MechaTycoon/
       Services/              DataService, BayService, HangarService, LoadoutService,
                              DeployService, MissionService, LootService, CombatService,
                              AbilityService, RocketService, EnemyService,
-                             BotService, ZoneService,
+                             BotService, ZoneService, RepairService, ModuleService,
                              MonetizationService
     client/
       init.client.luau       cargador de Controllers

@@ -92,7 +92,6 @@ local queue: { Player } = {} -- held DESPLEGAR during a mission: first in the ne
 local devWaves: number? = nil -- /mision N: the next mission has this many
 local random = Random.new()
 local PAD_REACH = 24 -- studs
-local REACH_SLACK = 12 -- they may walk a little while they choose
 local mayChoose = Throttle.new(2, 2)
 
 local dropLatecomers: () -> ()
@@ -718,6 +717,18 @@ function MissionService.leave(player: Player)
 	end
 end
 
+-- `player` gives up the running mission: back to the base, unpaid. False if they are in none.
+function MissionService.abandon(player: Player): boolean
+	if not inSquad(player) or state ~= "Running" then
+		return false
+	end
+	MissionService.leave(player)
+	player:SetAttribute(MissionService.RESPAWNS, nil)
+	player:SetAttribute(MissionService.OUT, nil)
+	task.spawn(DeployService.toBase, player)
+	return true
+end
+
 -- Development: `count` more drones into the running wave, up to Enemies.MAX_ACTIVE alive (DevService
 -- /oleada), to measure a full swarm on a phone. Returns how many came in.
 function MissionService.swarm(count: number): number
@@ -781,17 +792,6 @@ local function update(dt: number)
 	end
 end
 
-local function nearPad(player: Player): boolean
-	local base = Workspace:FindFirstChild(Base.FOLDER)
-	local pad = base and base:FindFirstChild(Base.DEPLOY_PAD)
-	local character = player.Character
-	local root = character and character.PrimaryPart
-	return pad ~= nil
-		and pad:IsA("BasePart")
-		and root ~= nil
-		and (root.Position - pad.Position).Magnitude <= PAD_REACH + REACH_SLACK
-end
-
 -- The deploy pad's prompt. Drawn by the client (Style Custom, StationPromptController).
 local function makeDeployPrompt()
 	local base = Workspace:FindFirstChild(Base.FOLDER)
@@ -824,9 +824,9 @@ end
 function MissionService.Start()
 	buildArena()
 	makeDeployPrompt()
-	-- The pad's prompt only opens the mission cards on the player's screen (MenuController).
+	-- The cards open at the pad or from the global menu (MenuController): anywhere on foot will do.
 	Net.DeployMission.On(function(player: Player, wanted: number)
-		if mayChoose(player) and nearPad(player) then
+		if mayChoose(player) then
 			MissionService.join(player, wanted)
 		end
 	end)

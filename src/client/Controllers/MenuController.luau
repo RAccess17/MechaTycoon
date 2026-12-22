@@ -9,12 +9,15 @@ local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterGui = game:GetService("StarterGui")
 
 local Base = require(ReplicatedStorage.Shared.Data.Base)
+local BaseStatus = require(script.Parent.Parent.UI.State.BaseStatus)
 local CameraController = require(script.Parent.CameraController)
 local CombatFeedback = require(script.Parent.Parent.UI.State.CombatFeedback)
 local Deploy = require(script.Parent.Parent.UI.Screens.Deploy)
 local Format = require(ReplicatedStorage.Shared.Logic.Format)
+local GlobalMenu = require(script.Parent.Parent.UI.Screens.GlobalMenu)
 local Hangar = require(script.Parent.Parent.UI.Screens.Hangar)
 local HangarView = require(script.Parent.Parent.HangarView)
 local InputController = require(script.Parent.InputController)
@@ -26,6 +29,8 @@ local Net = require(ReplicatedStorage.Shared.Net.Client)
 local ProfileState = require(script.Parent.Parent.UI.State.ProfileState)
 local React = require(ReplicatedStorage.Packages.React)
 local ReactRoblox = require(ReplicatedStorage.Packages.ReactRoblox)
+local SettingsPanel = require(script.Parent.Parent.UI.Screens.SettingsPanel)
+local SettingsState = require(script.Parent.Parent.UI.State.SettingsState)
 local StationPromptController = require(script.Parent.StationPromptController)
 local ZoneController = require(script.Parent.ZoneController)
 local ZonePanel = require(script.Parent.Parent.UI.Screens.ZonePanel)
@@ -52,6 +57,9 @@ local function setWalking(on: boolean)
 	end
 end
 
+-- Open on foot, the avatar stands still behind them.
+local FOOT_MENUS: { [string]: boolean } = { Deploy = true, Global = true, Settings = true }
+
 local function open(menu: MenuState.Menu?)
 	local before = MenuState.open()
 	if menu == "Hangar" and before ~= "Hangar" then
@@ -63,11 +71,13 @@ local function open(menu: MenuState.Menu?)
 		HangarView.close()
 		setWalking(true)
 		CameraController.resumeOnFoot()
-	elseif menu == "Deploy" then
-		-- The highest one they have, unless they have moved it.
-		MenuState.threat(ProfileState.profile().threat)
+	elseif menu and FOOT_MENUS[menu] and BaseStatus.onFoot() then
+		if menu == "Deploy" then
+			-- The highest one they have, unless they have moved it.
+			MenuState.threat(ProfileState.profile().threat)
+		end
 		setWalking(false)
-	elseif before == "Deploy" then
+	elseif before and FOOT_MENUS[before] and BaseStatus.onFoot() then
 		setWalking(true)
 	end
 	MenuState.open(menu)
@@ -199,6 +209,64 @@ local function DeployMenu()
 	})
 end
 
+local function changeSetting(key: string, value: number)
+	SettingsState.set(key, value)
+	Net.SaveSetting.Fire({ Key = key, Value = SettingsState.values()[key] })
+end
+
+local function SettingsMenu()
+	local menu = useAtom(MenuState.open)
+	local values = useAtom(SettingsState.values)
+	local onFoot = useAtom(BaseStatus.onFoot)
+	if menu ~= "Settings" then
+		return nil
+	end
+	return e(SettingsPanel, {
+		theme = (if onFoot then "Base" else "Cockpit") :: any,
+		values = values,
+		onChange = changeSetting,
+		onClose = function()
+			open(nil)
+		end,
+	})
+end
+
+local function GlobalMenuRoot()
+	local menu = useAtom(MenuState.open)
+	local onFoot = useAtom(BaseStatus.onFoot)
+	local mission = useAtom(MissionStatus.status)
+	if menu ~= "Global" then
+		return nil
+	end
+	return e(GlobalMenu, {
+		onFoot = onFoot,
+		inMission = not onFoot and mission ~= nil and mission.state == "Running",
+		onDeploy = function()
+			open("Deploy")
+		end,
+		onSettings = function()
+			open("Settings")
+		end,
+		onAbandon = function()
+			Net.LeaveZone.Fire(0)
+			open(nil)
+		end,
+		onClose = function()
+			open(nil)
+		end,
+	})
+end
+
+-- The key, or the HUD's tag: opens the global menu, or closes whatever it led to.
+function MenuController.toggleGlobalMenu()
+	local menu = MenuState.open()
+	if menu == nil then
+		open("Global")
+	elseif FOOT_MENUS[menu] then
+		open(nil)
+	end
+end
+
 local function ZoneMenu()
 	local menu = useAtom(MenuState.open)
 	local name = useAtom(ZoneState.zone)
@@ -311,14 +379,21 @@ local function watchMission()
 	end)
 end
 
+local settingsLoaded = false
+
 function MenuController.Init() end
 
 function MenuController.Start()
+	-- Roblox's player list takes Tab, which is the global menu's (docs/combate-controles.md).
+	StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, false)
 	mountGui("CockpitMenus", ReportMenu)
 	mountGui("ZoneMenus", ZoneMenu)
 	InputController.PanelKey:Connect(MenuController.toggleZonePanel)
 	mountGui("BaseMenus", HangarMenu)
 	mountGui("DeployMenus", DeployMenu)
+	mountGui("GlobalMenus", GlobalMenuRoot)
+	mountGui("SettingsMenus", SettingsMenu)
+	InputController.GlobalKey:Connect(MenuController.toggleGlobalMenu)
 	HangarView.setStick(InputController.menuTurn)
 	Net.ProfileState.On(function(value)
 		local loadouts: { ProfileState.Loadout } = {}
@@ -336,6 +411,12 @@ function MenuController.Start()
 			active = value.Active,
 			loadoutSlots = value.LoadoutSlots,
 		})
+		if not settingsLoaded then
+			settingsLoaded = true -- from here on this screen is ahead of the server
+			for key, saved in value.Settings do
+				SettingsState.set(key, saved)
+			end
+		end
 	end)
 	Net.MissionReport.On(function(value)
 		MenuState.report({
@@ -385,6 +466,8 @@ function MenuController.Start()
 	player.CharacterAdded:Connect(function()
 		close("Hangar")
 		close("Deploy")
+		close("Global")
+		close("Settings")
 		close("Zone")
 	end)
 	watchMission()

@@ -8,9 +8,16 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
 local Workspace = game:GetService("Workspace")
 
+local Charm = require(ReplicatedStorage.Packages.Charm)
+local SettingsState = require(script.Parent.Parent.UI.State.SettingsState)
 local Sounds = require(ReplicatedStorage.Shared.Data.Sounds)
 
 local SoundController = {}
+
+-- Every effect goes through it: its volume is the player's option.
+local group = Instance.new("SoundGroup")
+group.Name = "Effects"
+group.Parent = SoundService
 
 -- A Sound with the point it plays from; without one it plays in the pilot's ears.
 type Voice = { sound: Sound, at: Attachment?, plays: number, busy: boolean }
@@ -26,6 +33,7 @@ local MAX_VOICES = 16
 local SAFETY = 3
 
 local function cut(sound: Sound, spec: Sounds.Sound)
+	sound.SoundGroup = group
 	sound.SoundId = spec.ids[math.random(1, #spec.ids)]
 	sound.PlaybackRegionsEnabled = true
 	sound.PlaybackRegion = NumberRange.new(spec.start, spec.start + spec.length)
@@ -148,6 +156,9 @@ end
 function SoundController.Init() end
 
 function SoundController.Start()
+	Charm.effect(function()
+		group.Volume = SettingsState.values().volume
+	end)
 	-- Load every clip up front: the first step or hit would otherwise play silent while it loads.
 	task.spawn(function()
 		local preload: { Instance } = {}

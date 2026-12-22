@@ -165,6 +165,7 @@ function HudController.Start()
 		onPromptRelease = StationPromptController.release,
 		onZonePanel = MenuController.toggleZonePanel,
 		onModule = ModuleController.choose,
+		onMenu = MenuController.toggleGlobalMenu,
 	}))
 end
 

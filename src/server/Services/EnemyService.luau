@@ -33,6 +33,9 @@ local ShotGroups = require(ReplicatedStorage.Shared.Simulation.ShotGroups)
 local EnemyService = {}
 
 EnemyService.ID_ATTRIBUTE = "EnemyId" -- on each enemy's hitbox part, for the shooter's report
+-- On its model, for the pilots' sensors: what is left of its health, 0 to 1, and what it is.
+EnemyService.HEALTH_ATTRIBUTE = "Health"
+EnemyService.KIND_ATTRIBUTE = "Kind" -- "Drone" | "Turret"
 local AIM_TARGET = "AimTarget"
 local DRONE_ASSET = "Enemies/drone_swarm"
 local TURRET_ASSET = "Enemies/turret_gate"
@@ -84,6 +87,7 @@ type Drone = {
 	parts: { BasePart },
 	offsets: { CFrame },
 	health: number,
+	maxHealth: number,
 	cframe: CFrame,
 	state: State,
 	target: Player?,
@@ -619,6 +623,8 @@ local function spawn(path: string, at: CFrame, health: number, turret: Turret?):
 	end
 	model:PivotTo(at)
 	model.Name = `Enemy{nextId}`
+	model:SetAttribute(EnemyService.HEALTH_ATTRIBUTE, 1)
+	model:SetAttribute(EnemyService.KIND_ATTRIBUTE, if turret then "Turret" else "Drone")
 	model.Parent = holder()
 	local drone: Drone = {
 		id = nextId,
@@ -630,6 +636,7 @@ local function spawn(path: string, at: CFrame, health: number, turret: Turret?):
 		parts = parts,
 		offsets = offsets,
 		health = health,
+		maxHealth = health,
 		cframe = at,
 		state = "Approach",
 		target = nil,
@@ -764,6 +771,7 @@ local function applyDamage(id: number, amount: number, by: Instance, at: Vector3
 		current.onDamaged(by, math.min(amount, drone.health))
 	end
 	drone.health -= amount
+	drone.model:SetAttribute(EnemyService.HEALTH_ATTRIBUTE, math.max(drone.health / drone.maxHealth, 0))
 	local killed = drone.health <= 0
 	Net.EnemyHit.FireAll({
 		Shooter = by,

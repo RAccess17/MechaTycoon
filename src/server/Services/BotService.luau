@@ -58,6 +58,7 @@ export type Hunt = {
 type Bot = {
 	pilot: Folder,
 	hunt: Hunt?,
+	fixed: BotBrain.Mode?, -- a practice Frame of the range: always does this, and nothing hurts it
 	engaged: Player?, -- whose attack turn it holds
 	onRelay: boolean, -- goes for the Relay now
 	moodLeft: number, -- seconds until it thinks again whether to
@@ -79,6 +80,11 @@ local folder: Folder
 local nextId = 0
 local random = Random.new()
 local sight = ShotGroups.params(ShotGroups.SIGHT)
+
+-- One the development room added, that its panel rules.
+local function isDev(bot: Bot): boolean
+	return bot.hunt == nil and bot.fixed == nil
+end
 
 local function number(root: BasePart, name: string): number
 	local value = root:GetAttribute(name)
@@ -127,16 +133,16 @@ local function standUp(bot: Bot): string?
 	return nil
 end
 
-local function create(slots: { [string]: string }, home: CFrame, hunt: Hunt?): string?
+local function create(slots: { [string]: string }, home: CFrame, hunt: Hunt?, fixed: BotBrain.Mode?): string?
 	nextId += 1
 	local pilot = Instance.new("Folder")
-	pilot.Name = string.format(if hunt then "HOSTIL-%02d" else "BOT-%02d", nextId)
+	pilot.Name = string.format(if hunt then "HOSTIL-%02d" elseif fixed then "DIANA-%02d" else "BOT-%02d", nextId)
 	pilot:SetAttribute(Pilots.ID, -nextId)
 	if hunt then
 		pilot:SetAttribute(CombatService.TOUGHNESS, hunt.toughness)
 		pilot:SetAttribute(CombatService.POWER, hunt.power)
 	else
-		pilot:SetAttribute(CombatService.INVULNERABLE, folder:GetAttribute(CombatService.INVULNERABLE))
+		pilot:SetAttribute(CombatService.INVULNERABLE, fixed ~= nil or folder:GetAttribute(CombatService.INVULNERABLE))
 	end
 	local value = Instance.new("ObjectValue")
 	value.Name = Pilots.FRAME
@@ -145,6 +151,7 @@ local function create(slots: { [string]: string }, home: CFrame, hunt: Hunt?): s
 	local bot: Bot = {
 		pilot = pilot,
 		hunt = hunt,
+		fixed = fixed,
 		engaged = nil,
 		onRelay = false,
 		moodLeft = 0,
@@ -174,12 +181,36 @@ function BotService.add(slots: { [string]: string }, home: CFrame): string?
 	if BotService.count() >= Bots.MAX then
 		return `no more than {Bots.MAX} bots`
 	end
-	return create(slots, home, nil)
+	return create(slots, home, nil, nil)
+end
+
+-- A practice Frame for the range, that only does `does`. Returns why it could not come.
+function BotService.addTarget(slots: { [string]: string }, home: CFrame, does: BotBrain.Mode): string?
+	return create(slots, home, nil, does)
+end
+
+-- Whether they are standing.
+function BotService.hasTargets(): boolean
+	for _, bot in bots do
+		if bot.fixed then
+			return true
+		end
+	end
+	return false
+end
+
+-- Takes the range's practice Frames away.
+function BotService.clearTargets()
+	for pilot, bot in table.clone(bots) do
+		if bot.fixed then
+			BotService.remove(pilot)
+		end
+	end
 end
 
 -- A hostile Frame that drops at `home` for a mission. Returns why it could not come.
 function BotService.hunt(home: CFrame, hunt: Hunt): string?
-	return create(Enemies.ELITE.slots, home, hunt)
+	return create(Enemies.ELITE.slots, home, hunt, nil)
 end
 
 -- The hostile Frames still fighting.
@@ -227,7 +258,7 @@ end
 -- Takes the development room's bots away.
 function BotService.clear()
 	for pilot, bot in table.clone(bots) do
-		if bot.hunt == nil then
+		if isDev(bot) then
 			BotService.remove(pilot)
 		end
 	end
@@ -246,7 +277,7 @@ end
 function BotService.count(): number
 	local found = 0
 	for _, bot in bots do
-		if bot.hunt == nil then
+		if isDev(bot) then
 			found += 1
 		end
 	end
@@ -257,7 +288,7 @@ end
 function BotService.setMode(mode: BotBrain.Mode)
 	folder:SetAttribute(BotService.MODE, mode)
 	for _, bot in bots do
-		if bot.respawnAt == nil and bot.hunt == nil then
+		if bot.respawnAt == nil and isDev(bot) then
 			standUp(bot)
 		end
 	end
@@ -267,7 +298,7 @@ end
 function BotService.setInvulnerable(on: boolean)
 	folder:SetAttribute(CombatService.INVULNERABLE, on)
 	for pilot, bot in bots do
-		if bot.hunt == nil then
+		if isDev(bot) then
 			pilot:SetAttribute(CombatService.INVULNERABLE, on)
 		end
 	end
@@ -276,6 +307,8 @@ end
 local function mode(bot: Bot): BotBrain.Mode
 	if bot.hunt then
 		return "Fight"
+	elseif bot.fixed then
+		return bot.fixed
 	end
 	local value = folder:GetAttribute(BotService.MODE)
 	return if table.find(BotBrain.MODES, value :: any) then value :: BotBrain.Mode else "Still"

@@ -80,6 +80,16 @@ test("migrate turns the legs of a v2 profile into a System", function()
 	equal(data.parts.launcher_rocket_shrike, true, "the rest kept")
 end)
 
+test("migrate gives a v3 profile its options, keeping the sensitivity", function()
+	local data: any = ProfileSchema.new()
+	data.version = 3
+	data.settings = { sensitivity = 1.4, fieldOfView = 80, autoFirePvE = false, hudDensity = "Reduced", controls = {} }
+	equal((ProfileSchema.migrate(data)), true, "ok")
+	equal(data.settings.sensitivity, 1.4, "sensitivity")
+	equal(data.settings.hudDensity, 2, "density")
+	equal(data.settings.volume, 1, "volume")
+end)
+
 test("migrate refuses a profile newer than the server", function()
 	local ok, reason = ProfileSchema.migrate({ version = ProfileSchema.CURRENT_VERSION + 1 })
 	equal(ok, false, "ok")
