@@ -42,3 +42,22 @@ RAccess17 pidió terminar la Fase 1 de forma autónoma y anotar aquí lo que nin
 | Minimapa | 180 studs de alcance, norte arriba. Muestra enemigos a la vista o a menos de 100 studs en PvE; en PvP, solo a la vista | Sigue la tabla de paredes de la spec | Minimapa que gira contigo |
 | Cabina en celular | Se reduce sola al marco | La completa tapaba demasiado en 338 píxeles de alto | Elegirlo a mano |
 | Ajustes sin pestañas | Son 7 opciones en una lista | Caben sin desplazarse | Pestañas ya |
+
+## H7: tutorial, iluminación y analítica
+
+| Tema | Qué elegí | Por qué | Alternativas |
+| --- | --- | --- | --- |
+| Avisos del tutorial | Moverse, disparar, dash, Repulsor, Microcohetes y reparar; cada uno sale cuando hace falta y se va al hacerlo. Al volver a la base, fabricar el primer plano | Sigue lo que aprobaste; no se guarda nada nuevo en el perfil | Botón para saltarlo |
+| Últimos enemigos | Con 3 o menos, el mapa y el borde de la vista los marcan aunque haya paredes, solo en PvE | En una prueba, una torreta lejana dejó la oleada parada casi 3 minutos | Que la última torreta se autodestruya |
+| Iluminación | Base al atardecer, misión gris y con polvo, Arena clara (`Data/LightingPresets`) | La tabla de la guía de arte, ajustada a ojo en capturas | Mover los números |
+| `DepthOfField` y rayos de sol del place | Apagados al entrar | La guía prohíbe el desenfoque permanente | Quitarlos del place |
+| Analítica | Embudo de los primeros 5 pasos, resultado de cada misión y segundos en la base entre misiones | Son los criterios de salida de la fase | Más eventos |
+
+## Lo que no hice y por qué
+
+- **Detalle fino de modelos y arena:** según `CLAUDE.md`, lo pones tú con tus plugins. Todo lo nuevo es blockout.
+- **Sonidos propios:** siguen los provisionales. Las torretas usan clips de la misma biblioteca.
+- **Tienda:** cerrada hasta la Fase 2, como decidiste.
+- **Estática por daño en la cabina, polvo y lluvia:** quedan para pulido.
+- **Foco frontal del Armazón** (guía de arte): sin hacer; con la luz actual no hay zonas oscuras.
+- **`Lighting.LightingStyle` del place** está en `Soft`. La guía pide la tecnología más realista, y eso solo se cambia en Studio, no por código.

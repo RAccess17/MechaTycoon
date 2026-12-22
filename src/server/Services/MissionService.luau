@@ -38,6 +38,7 @@ local Net = require(ReplicatedStorage.Shared.Net.Server)
 local RepairService = require(script.Parent.RepairService)
 local ShotGroups = require(ReplicatedStorage.Shared.Simulation.ShotGroups)
 local Teams = require(ReplicatedStorage.Shared.Teams)
+local TelemetryService = require(script.Parent.TelemetryService)
 local Throttle = require(script.Parent.Parent.Throttle)
 local Waves = require(ReplicatedStorage.Shared.Logic.Waves)
 
@@ -303,6 +304,7 @@ local function finish(result: "Held" | "Fell" | "Wiped")
 	end
 	for _, player in squad do
 		if player.Parent then
+			TelemetryService.missionEnded(player, result, cleared, threat)
 			local before = since[player]
 			LootService.pay(player, {
 				held = result == "Held",
@@ -554,6 +556,7 @@ end
 -- Drops a member into the arena. Their respawns start full.
 local function drop(player: Player)
 	player:SetAttribute(MissionService.RESPAWNS, Missions.RESPAWNS)
+	TelemetryService.deployed(player)
 	local problem = DeployService.deploy(player, nil, Missions.ARENA)
 	if problem then
 		warn(`[MissionService] {player.Name} could not deploy: {problem}`)

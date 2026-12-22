@@ -9,9 +9,10 @@ local function contact(distance: number, visible: boolean, frame: boolean?, riva
 end
 
 test("a rival player is never sensed through a wall, however close", function()
-	equal(Sensors.throughWalls(contact(10, false, true, true)), false)
-	equal(Sensors.throughWalls(contact(10, false, true)), true)
-	equal(Sensors.throughWalls(contact(101, false)), false)
+	equal(Sensors.throughWalls(contact(10, false, true, true), true), false)
+	equal(Sensors.throughWalls(contact(10, false, true), false), true)
+	equal(Sensors.throughWalls(contact(101, false), false), false)
+	equal(Sensors.throughWalls(contact(300, false), true), true, "one of the last")
 end)
 
 test("only what is in sight gets a box: Frames first, then the nearest", function()
@@ -24,6 +25,12 @@ test("only what is in sight gets a box: Frames first, then the nearest", functio
 	}
 	equal(table.concat(Sensors.boxed(list, 8), ","), "5,3,4,1")
 	equal(table.concat(Sensors.boxed(list, 2), ","), "5,3")
+end)
+
+test("the last few are counted without the rival players", function()
+	local rival = contact(10, true, true, true)
+	equal(Sensors.few({ contact(1, true), contact(2, true), contact(3, true), rival }), true)
+	equal(Sensors.few({ contact(1, true), contact(2, true), contact(3, true), contact(4, true) }), false)
 end)
 
 test("a point out of view lands on the edge it is toward", function()
@@ -42,6 +49,7 @@ test("the map keeps north up and drops what is beyond it", function()
 	equal(x, 0.5)
 	equal(y, -0.5)
 	equal((Sensors.onMap(500, 0)), nil)
+	equal((Sensors.onMap(500, 0, true)), 0.96, "held at the edge")
 end)
 
 TestKit.finish()

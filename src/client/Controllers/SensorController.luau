@@ -98,8 +98,8 @@ local function share(value: any, max: number): number
 	return if type(value) == "number" and max > 0 then math.clamp(value / max, 0, 1) else 0
 end
 
-local function addDot(at: Vector3, from: Vector3, kind: any)
-	local x, y = Sensors.onMap(at.X - from.X, at.Z - from.Z)
+local function addDot(at: Vector3, from: Vector3, kind: any, hold: boolean?)
+	local x, y = Sensors.onMap(at.X - from.X, at.Z - from.Z, hold)
 	if x and y and #SensorState.dots < SensorState.MAX_DOTS then
 		table.insert(SensorState.dots, { x = x, y = y, kind = kind })
 	end
@@ -211,10 +211,11 @@ local function update(dt: number)
 		aimed.aimed = true
 	end
 
+	local few = Sensors.few(contacts)
 	for _, entry in list do
-		local through = Sensors.throughWalls(entry.contact)
+		local through = Sensors.throughWalls(entry.contact, few)
 		if entry.contact.visible or through then
-			addDot(entry.at, root.Position, if entry.contact.frame then "Elite" else "Enemy")
+			addDot(entry.at, root.Position, if entry.contact.frame then "Elite" else "Enemy", few)
 		end
 		if through and not reduced and #SensorState.smudges < SensorState.MAX_SMUDGES then
 			local _, onScreen = camera:WorldToViewportPoint(entry.at)
@@ -226,7 +227,7 @@ local function update(dt: number)
 					x = x,
 					y = y,
 					turn = turn,
-					strength = 1 - entry.contact.distance / Sensors.NEAR * 0.6,
+					strength = 1 - math.min(entry.contact.distance / Sensors.NEAR, 1) * 0.6,
 				})
 			end
 		end
@@ -235,7 +236,7 @@ local function update(dt: number)
 	local arena = Workspace:FindFirstChild(Missions.ARENA)
 	local relay = arena and arena:FindFirstChild(Missions.RELAY)
 	if relay and relay:IsA("Model") then
-		addDot(relay:GetPivot().Position, root.Position, "Relay")
+		addDot(relay:GetPivot().Position, root.Position, "Relay", true)
 	end
 	for _, station in CollectionService:GetTagged("RepairStation") do -- RepairService
 		if station:IsA("Model") then

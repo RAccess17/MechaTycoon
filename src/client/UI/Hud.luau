@@ -19,6 +19,7 @@ local DamageDirection = require(script.Parent.Components.DamageDirection)
 local DashCharges = require(script.Parent.Components.DashCharges)
 local FrameStatus = require(script.Parent.State.FrameStatus)
 local Frames = require(ReplicatedStorage.Shared.Frames)
+local HintPanel = require(script.Parent.Components.HintPanel)
 local IntegrityPanel = require(script.Parent.Components.IntegrityPanel)
 local LockMark = require(script.Parent.Components.LockMark)
 local LockState = require(script.Parent.State.LockState)
@@ -37,6 +38,7 @@ local StationPrompt = require(script.Parent.Components.StationPrompt)
 local SystemLog = require(script.Parent.Components.SystemLog)
 local Tokens = require(script.Parent.Styles.Tokens)
 local TouchControls = require(script.Parent.Components.TouchControls)
+local TutorialState = require(script.Parent.State.TutorialState)
 local ZoneState = require(script.Parent.State.ZoneState)
 local ZoneTag = require(script.Parent.Components.ZoneTag)
 local Zones = require(ReplicatedStorage.Shared.Data.Zones)
@@ -66,6 +68,9 @@ local ABILITY_LIFT = Tokens.space.s24 -- from the dash charges' foot to the abil
 local TOUCH_LIFT = 544
 -- The station prompt sits low in the middle, above Roblox's own touch controls on foot.
 local PROMPT_LIFT = 192
+-- The tutorial's hints: over the dashboard, and on foot over the station prompt.
+local HINT_LIFT = 272
+local HINT_LIFT_BASE = 304
 local MENU_ASIDE = 148 -- from the middle of the screen: past half the mission's panel
 
 local function cameraForward(): (number, number)
@@ -145,6 +150,7 @@ local function Hud(props: Props)
 	local offer = useAtom(ModuleState.offer)
 	local menu = useAtom(MenuState.open)
 	local options = useAtom(SettingsState.values)
+	local hint = useAtom(TutorialState.hint)
 	local zoneName = useAtom(ZoneState.zone)
 	local practice = useAtom(ZoneState.practice)
 	local zone = zoneName and Zones.ZONES[zoneName]
@@ -326,6 +332,23 @@ local function Hud(props: Props)
 					endsAt = offer.endsAt,
 					input = input,
 					onChoose = props.onModule,
+				}),
+			})
+			else nil,
+		Hint = if hint
+				and menu == nil
+				and not down
+			then e("Frame", {
+				AnchorPoint = Vector2.new(0.5, 1),
+				Position = UDim2.new(0.5, 0, 1, if onFoot then -HINT_LIFT_BASE else -HINT_LIFT),
+				AutomaticSize = Enum.AutomaticSize.XY,
+				BackgroundTransparency = 1,
+			}, {
+				Scale = e("UIScale", { Scale = grow }),
+				Panel = e(HintPanel, {
+					hint = hint,
+					theme = (if onFoot then "Base" else "Cockpit") :: any,
+					input = input,
 				}),
 			})
 			else nil,

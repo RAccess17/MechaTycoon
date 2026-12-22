@@ -89,10 +89,12 @@ Objetivo: el loop completo (hangar → despliegue → defensa → botín → Tal
   - los paneles de base y misión se leen en un celular.
   - Medido por RAccess17 en la Tab S9 FE con 30 drones (`/mision` y `/oleada 30`): empieza en 36 FPS y se estabiliza en 58. Cumple los 45 FPS una vez estable; falta ver de dónde sale la caída del principio.
 - [ ] Llegada del Armazón (caída) y destrucción en tercera persona. **Hito 1:** la caída está hecha (estado `Arriving` en la simulación, golpe al aterrizar, estela y polvo; ver [combate](combate-controles.md)). Caer encima de otro Armazón lo destruye al instante; no hay daño de área ni empuje (RAccess17, 21 de diciembre de 2026).
-- [ ] Presets de iluminación por zona; AnalyticsService para la economía (hecho en el hito 3a: cada transacción de Créditos o Isótopos se registra en el juego publicado).
-- [ ] Tutorial: primer despliegue antes del minuto 2.
+- [x] Presets de iluminación por zona (hito 7: `Data/LightingPresets`); AnalyticsService para la economía (hecho en el hito 3a: cada transacción de Créditos o Isótopos se registra en el juego publicado) y, desde el hito 7, embudo de los primeros pasos, final de cada misión y segundos en la base (`TelemetryService`).
+- [x] Tutorial: primer despliegue antes del minuto 2. **Hito 7:** dentro de la primera misión (`Logic/Tutorial`): flechas en el suelo hasta la plataforma y avisos cortos que se van al hacer cada cosa.
 
 **Criterio de salida:** se cumple el ritmo de [economía](economia.md#ritmo) (primer plano antes del minuto 10), 45 FPS en móvil en combate, y RAccess17 juega varias misiones seguidas sin pasar más de 2 minutos en la base.
+
+**Estado el 23 de diciembre de 2026:** todo el contenido está implementado en la rama `phase1/relay-waves`; las decisiones que tomó Claude están en [decisiones-noche-fase1.md](decisiones-noche-fase1.md). Medido en Studio con un piloto automático y un solo jugador: primera misión de 5 oleadas ganada en 2 min 33 s con su plano y Créditos para fabricarlo; 10 oleadas en amenaza I ganadas en 6 min 29 s, con el Relé al 40 % y las dos reapariciones gastadas. **Faltan para cerrar la fase:** los 45 FPS en un móvil real, un 2PT (escuadrón y entrar a mitad), y la prueba de RAccess17.
 
 ## Fase 2: PvP y profundidad de builds
 

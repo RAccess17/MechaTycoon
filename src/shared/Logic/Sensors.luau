@@ -6,14 +6,26 @@
 local Sensors = {}
 
 Sensors.NEAR = 100 -- studs: PvE enemies this close are sensed through walls
+Sensors.LAST = 3 -- PvE enemies left, or fewer: all are sensed, so nobody looks for a hidden turret
 Sensors.MAP_RANGE = 180 -- studs from the center of the map to its edge
 
 export type Contact = { distance: number, visible: boolean, frame: boolean, rival: boolean }
 
 -- Whether an enemy may appear as a smudge at the edge of the view or as a dot on the map without
--- being in sight: never a rival player.
-function Sensors.throughWalls(contact: Contact): boolean
-	return not contact.rival and contact.distance <= Sensors.NEAR
+-- being in sight: never a rival player. `last`: it is one of the few left.
+function Sensors.throughWalls(contact: Contact, last: boolean): boolean
+	return not contact.rival and (last or contact.distance <= Sensors.NEAR)
+end
+
+-- Whether the PvE enemies in `contacts` are few enough to show them all.
+function Sensors.few(contacts: { Contact }): boolean
+	local left = 0
+	for _, contact in contacts do
+		if not contact.rival then
+			left += 1
+		end
+	end
+	return left <= Sensors.LAST
 end
 
 -- Which contacts get a box: those in sight, Frames first and then the nearest, up to `limit`. Returns
@@ -57,11 +69,16 @@ function Sensors.edge(x: number, y: number, width: number, height: number): (num
 	return width / 2 + px, height / 2 + py, if onSide then math.pi / 2 else 0
 end
 
--- A point (dx, dz) away from the pilot on a map with north up, from -1 to 1; nil beyond its edge.
-function Sensors.onMap(dx: number, dz: number): (number?, number?)
+-- A point (dx, dz) away from the pilot on a map with north up, from -1 to 1. Beyond its edge, nil, or
+-- the place on the edge toward it with `hold`.
+function Sensors.onMap(dx: number, dz: number, hold: boolean?): (number?, number?)
 	local x, y = dx / Sensors.MAP_RANGE, dz / Sensors.MAP_RANGE
-	if math.max(math.abs(x), math.abs(y)) > 1 then
-		return nil, nil
+	local far = math.max(math.abs(x), math.abs(y))
+	if far > 1 then
+		if not hold then
+			return nil, nil
+		end
+		return x / far * 0.96, y / far * 0.96
 	end
 	return x, y
 end

@@ -259,7 +259,7 @@ MechaTycoon/
       Services/              DataService, BayService, HangarService, LoadoutService,
                              DeployService, MissionService, LootService, CombatService,
                              AbilityService, RocketService, EnemyService,
-                             BotService, ZoneService, RepairService, ModuleService,
+                             BotService, ZoneService, RepairService, ModuleService, TelemetryService,
                              MonetizationService
     client/
       init.client.luau       cargador de Controllers

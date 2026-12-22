@@ -281,6 +281,7 @@ El HUD de visión artificial (recuadros y señales fuera de pantalla) no puede f
 | Señal fuera de pantalla por daño recibido | Dirección del atacante durante 3 s, sin distancia ni silueta | Igual |
 | Señal fuera de pantalla por disparos cercanos | Dirección de un rival que dispara a menos de 60 studs, 1,5 s, sin atravesar paredes como recuadro | Todos los enemigos a menos de 100 studs, a través de paredes |
 | Marca de equipo (Marcar enemigo) | Última posición vista, fija, durante 5 s; no sigue al rival | Sigue al enemigo marcado |
+| Los últimos 3 enemigos de una oleada | No aplica | Marcados en el mapa y en el borde de la vista, para que nadie busque una torreta escondida |
 | Fijación de Microcohetes con el rival a cubierto | Nada sobre el rival: la mira muestra los segundos que quedan, 0,3 s como máximo. Los cohetes sí lo persiguen | Igual |
 | Pulso de escaneo (Táctico del Ligero) | Única excepción: revela a través de paredes en 120 studs durante 3 s | Igual |
 | Objetivo de alto valor | Marca visible a cualquier distancia, pero solo como pulso de última posición conocida cada 3 s, sin silueta ni recuadro tras paredes | No aplica |

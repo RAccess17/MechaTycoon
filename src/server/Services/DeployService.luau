@@ -26,6 +26,7 @@ local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulat
 local Frames = require(ReplicatedStorage.Shared.Frames)
 local MechaParts = require(ReplicatedStorage.Shared.Data.MechaParts)
 local ModelValidator = require(script.Parent.Parent.Frame.ModelValidator)
+local TelemetryService = require(script.Parent.TelemetryService)
 
 local DeployService = {}
 
@@ -200,6 +201,7 @@ function DeployService.toBase(player: Player)
 	if character and spot then
 		character:PivotTo(spot + Vector3.new(0, 3, 0))
 	end
+	TelemetryService.enteredBase(player)
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	if humanoid then
 		humanoid.Died:Once(function()

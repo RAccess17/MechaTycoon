@@ -215,6 +215,7 @@ Cada zona tiene un preset de iluminación propio que el cliente aplica al entrar
 
 Reglas:
 
+- **Hito 7:** los tres presets están en `src/shared/Data/LightingPresets.luau` y `LightingController` los aplica en cada pantalla, con una transición de 1,2 s.
 - `Lighting.Technology = Future`. Roblox reduce la calidad sola en dispositivos débiles, pero hay que comprobar cada preset en un teléfono real de gama baja, no solo en el emulador de Studio, que no refleja bien la memoria ([guía de rendimiento](https://create.roblox.com/docs/performance-optimization/design)).
 - Sin `DepthOfField` ni `Blur` permanentes: cuestan en móvil y empeoran la lectura en combate. Se permiten momentos cortos (entrada al Armazón, menú del hangar).
 - `PointLight` y `SpotLight` solo donde una luz cuente algo (soldadura del Taller, focos del hangar, cabina del Armazón). Luces pequeñas con `Shadows = false`.
