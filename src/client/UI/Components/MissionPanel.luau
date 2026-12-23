@@ -16,6 +16,7 @@ local color = Tokens.color
 export type Props = {
 	clock: any, -- binding of os.clock(): re-reads the server time each frame for the countdown
 	state: string,
+	threat: number,
 	wave: number,
 	waves: number,
 	relay: number,
@@ -100,7 +101,9 @@ local function MissionPanel(props: Props)
 		}),
 		Tag = label(
 			1,
-			if running then "RLY-01 · RELÉ" else "ESCUADRÓN · DEFENSA DEL RELÉ",
+			if running
+				then `RLY-01 · RELÉ · AMENAZA {string.rep("I", props.threat)}`
+				else `ESCUADRÓN · DEFENSA DEL RELÉ · AMENAZA {string.rep("I", props.threat)}`,
 			color.luzCabina,
 			Tokens.font.etiqueta,
 			Tokens.text.tEtiqueta

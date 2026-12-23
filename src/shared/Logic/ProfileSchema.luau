@@ -49,17 +49,24 @@ export type Profile = {
 	},
 	purchases: { [string]: true }, -- processed Robux receipts
 	settings: {
+		-- Those of Data/Settings, by key (v4).
 		sensitivity: number,
+		stick: number,
+		touch: number,
+		volume: number,
+		shake: number,
+		cockpit: number,
+		hudDensity: number,
+		-- Not in any screen yet.
 		fieldOfView: number,
 		autoFirePvE: boolean,
-		hudDensity: string, -- "Full" | "Reduced"
 		controls: { [string]: string }, -- Phase 2 rebinding
 	},
 }
 
 local ProfileSchema = {}
 
-ProfileSchema.CURRENT_VERSION = 3
+ProfileSchema.CURRENT_VERSION = 4
 ProfileSchema.FREE_LOADOUT_SLOTS = 3
 
 -- The starting build every Operator already has fabricated (docs/mechas-y-partes.md,
@@ -122,9 +129,14 @@ function ProfileSchema.new(): Profile
 		purchases = {},
 		settings = {
 			sensitivity = 1,
+			stick = 1,
+			touch = 1,
+			volume = 1,
+			shake = 1,
+			cockpit = 1,
 			fieldOfView = 80,
 			autoFirePvE = false,
-			hudDensity = "Full",
+			hudDensity = 1,
 			controls = {},
 		},
 	}
@@ -151,6 +163,16 @@ local MIGRATIONS: { [number]: (data: { [string]: any }) -> () } = {
 			loadout.slots.System = "sys_supercapacitors"
 			loadout.torsoPassive = nil
 		end
+	end,
+	-- v4: the options screen. Every option is a number (Data/Settings).
+	[3] = function(data)
+		local settings = data.settings
+		settings.stick = 1
+		settings.touch = 1
+		settings.volume = 1
+		settings.shake = 1
+		settings.cockpit = 1
+		settings.hudDensity = if settings.hudDensity == "Reduced" then 2 else 1
 	end,
 }
 

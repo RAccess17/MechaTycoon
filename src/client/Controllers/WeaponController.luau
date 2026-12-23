@@ -165,7 +165,7 @@ local function fireShot(character: Model, root: BasePart, shot: number)
 			local yaw, pitch = Weapon.pelletOffset(shot, index, count, weapon.spread)
 			-- One an energy shield stopped did no harm: it counts as a miss.
 			local hit = strike ~= nil and not strike.guard
-			local weak = strike ~= nil and strike.target ~= nil and (strike.zone == "Cockpit" or strike.zone == "Core")
+			local weak = strike ~= nil and (strike.zone == "Cockpit" or strike.zone == "Core")
 			table.insert(pellets, { x = -yaw, y = pitch, hit = hit, weakSpot = weak })
 		end
 		if strike then
@@ -364,13 +364,20 @@ end
 
 -- This player's shot or rocket hit an enemy (EnemyService): the same marker and sound as on a
 -- Frame, and the kill marker when it went down.
-local function onEnemyHit(value: { Shooter: Pilot, Enemy: number, Damage: number, At: Vector3, Killed: boolean })
+local function onEnemyHit(value: {
+	Shooter: Pilot,
+	Enemy: number,
+	Damage: number,
+	At: Vector3,
+	Killed: boolean,
+	Weak: boolean,
+})
 	if value.Shooter ~= player then
 		return
 	end
-	flash(CFrame.new(value.At), Vector3.one * 0.8, SPARK_COLOR, SPARK_TIME)
-	CombatFeedback.confirmHit(false)
-	SoundController.play(Sounds.HIT, nil, 1)
+	flash(CFrame.new(value.At), Vector3.one * 0.8, if value.Weak then WEAK_SPOT_COLOR else SPARK_COLOR, SPARK_TIME)
+	CombatFeedback.confirmHit(value.Weak)
+	SoundController.play(Sounds.HIT, nil, if value.Weak then Sounds.WEAK_SPOT_PITCH else 1)
 	if value.Killed then
 		CombatFeedback.confirmKill()
 	end

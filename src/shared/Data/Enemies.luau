@@ -1,6 +1,8 @@
 --!strict
--- Hostile units (docs/pve-pvp.md, "Enemigos"). Phase 1, milestone 2 has the swarm drone only:
--- fast and fragile, it dives into a Frame and blows up on it. Starting values for playtests.
+-- Hostile units (docs/pve-pvp.md, "Enemigos"). The swarm drone: fast and fragile, it dives into a
+-- Frame and blows up on it. The turret: fixed on high ground, it announces each shot with a laser.
+-- The hostile Frame, the elite: a Light driven by a bot (Data/Bots). Starting values for playtests;
+-- the threat level scales health, damage and number (Data/Missions.THREATS).
 -- The fairness rules (FAIR) are applied outside each enemy's brain (Logic/EnemyBrain), so they
 -- hold whatever decides.
 
@@ -40,6 +42,48 @@ Enemies.DRONE = table.freeze({
 	damage = 350,
 	relayDamage = 250,
 } :: Drone)
+
+export type Turret = {
+	health: number,
+	headShare: number, -- times the damage of a hit on its head
+	range: number, -- studs
+	turn: number, -- radians per second its head turns
+	aim: number, -- seconds its laser shows before each shot
+	cooldown: number, -- seconds between a shot and the next laser
+	damage: number, -- to a Frame
+	relayDamage: number,
+	dropHeight: number, -- studs it falls from when it arrives
+	dropTime: number, -- seconds
+}
+
+Enemies.TURRET = table.freeze({
+	health = 900, -- 15 shots of the Rifle, 10 on its head
+	headShare = 1.5,
+	range = 280,
+	turn = math.rad(110),
+	aim = 0.5,
+	cooldown = 2,
+	damage = 260,
+	relayDamage = 25,
+	dropHeight = 120,
+	dropTime = 0.8,
+} :: Turret)
+
+-- The hostile Frame: its build, and what it does to the Relay with a shot that would take 1 from a
+-- Frame. Up close its shotgun would bring the Relay down in seconds.
+Enemies.ELITE = table.freeze({
+	slots = table.freeze({
+		Chassis = "chassis_light_kestrel",
+		Weapon = "shotgun_double_kestrel",
+		Tactical = "tac_cloak",
+		Shoulder = "sh_microrockets",
+	}) :: { [string]: string },
+	relayShare = 0.05,
+	-- How often, and for how long, it goes for the Relay with a rival in sight.
+	relayChance = 0.35,
+	moodTime = 7, -- seconds
+	wreck = 3, -- seconds until its wreck is taken away
+})
 
 -- Fair play (docs/pve-pvp.md, "Juego limpio", asked by RAccess17 on 2026-12-21), by threat
 -- level I, II, III.

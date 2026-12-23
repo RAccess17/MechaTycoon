@@ -3,7 +3,8 @@
 -- the caller's Frame with that part, to try it without fabricating it (decided by
 -- RAccess17 on 2026-12-15). Nothing is saved: the profile and its parts stay as they are.
 -- "/base" takes the caller back to their bay on foot. "/mision" starts the Relay Defense now
--- instead of waiting SQUAD_WINDOW seconds for others to join; "/mision 3" with that many waves. "/oleada 30" adds that many drones
+-- instead of waiting SQUAD_WINDOW seconds for others to join; "/mision 3" with that many waves,
+-- "/mision 10 2 5" at threat II from wave 5 on. "/oleada 30" adds that many drones
 -- to the running mission (up to the 30 alive cap), to measure a full swarm on a phone.
 -- Like /prueba, the command only exists in Studio or on a test place from Data/DevAccess.
 
@@ -17,6 +18,7 @@ local DevAccess = require(ReplicatedStorage.Shared.Data.DevAccess)
 local MechaParts = require(ReplicatedStorage.Shared.Data.MechaParts)
 local MissionService = require(script.Parent.MissionService)
 local StressTest = require(ReplicatedStorage.Shared.Logic.StressTest)
+local ZoneService = require(script.Parent.ZoneService)
 
 local DevService = {}
 
@@ -61,7 +63,8 @@ local function onMissionCommand(source: TextSource, text: string)
 	if player == nil or not StressTest.allowed(DevAccess, player.UserId, RunService:IsStudio()) then
 		return
 	end
-	MissionService.startNow(player, tonumber(string.match(text, "^%S+%s+(%d+)")))
+	local count, level, from = string.match(text, "^%S+%s+(%d+)%s*(%d*)%s*(%d*)")
+	MissionService.startNow(player, tonumber(count), tonumber(level or ""), tonumber(from or ""))
 end
 
 local function onSwarmCommand(source: TextSource, text: string)
@@ -73,6 +76,15 @@ local function onSwarmCommand(source: TextSource, text: string)
 	local spawned = MissionService.swarm(math.clamp(count, 1, 30))
 	if spawned == 0 then
 		warn("[DevService] /oleada: no mission running (start one with /mision), or 30 enemies already alive")
+	end
+end
+
+-- "/campo" enters the firing range as any player does: a development account's sign leads to the
+-- development room instead.
+local function onRangeCommand(source: TextSource, _text: string)
+	local player = Players:GetPlayerByUserId(source.UserId)
+	if player and StressTest.allowed(DevAccess, player.UserId, RunService:IsStudio()) then
+		ZoneService.enter(player, "Range")
 	end
 end
 
@@ -102,6 +114,11 @@ function DevService.Start()
 	swarmCommand.PrimaryAlias = "/oleada"
 	swarmCommand.Triggered:Connect(onSwarmCommand)
 	swarmCommand.Parent = TextChatService
+	local rangeCommand = Instance.new("TextChatCommand")
+	rangeCommand.Name = "RangeCommand"
+	rangeCommand.PrimaryAlias = "/campo"
+	rangeCommand.Triggered:Connect(onRangeCommand)
+	rangeCommand.Parent = TextChatService
 end
 
 return DevService

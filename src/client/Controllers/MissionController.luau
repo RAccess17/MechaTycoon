@@ -38,6 +38,7 @@ local function read(): MissionStatus.Status?
 	local result = folder:GetAttribute("Result")
 	return {
 		state = state,
+		threat = math.max(number(folder, "Threat"), 1),
 		wave = number(folder, "Wave"),
 		waves = number(folder, "Waves"),
 		relay = number(folder, "Relay"),
@@ -71,8 +72,24 @@ function MissionController.Start()
 	Net.EnemyExploded.On(function(value: { At: Vector3, Radius: number })
 		RocketController.blast(value.At, value.Radius)
 	end)
+	player:GetAttributeChangedSignal("Repairing"):Connect(function() -- RepairService
+		if player:GetAttribute("Repairing") == true then
+			CombatFeedback.addLine("SYS", "REPARANDO BLINDAJE", false)
+		end
+	end)
 	RunService.Heartbeat:Connect(FrameBudget.wrap("Mission", function()
 		MissionStatus.set(read())
+		local folder = ReplicatedStorage:FindFirstChild("Mission")
+		local state = folder and folder:GetAttribute("State")
+		if folder and type(state) == "string" then
+			MissionStatus.setCurrent({
+				state = state,
+				threat = math.max(number(folder, "Threat"), 1),
+				members = number(folder, "Members"),
+				wave = number(folder, "Wave"),
+				waves = number(folder, "Waves"),
+			})
+		end
 	end))
 end
 

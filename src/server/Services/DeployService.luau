@@ -26,6 +26,7 @@ local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulat
 local Frames = require(ReplicatedStorage.Shared.Frames)
 local MechaParts = require(ReplicatedStorage.Shared.Data.MechaParts)
 local ModelValidator = require(script.Parent.Parent.Frame.ModelValidator)
+local TelemetryService = require(script.Parent.TelemetryService)
 
 local DeployService = {}
 
@@ -39,6 +40,10 @@ local loading: { [Player]: boolean } = {}
 local zones: { [Player]: string } = {}
 -- Whether a destroyed Frame drops in again (MissionService counts the respawns). Yes by default.
 export type RespawnPolicy = (player: Player) -> boolean
+local function noModules(_: Player): string?
+	return nil
+end
+local moduleSource: (Player) -> string? = noModules
 local respawnPolicy: RespawnPolicy = function(_player: Player): boolean
 	return true
 end
@@ -149,6 +154,14 @@ function DeployService.deploy(player: Player, devSlots: { [string]: string }?, z
 		return buildProblem or "the Frame could not be built"
 	end
 	model.Name = player.Name
+	-- What they chose in this mission stays on (ModuleService).
+	local modules = moduleSource(player)
+	local root = model.PrimaryPart
+	if root and modules then
+		root:SetAttribute(FrameSimulation.Attr.Modules, modules)
+		local weapon = FrameSimulation.weaponOf(root)
+		root:SetAttribute(FrameSimulation.Attr.Ammo, if weapon then weapon.magazine else 0)
+	end
 	CombatService.registerFrame(player, model, slots.Chassis)
 	devParts[player] = devSlots
 	player:SetAttribute(Destruction.DOWN, nil)
@@ -188,6 +201,7 @@ function DeployService.toBase(player: Player)
 	if character and spot then
 		character:PivotTo(spot + Vector3.new(0, 3, 0))
 	end
+	TelemetryService.enteredBase(player)
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	if humanoid then
 		humanoid.Died:Once(function()
@@ -197,6 +211,11 @@ function DeployService.toBase(player: Player)
 			end
 		end)
 	end
+end
+
+-- Who knows a player's mission Modules (ModuleService).
+function DeployService.setModuleSource(source: (Player) -> string?)
+	moduleSource = source
 end
 
 -- Who decides whether a destroyed Frame drops in again (MissionService).

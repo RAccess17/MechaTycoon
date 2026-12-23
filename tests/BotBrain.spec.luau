@@ -147,4 +147,19 @@ test("a bot with a shotgun closes in", function()
 	equal(BotBrain.think("Fight", memory, sense({ distance = 10, close = true }), 0.1, half).moveY, -1)
 end)
 
+test("against the Relay a fighting bot keeps its abilities", function()
+	local hands = BotBrain.think(
+		"Fight",
+		BotBrain.new(),
+		sense({ object = true, tacticalReady = true, distance = 20 }),
+		0.1,
+		function()
+			return 0.5
+		end
+	)
+	equal(hands.fire, true)
+	equal(hands.tactical, false)
+	equal(hands.shoulder, false)
+end)
+
 TestKit.finish()

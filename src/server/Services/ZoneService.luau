@@ -1,5 +1,5 @@
 --!strict
--- The zones outside the missions (Data/Zones): the PvP arena and the development room. Their prompts
+-- The zones outside the missions (Data/Zones): the PvP arena, the firing range and the development room. Their prompts
 -- in the base deploy the player's Frame there, and the panel in the cockpit (UI/Screens/ZonePanel)
 -- takes them back. In the development room the same panel puts bots (BotService) and debugging aids
 -- in the server's hands: every request is checked against Data/DevAccess and against where the
@@ -49,15 +49,52 @@ local function forget(player: Player)
 	for _, flag in FLAGS do
 		player:SetAttribute(flag, nil)
 	end
-	-- The last one out takes the bots away.
+	-- The last one out takes the practice Frames away, and the last developer the bots.
+	local range, dev = false, false
 	for _, other in Players:GetPlayers() do
-		if other ~= player and other:GetAttribute(Zones.ATTRIBUTE) == "DevRoom" then
-			return
-		end
+		local zone = other ~= player and other:GetAttribute(Zones.ATTRIBUTE)
+		range = range or zone == "Range"
+		dev = dev or zone == "DevRoom"
+	end
+	if not range then
+		BotService.clearTargets()
+	end
+	if dev then
+		return
 	end
 	BotService.clear()
 	BotService.setInvulnerable(false)
 	BotService.setMode("Still")
+end
+
+-- The range's practice Frames, if they are not standing yet.
+local function addTargets()
+	if BotService.hasTargets() then
+		return
+	end
+	local folder = Workspace:FindFirstChild(Zones.ZONES.Range.folder)
+	local spawn = folder and folder:FindFirstChildWhichIsA("SpawnLocation", true)
+	if folder == nil or spawn == nil then
+		return
+	end
+	local ahead = spawn.CFrame.LookVector * Vector3.new(1, 0, 1)
+	local right = ahead:Cross(Vector3.yAxis)
+	for _, target in Zones.TARGETS do
+		local at = spawn.Position + ahead * target.ahead + right * target.aside
+		local ground =
+			Workspace:Raycast(at + Vector3.new(0, 60, 0), Vector3.new(0, -200, 0), ShotGroups.params(ShotGroups.SIGHT))
+		if ground then
+			local slots: { [string]: string } = { Chassis = target.chassis }
+			for slot, partId in MechaParts[target.chassis].kit or ProfileSchema.STARTER_SLOTS do
+				slots[slot] = if slot == "Chassis" then target.chassis else partId
+			end
+			local problem =
+				BotService.addTarget(slots, CFrame.lookAlong(ground.Position, -ahead), target.mode :: BotBrain.Mode)
+			if problem then
+				warn(`[ZoneService] no practice Frame: {problem}`)
+			end
+		end
+	end
 end
 
 -- Deploys the player's Frame into a zone from the base.
@@ -68,11 +105,13 @@ function ZoneService.enter(player: Player, name: string)
 	end
 	MissionService.leave(player)
 	player:SetAttribute(Zones.ATTRIBUTE, name)
-	player:SetAttribute(Teams.DEV_ROOM, if zone.dev then true else nil)
+	player:SetAttribute(Teams.DEV_ROOM, if zone.folder == Zones.ZONES.Range.folder then true else nil)
 	local problem = DeployService.deploy(player, nil, zone.folder)
 	if problem then
 		warn(`[ZoneService] {player.Name} could not deploy to {name}: {problem}`)
 		forget(player)
+	elseif name == "Range" then
+		addTargets()
 	end
 end
 
@@ -213,23 +252,23 @@ local function buildGate(base: Instance)
 	end
 end
 
--- The development room and its entrance. Never in the live game.
-local function buildDevRoom(base: Instance)
-	local zone = Zones.ZONES.DevRoom
+-- The firing range and its entrance.
+local function buildRange(base: Instance)
+	local zone = Zones.ZONES.Range
 	local source = zone.asset and find(zone.asset)
 	local sign = base:FindFirstChild(Zones.RANGE_SIGN, true)
 	if source == nil or not (sign and sign:IsA("BasePart")) then
-		warn(`[ZoneService] the development room needs its asset and the sign {Zones.RANGE_SIGN}`)
+		warn(`[ZoneService] the range needs its asset and the sign {Zones.RANGE_SIGN}`)
 		return
 	end
 	local room = source:Clone()
 	room.Name = zone.folder
 	room.Parent = Workspace
 	local spot = Instance.new("Attachment")
-	spot.Name = "DevRoom"
+	spot.Name = "Range"
 	spot.Parent = sign
 	spot.WorldPosition = Vector3.new(sign.Position.X, Zones.PROMPT_HEIGHT, sign.Position.Z)
-	makePrompt(spot, "DevRoom", `{Zones.RANGE_CODE} · {zone.title}`)
+	makePrompt(spot, "Range", `{Zones.RANGE_CODE} · {zone.title}`)
 end
 
 function ZoneService.Init() end
@@ -238,18 +277,20 @@ function ZoneService.Start()
 	local base = Workspace:FindFirstChild(Base.FOLDER)
 	if base then
 		buildGate(base)
-		if StressTest.enabled(DevAccess, game.PlaceId, RunService:IsStudio()) then
-			buildDevRoom(base)
-		end
+		buildRange(base)
 	end
 	ProximityPromptService.PromptTriggered:Connect(function(prompt, player)
 		local zone = prompt:GetAttribute("Zone")
 		if prompt.Name == PROMPT and type(zone) == "string" then
-			ZoneService.enter(player, zone)
+			ZoneService.enter(player, if zone == "Range" and devAllowed(player) then "DevRoom" else zone)
 		end
 	end)
 	Net.LeaveZone.On(function(player: Player)
-		if mayAsk(player) and player:GetAttribute(Zones.ATTRIBUTE) ~= nil then
+		if not mayAsk(player) then
+			return
+		elseif MissionService.abandon(player) then
+			return
+		elseif player:GetAttribute(Zones.ATTRIBUTE) ~= nil then
 			DeployService.toBase(player)
 		end
 	end)

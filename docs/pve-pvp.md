@@ -147,6 +147,16 @@ Reglas para los enemigos, alineadas con la spec de combate:
 - Escalado por jugadores: +60 % de vida y +40 % de enemigos por cada jugador extra del escuadrón.
 - Tres niveles de amenaza (I, II, III). Cada nivel sube vida, daño y número de enemigos, y mejora el botín. El nivel II se desbloquea al completar el I, y así sucesivamente.
 - Duración objetivo: de 8 a 12 minutos por partida.
+- **Versión del hito 5a de la Fase 1** (22 de diciembre de 2026; `Data/Missions`, `Data/Enemies`). Cambia lo que sigue del hito 2:
+  - **Oleadas:** drones siempre, torretas desde la 3, un mecha hostil en la 5 y dos en la 10. Topes: 7 torretas y 4 mechas hostiles, 30 drones y torretas a la vez.
+  - **Amenaza:** la elige quien abre el escuadrón, entre las que tiene desbloqueadas. Los demás se unen aunque no la tengan y cobran su botín (RAccess17).
+  - **Entrar a mitad:** con lugar en el escuadrón, quien despliega durante una misión cae al terminar la oleada (RAccess17). Cobra las oleadas que peleó.
+  - **Torreta:** cae del cielo sobre una cobertura, 900 de vida, cabezal +50 %. Láser de 0,5 s antes de cada disparo; si te escondes o te camuflas, lo pierde. 260 por disparo, 25 al Relé. Su acierto sigue las reglas de juego limpio.
+  - **Mecha ligero hostil:** un bot con la build de `Enemies.ELITE`. Cae lejos de los jugadores, rodea las coberturas (`Logic/Steering`) y reparte el fuego: va a por el Relé si no ve a nadie, y a ratos aunque vea. Cada uno ocupa un turno de ataque a distancia; las torretas usan los que sobran.
+  - **Reparación:** 2 estaciones (`REP-01` y `REP-02`): 8 % del blindaje por segundo tras 3 s sin daño.
+  - **Relé:** 8.000 de Integridad.
+  - **Duración medida** en Studio, un jugador en amenaza I: 5 min 20 s con puntería perfecta; con un piloto automático mediocre, 8 oleadas en 5 min 13 s.
+  - **Arena:** refinería en ruinas, un modelo del repo que el servidor coloca al iniciar; ver [dirección de arte](direccion-arte.md).
 - **Versión del hito 2 de la Fase 1** (21 de diciembre de 2026; números en `Data/Missions` y `Data/Enemies`):
   - **Contenido:** 10 oleadas de solo drones (de 6 a 24) en amenaza I desde el hito 3a (eran 3). Si todo el escuadrón está en su primera misión, solo 5. Las torretas, el mecha hostil y las demás amenazas llegan en el hito 5. Medido en Studio: las 5 oleadas duran unos 2 min 15 s; las 10 deberían rondar los 5 minutos, por debajo de los 8 a 12 que pide la spec.
   - **Escuadrón:** el primero que mantiene DESPLEGAR en la plataforma de la base abre el escuadrón. Los demás tienen 20 s para unirse, hasta 4. Hay una sola misión a la vez por servidor; con una en curso, quien mantiene DESPLEGAR queda en cola y entra con el siguiente escuadrón.
@@ -173,6 +183,12 @@ Solo existen en PvE, duran una misión y no se guardan, se compran ni se interca
 | Recuperación | Cada derribo repara el 5 % de la Integridad |
 | Sobrecalentador | +25 % de daño del Arma por encima del 70 % de calor |
 | Escudo del Relé | El Relé recibe un 30 % menos de daño; ayuda a todo el escuadrón |
+| Cargador ampliado | +25 % de munición por cargador |
+| Recarga rápida | −20 % de tiempo de recarga del Arma |
+| Escudo de respuesta | El escudo vuelve 2 s antes |
+| Punto débil | +20 % de daño en puntos débiles |
+
+Los cuatro últimos los aprobó RAccess17 el 22 de diciembre de 2026, para que haya 10 útiles en el MVP. **Hito 5b:** números en `Data/Modules`, reglas en `Logic/Modules`, `ModuleService` los ofrece. Viajan como un atributo de texto en el Root del Armazón, y la simulación, el servidor y el HUD leen lo mismo.
 
 ### Contratos de la Fase 3
 
@@ -265,6 +281,7 @@ El HUD de visión artificial (recuadros y señales fuera de pantalla) no puede f
 | Señal fuera de pantalla por daño recibido | Dirección del atacante durante 3 s, sin distancia ni silueta | Igual |
 | Señal fuera de pantalla por disparos cercanos | Dirección de un rival que dispara a menos de 60 studs, 1,5 s, sin atravesar paredes como recuadro | Todos los enemigos a menos de 100 studs, a través de paredes |
 | Marca de equipo (Marcar enemigo) | Última posición vista, fija, durante 5 s; no sigue al rival | Sigue al enemigo marcado |
+| Los últimos 3 enemigos de una oleada | No aplica | Marcados en el mapa y en el borde de la vista, para que nadie busque una torreta escondida |
 | Fijación de Microcohetes con el rival a cubierto | Nada sobre el rival: la mira muestra los segundos que quedan, 0,3 s como máximo. Los cohetes sí lo persiguen | Igual |
 | Pulso de escaneo (Táctico del Ligero) | Única excepción: revela a través de paredes en 120 studs durante 3 s | Igual |
 | Objetivo de alto valor | Marca visible a cualquier distancia, pero solo como pulso de última posición conocida cada 3 s, sin silueta ni recuadro tras paredes | No aplica |
@@ -310,6 +327,6 @@ Añadido el 21 de diciembre de 2026 a petición de RAccess17: probar combate ent
 - **Juego limpio.** Las mismas reglas que los enemigos: 0,7 s de reacción, 30 a 70 % de acierto a lo largo de 2 s, la mitad contra un dash, y giro de 200°/s. Los tiros que fallan se desvían de 2,5° a 6°.
 - **Reaparición:** a los 3 s, donde empezó. Máximo 7, que con el jugador suman los 8 Armazones medidos en cada dispositivo.
 - **Arena PvP, abierta a todos.** Terminal "ARN-01 · ARENA PVP" junto a la plataforma de despliegue. Despliega en `ArenaPrueba`, todos contra todos. En la Fase 2 el PvP pasa a su propio place.
-- **Sala de pruebas, solo desarrollo.** Se entra por el cartel del campo de tiro (CDT-01) y existe solo en Studio y en el place de pruebas, para las cuentas de `Data/DevAccess`. Los jugadores ahí no se hacen daño entre sí. El campo de tiro para todos los jugadores, con dianas, sigue pendiente.
+- **Sala de pruebas, solo desarrollo.** Se entra por el cartel del campo de tiro (CDT-01) y existe solo en Studio y en el place de pruebas, para las cuentas de `Data/DevAccess`. Los jugadores ahí no se hacen daño entre sí. Desde el hito 6 el mismo cartel lleva a los demás jugadores al **campo de tiro**: la misma sala, con tres Armazones diana (Medio quieto a 70 studs, Ligero de lado a lado a 110, Pesado quieto a 150) que nunca pierden Integridad, y el daño por segundo de la ráfaga en el HUD. En Studio, `/campo` entra como un jugador normal.
 - **Panel de zona** (tecla G, cruceta abajo o el botón de arriba en táctil): volver a la base. En la sala de pruebas añade: poner y quitar bots, su modo, chasis, arma, hombro y Sistema, ponerse ese equipo, invulnerabilidad propia y de los bots, sin recargas, ver cajas de impacto y registro de daño.
 - Entrar en una zona saca al jugador del escuadrón o la cola de la misión.

@@ -19,8 +19,11 @@ local Destruction = require("../Data/Destruction")
 local Frames = require("../Frames")
 local Locomotion = require("../Data/Locomotion")
 local MechaParts = require("../Data/MechaParts")
+local Modules = require("../Logic/Modules")
 local Movement = require("../Logic/Movement")
 local Pilots = require("../Pilots")
+local Shield = require("../Logic/Shield")
+local ShieldData = require("../Data/Shield")
 local ShotGroups = require("./ShotGroups")
 local Systems = require("../Data/Systems")
 local Weapon = require("../Logic/Weapon")
@@ -38,6 +41,7 @@ FrameSimulation.Attr = table.freeze({
 	Chassis = "Chassis", -- part id
 	Weight = "Weight",
 	Weapon = "Weapon", -- part id
+	Modules = "Modules", -- this mission's (Logic/Modules); none outside one
 	-- Simulation state
 	VelX = "VelX", -- planned horizontal velocity, studs/s
 	VelZ = "VelZ",
@@ -219,9 +223,45 @@ function FrameSimulation.weaponCarried(root: BasePart): boolean
 	)
 end
 
--- What a Frame's System changes (Data/Systems).
-function FrameSimulation.systemOf(root: BasePart): Systems.Effects
-	return Systems.of(root:GetAttribute(Attr.System))
+-- What a Frame's System and its mission Modules change, together.
+local effects: { [string]: Modules.Effects } = {}
+function FrameSimulation.systemOf(root: BasePart): Modules.Effects
+	local system, modules = root:GetAttribute(Attr.System), root:GetAttribute(Attr.Modules)
+	local key = `{system}|{modules}`
+	local found = effects[key]
+	if found == nil then
+		found = Modules.effects(Systems.of(system), Modules.parse(modules))
+		effects[key] = found
+	end
+	return found
+end
+
+-- A Frame's whole shield and hull.
+function FrameSimulation.integrityOf(root: BasePart): (number, number)
+	local chassis = MechaParts[root:GetAttribute(Attr.Chassis) :: string]
+	local changed = FrameSimulation.systemOf(root)
+	return Shield.split((chassis and chassis.integrity or 0) * changed.hull, ShieldData.SHARE, changed.shield)
+end
+
+-- The weapon a Frame carries, with what its Modules do to its magazine and its reload.
+local weapons: { [string]: Weapons.Weapon } = {}
+function FrameSimulation.weaponOf(root: BasePart): Weapons.Weapon?
+	local id = root:GetAttribute(Attr.Weapon) :: string
+	local weapon = Weapons[id]
+	local modules = root:GetAttribute(Attr.Modules)
+	if weapon == nil or modules == nil then
+		return weapon
+	end
+	local key = `{id}|{modules}`
+	local found = weapons[key]
+	if found == nil then
+		local changed = FrameSimulation.systemOf(root)
+		found = table.clone(weapon)
+		found.magazine = math.floor(weapon.magazine * changed.magazine + 0.5)
+		found.reloadTime = weapon.reloadTime * changed.reload
+		weapons[key] = found
+	end
+	return found
 end
 
 -- Final movement stats for a Frame, from the part ids and weight the server wrote.
@@ -302,7 +342,7 @@ local function stepWeapon(
 	dt: number
 )
 	local root = frame.root
-	local weapon = Weapons[root:GetAttribute(Attr.Weapon) :: string]
+	local weapon = FrameSimulation.weaponOf(root)
 	if weapon == nil then
 		return
 	end
@@ -385,7 +425,8 @@ local function stepAbility(
 	local state, acted =
 		Ability.step({ cooldown = number(root, names.cooldown), charge = charge }, ability, pressed, locked, dt)
 	if acted then
-		state.cooldown *= FrameSimulation.systemOf(root).cooldown
+		local changed = FrameSimulation.systemOf(root)
+		state.cooldown *= changed.cooldown * (if slot == "Tactical" then changed.tactical else 1)
 	end
 	-- In the development room a pilot may ask for no recharges (ZoneService).
 	root:SetAttribute(
@@ -428,7 +469,7 @@ local function stepGuard(player: Pilot, root: BasePart, context: Instance | Comb
 		Attr.TacCd,
 		if player:GetAttribute(FrameSimulation.NO_COOLDOWN) == true
 			then 0
-			else ability.cooldown * FrameSimulation.systemOf(root).cooldown
+			else ability.cooldown * FrameSimulation.systemOf(root).cooldown * FrameSimulation.systemOf(root).tactical
 	)
 end
 
@@ -559,7 +600,10 @@ local function stepFrame(player: Pilot, frame: FrameParts, dt: number)
 	end
 	local shoulder = stepAbility(player, root, context, "Shoulder", SHOULDER_NAMES, locked, false, dt)
 	if shoulder then
-		root:SetAttribute(Attr.ShoLeft, shoulder.hold)
+		-- A longer salvo keeps the launcher out until its last projectile.
+		local salvo = shoulder.salvo
+		local more = if salvo then FrameSimulation.systemOf(root).salvo * salvo.interval else 0
+		root:SetAttribute(Attr.ShoLeft, shoulder.hold + more)
 	end
 	if cloak then
 		local left = math.max(0, number(root, Attr.Cloak) - dt)

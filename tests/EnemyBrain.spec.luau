@@ -45,4 +45,25 @@ test("with no Frame in sight it goes for the Relay", function()
 	equal(EnemyBrain.drone(alone), "Relay")
 end)
 
+local function turret(over: { [string]: any }): EnemyBrain.TurretSense
+	local base: { [string]: any } = { frame = true, ready = true, hasTurn = true, relay = true, relayBias = 0 }
+	for key, value in over do
+		base[key] = value
+	end
+	return base :: any
+end
+
+test("a turret shoots at a Frame it may attack, unless it prefers the Relay", function()
+	equal(EnemyBrain.turret(turret({})), "Frame")
+	equal(EnemyBrain.turret(turret({ relayBias = 1 })), "Relay")
+	equal(EnemyBrain.turret(turret({ relayBias = 1, relay = false })), "Frame")
+end)
+
+test("without a turn, or still reacting, it shoots at the Relay or waits", function()
+	equal(EnemyBrain.turret(turret({ hasTurn = false })), "Relay")
+	equal(EnemyBrain.turret(turret({ ready = false })), "Relay")
+	equal(EnemyBrain.turret(turret({ frame = false, relay = false })), "Wait")
+	equal(EnemyBrain.turret(turret({ hasTurn = false, relay = false })), "Wait")
+end)
+
 TestKit.finish()

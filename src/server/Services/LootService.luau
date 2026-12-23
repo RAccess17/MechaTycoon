@@ -20,13 +20,23 @@ function LootService.isFirstMission(player: Player): boolean
 	return profile ~= nil and profile.missions == 0
 end
 
+-- The highest threat `player` may open a mission at.
+function LootService.threatOf(player: Player): number
+	local profile = DataService.read(player)
+	return if profile then profile.threat else 1
+end
+
 function LootService.pay(player: Player, mission: Loot.Mission)
 	local profile = DataService.read(player)
 	if profile == nil then
 		warn(`[LootService] {player.Name} has no profile: not paid`)
 		return
 	end
-	local rolls = { drop = random:NextNumber(), pick = random:NextNumber() }
+	local elites: { number } = {}
+	for index = 1, mission.elites or 0 do
+		elites[index] = random:NextNumber()
+	end
+	local rolls: Loot.Rolls = { drop = random:NextNumber(), pick = random:NextNumber(), elites = elites }
 	local change, report = Loot.roll(mission, profile, rolls, MechaParts)
 	if change then
 		local ok, problem = DataService.transact(player, `loot:defense_t{mission.threat}`, change)
@@ -43,6 +53,10 @@ function LootService.pay(player: Player, mission: Loot.Mission)
 		Credits = report.credits,
 		Bonus = report.bonus,
 		Isotopes = report.isotopes,
+		Elite = report.elite,
+		Threat = mission.threat,
+		Missed = mission.missed or 0,
+		Unlocked = report.threat,
 		Blueprint = report.blueprint,
 		PityLeft = report.pityLeft,
 	})
