@@ -6,6 +6,7 @@
 -- instead of waiting SQUAD_WINDOW seconds for others to join; "/mision 3" with that many waves,
 -- "/mision 10 2 5" at threat II from wave 5 on. "/oleada 30" adds that many drones
 -- to the running mission (up to the 30 alive cap), to measure a full swarm on a phone.
+-- "/caida" leaves the running mission as if the connection had dropped; deploying again goes back.
 -- Like /prueba, the command only exists in Studio or on a test place from Data/DevAccess.
 
 local Players = game:GetService("Players")
@@ -88,6 +89,13 @@ local function onRangeCommand(source: TextSource, _text: string)
 	end
 end
 
+local function onLossCommand(source: TextSource, _text: string)
+	local player = Players:GetPlayerByUserId(source.UserId)
+	if player and StressTest.allowed(DevAccess, player.UserId, RunService:IsStudio()) then
+		MissionService.simulateLoss(player)
+	end
+end
+
 function DevService.Init() end
 
 function DevService.Start()
@@ -119,6 +127,11 @@ function DevService.Start()
 	rangeCommand.PrimaryAlias = "/campo"
 	rangeCommand.Triggered:Connect(onRangeCommand)
 	rangeCommand.Parent = TextChatService
+	local lossCommand = Instance.new("TextChatCommand")
+	lossCommand.Name = "LossCommand"
+	lossCommand.PrimaryAlias = "/caida"
+	lossCommand.Triggered:Connect(onLossCommand)
+	lossCommand.Parent = TextChatService
 end
 
 return DevService

@@ -3,7 +3,6 @@
 -- offer; each pilot chooses 1 of 3 on their own screen, and one is taken at random if they do not in
 -- time. What they have goes on every Frame they deploy in that mission (DeployService asks for it).
 
-local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
@@ -18,6 +17,9 @@ local Net = require(ReplicatedStorage.Shared.Net.Server)
 local Systems = require(ReplicatedStorage.Shared.Data.Systems)
 
 local ModuleService = {}
+
+-- What a pilot who lost the connection had.
+export type Held = { read ids: { string }, read choosing: boolean }
 
 type Entry = { ids: { string }, options: { string }?, endsAt: number }
 
@@ -57,10 +59,21 @@ function ModuleService.offer(player: Player)
 	local frame = Frames.of(player)
 	local root = frame and frame.PrimaryPart
 	local shoulder = root and Abilities[root:GetAttribute(FrameSimulation.Attr.Shoulder) :: string]
-	local options = Modules.offer(if shoulder and shoulder.salvo then shoulder.salvo.count else 0, roll)
+	local options = Modules.offer(shoulder ~= nil and shoulder.salvo ~= nil, roll)
 	entry.options = options
 	entry.endsAt = time() + ModuleData.TIME
 	Net.ModuleOffer.Fire(player, { Options = options, Seconds = ModuleData.TIME })
+end
+
+-- What `player` has now, to give it back if they come back (MissionService).
+function ModuleService.held(player: Player): Held
+	local entry = entries[player]
+	return if entry then { ids = entry.ids, choosing = entry.options ~= nil } else { ids = {}, choosing = false }
+end
+
+-- Gives `held` back to who had it, before they deploy.
+function ModuleService.restore(player: Player, held: Held)
+	entryOf(player).ids = table.clone(held.ids)
 end
 
 -- The mission is over for `player`, or for everyone.
@@ -115,7 +128,6 @@ function ModuleService.Start()
 			end
 		end
 	end)
-	Players.PlayerRemoving:Connect(ModuleService.clear)
 end
 
 return ModuleService

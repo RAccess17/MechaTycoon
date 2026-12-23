@@ -23,6 +23,7 @@ export type Props = {
 	relayMax: number,
 	deadline: number, -- Workspace:GetServerTimeNow() it ends, 0 if none
 	respawns: number?,
+	linkLost: boolean?, -- on hold for whoever lost the connection
 	result: string?,
 	now: (() -> number)?, -- the server time; stories pass a fixed one
 }
@@ -45,6 +46,8 @@ local function countdownText(props: Props, seconds: number): string
 		return `DESPLIEGUE EN {seconds} s`
 	elseif props.state == "Ended" then
 		return `{RESULTS[props.result or ""] or "FIN"} · BASE EN {seconds} s`
+	elseif props.linkLost then
+		return `ENLACE PERDIDO · {seconds} s`
 	elseif props.wave <= 1 and props.deadline > 0 then
 		return `CONTACTO EN {seconds} s`
 	end

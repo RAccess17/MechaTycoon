@@ -96,6 +96,8 @@ Objetivo: el loop completo (hangar → despliegue → defensa → botín → Tal
 
 **Estado el 23 de diciembre de 2026:** todo el contenido está implementado en la rama `phase1/relay-waves`; las decisiones que tomó Claude están en [decisiones-noche-fase1.md](decisiones-noche-fase1.md). Medido en Studio con un piloto automático y un solo jugador: primera misión de 5 oleadas ganada en 2 min 33 s con su plano y Créditos para fabricarlo; 10 oleadas en amenaza I ganadas en 6 min 29 s, con el Relé al 40 % y las dos reapariciones gastadas. **Faltan para cerrar la fase:** los 45 FPS en un móvil real, un 2PT (escuadrón y entrar a mitad), y la prueba de RAccess17.
 
+**Revisión del 23 de diciembre de 2026** (rama `phase1/decisions`): RAccess17 aprobó las decisiones de la noche salvo los números de dificultad, que verá después de jugar. Pidió además tres cambios, ya hechos: distancias en metros, 3 Isótopos por élite y volver a la misión tras perder la conexión. **Se amplía la Fase 1:** Módulos nuevos que cambian cómo juegas y se potencian entre sí, y amenazas por encima de la III para ponerlos a prueba. Falta aprobar su diseño.
+
 ## Fase 2: PvP y profundidad de builds
 
 - [ ] Place Arena (`arena.project.json`), cola en MemoryStore por MMR, servidores reservados, bots a los 30 s, revalidación de build al entrar.

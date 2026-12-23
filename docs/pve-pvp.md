@@ -145,12 +145,13 @@ Reglas para los enemigos, alineadas con la spec de combate:
 - Entre oleadas hay 20 s de pausa para reparar en las estaciones.
 - Cada 2 oleadas, cada jugador elige 1 de 3 Módulos de misión.
 - Escalado por jugadores: +60 % de vida y +40 % de enemigos por cada jugador extra del escuadrón.
-- Tres niveles de amenaza (I, II, III). Cada nivel sube vida, daño y número de enemigos, y mejora el botín. El nivel II se desbloquea al completar el I, y así sucesivamente.
+- Tres niveles de amenaza (I, II, III). Cada nivel sube vida, daño y número de enemigos, y mejora el botín. El nivel II se desbloquea al completar el I, y así sucesivamente; quien gana en III sin tener la II pasa a III.
 - Duración objetivo: de 8 a 12 minutos por partida.
 - **Versión del hito 5a de la Fase 1** (22 de diciembre de 2026; `Data/Missions`, `Data/Enemies`). Cambia lo que sigue del hito 2:
   - **Oleadas:** drones siempre, torretas desde la 3, un mecha hostil en la 5 y dos en la 10. Topes: 7 torretas y 4 mechas hostiles, 30 drones y torretas a la vez.
   - **Amenaza:** la elige quien abre el escuadrón, entre las que tiene desbloqueadas. Los demás se unen aunque no la tengan y cobran su botín (RAccess17).
   - **Entrar a mitad:** con lugar en el escuadrón, quien despliega durante una misión cae al terminar la oleada (RAccess17). Cobra las oleadas que peleó.
+  - **Salir y volver** (RAccess17, 23 de diciembre de 2026). Quien pierde la conexión conserva su lugar 3 minutos. Al desplegar otra vez cae enseguida con las reapariciones, los Módulos, el blindaje y las oleadas que tenía, y nada más. Si nadie más puede pelear, la misión lo espera ese tiempo con la arena vacía, y la oleada en curso empieza de nuevo; el daño al Relé se queda. Solo vale en el mismo servidor: si no queda nadie, Roblox lo cierra y la misión se pierde. Quien se quedó sin reapariciones no vuelve. Abandonar con Tab no paga nada y es definitivo.
   - **Torreta:** cae del cielo sobre una cobertura, 900 de vida, cabezal +50 %. Láser de 0,5 s antes de cada disparo; si te escondes o te camuflas, lo pierde. 260 por disparo, 25 al Relé. Su acierto sigue las reglas de juego limpio.
   - **Mecha ligero hostil:** un bot con la build de `Enemies.ELITE`. Cae lejos de los jugadores, rodea las coberturas (`Logic/Steering`) y reparte el fuego: va a por el Relé si no ve a nadie, y a ratos aunque vea. Cada uno ocupa un turno de ataque a distancia; las torretas usan los que sobran.
   - **Reparación:** 2 estaciones (`REP-01` y `REP-02`): 8 % del blindaje por segundo tras 3 s sin daño.
@@ -171,7 +172,7 @@ Reglas para los enemigos, alineadas con la spec de combate:
 
 ### Módulos de misión
 
-Solo existen en PvE, duran una misión y no se guardan, se compran ni se intercambian. Se ofrecen al azar y se pueden apilar hasta 5 por misión. Solo se ofrecen módulos que apliquen a la build: Ventilación rápida y Sobrecalentador requieren un arma de calor, así que no salen en el MVP (todas las armas del MVP usan cargador). Valores iniciales:
+Solo existen en PvE, duran una misión y no se guardan, se compran ni se intercambian. Se ofrecen al azar y se pueden apilar hasta 5 por misión. Las combinaciones rotas se buscan a propósito: el equilibrio lo ponen las amenazas altas, no los límites a la build (RAccess17, 23 de diciembre de 2026). Por eso Salva extendida sale con cualquier Hombro, también los de un solo tiro. Solo se ofrecen módulos que apliquen a la build: Ventilación rápida y Sobrecalentador requieren un arma de calor, así que no salen en el MVP (todas las armas del MVP usan cargador). Valores iniciales:
 
 | Módulo | Efecto |
 | --- | --- |
@@ -188,7 +189,15 @@ Solo existen en PvE, duran una misión y no se guardan, se compran ni se interca
 | Escudo de respuesta | El escudo vuelve 2 s antes |
 | Punto débil | +20 % de daño en puntos débiles |
 
-Los cuatro últimos los aprobó RAccess17 el 22 de diciembre de 2026, para que haya 10 útiles en el MVP. **Hito 5b:** números en `Data/Modules`, reglas en `Logic/Modules`, `ModuleService` los ofrece. Viajan como un atributo de texto en el Root del Armazón, y la simulación, el servidor y el HUD leen lo mismo.
+Los cuatro últimos los aprobó RAccess17 el 22 de diciembre de 2026, para que haya 10 útiles en el MVP. Reglas aprobadas por RAccess17 el 23 de diciembre de 2026:
+
+- Hay una oferta al caer (no en la primera misión) y otra cada 2 oleadas, sin pausar el combate.
+- Quien no elige en 18 s recibe uno al azar.
+- Quien entra a mitad recibe una sola oferta.
+- Las mejoras repetidas se suman y las reducciones se multiplican.
+- Blindaje reforzado también sube el escudo.
+
+**Hito 5b:** números en `Data/Modules`, reglas en `Logic/Modules`, `ModuleService` los ofrece. Viajan como un atributo de texto en el Root del Armazón, y la simulación, el servidor y el HUD leen lo mismo.
 
 ### Contratos de la Fase 3
 
@@ -204,7 +213,7 @@ Una cadena de 5 a 7 encuentros cortos en orden aleatorio (oleada, defensa, embos
 | --- | --- | --- |
 | Plano | Fin de misión PvE, según el nivel de amenaza | Desbloquea fabricar una parte para siempre |
 | Créditos | Cada misión y partida; no hay producción pasiva | Fabricar partes, desbloquear Ajustes y ranuras |
-| Isótopos | Élites (20 %) y jefes en PvE; partidas PvP | Solo cosméticos; se ganan jugando y nunca se venden |
+| Isótopos | Élites (20 % de ganar 3) y jefes en PvE; partidas PvP | Solo cosméticos; se ganan jugando y nunca se venden |
 
 - Cada jugador del escuadrón recibe su propio botín; nada se reparte ni se roba.
 - Un plano repetido vale 5 Isótopos (ver [economia.md](economia.md)), así nunca hay un drop inútil.

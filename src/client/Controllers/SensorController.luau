@@ -197,7 +197,7 @@ local function update(dt: number)
 			shield = entry.shield,
 			aimed = false,
 			name = entry.name,
-			track = string.format("TRK-%03d · %d ST", entry.id, entry.contact.distance),
+			track = string.format("TRK-%03d · %.0f m", entry.id, Format.meters(entry.contact.distance)),
 		}
 		table.insert(SensorState.boxes, box)
 		-- Aimed at: the crosshair inside the box, or as near as makes no difference to a small one.

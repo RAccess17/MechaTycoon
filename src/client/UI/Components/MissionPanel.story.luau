@@ -1,6 +1,6 @@
 --!strict
 -- UI Labs story: the mission panel while the squad gathers, mid wave with the Relay hurt, in the
--- pause before a wave with the Relay under a quarter, and at the end.
+-- pause before a wave with the Relay under a quarter, on hold for a lost link, and at the end.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -48,6 +48,18 @@ return {
 				0,
 				0.5,
 				with({ state = "Running", wave = 3, relay = 1200, deadline = NOW + 12, respawns = 0 })
+			),
+			LinkLost = place(
+				0.25,
+				0.75,
+				with({
+					state = "Running",
+					wave = 3,
+					relay = 4100,
+					deadline = NOW + 140,
+					respawns = 0,
+					linkLost = true,
+				})
 			),
 			Ended = place(
 				0.5,

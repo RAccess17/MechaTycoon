@@ -16,4 +16,10 @@ test("thousands", function()
 	equal(Format.thousands(1284500), "1.284.500")
 end)
 
+test("studs read as meters: a Medium is under seven tall", function()
+	equal(Format.meters(0), 0)
+	equal(math.floor(Format.meters(142) + 0.5), 40)
+	equal(math.floor(Format.meters(24) * 10 + 0.5), 67)
+end)
+
 TestKit.finish()

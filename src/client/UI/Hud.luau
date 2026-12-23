@@ -310,6 +310,7 @@ local function Hud(props: Props)
 					relayMax = mission.relayMax,
 					deadline = mission.deadline,
 					respawns = mission.respawns,
+					linkLost = mission.linkLost,
 					result = mission.result,
 					threat = mission.threat,
 				}),

@@ -87,6 +87,10 @@ Missions.REPAIR = table.freeze({
 	rate = 0.08,
 })
 
+-- Whoever loses the connection keeps their place this long, and the mission holds for them if nobody
+-- else can fight (RAccess17, 2026-12-23).
+Missions.REJOIN_TIME = 180 -- seconds
+
 -- Whoever joins a mission already running drops in between waves (RAccess17, 2026-12-22). Winning it
 -- counts as a win, with its blueprint and its threat, for those who fought this share of the waves.
 Missions.WIN_SHARE = 0.5
