@@ -53,7 +53,9 @@ function Loot.credits(mission: Mission): number
 	local fought = math.max((if mission.held then mission.waves else mission.cleared) - (mission.missed or 0), 0)
 	local share = if mission.waves > 0 then fought / mission.waves else 0
 	local earned = Economy.MISSION_BASE * share + Economy.MISSION_PER_WAVE * fought
-	return math.floor(earned * (if mission.held then 1 else Economy.LOSS_SHARE) + 0.5)
+	return math.floor(
+		earned * (Economy.THREAT_PAY[mission.threat] or 1) * (if mission.held then 1 else Economy.LOSS_SHARE) + 0.5
+	)
 end
 
 -- Whether a won mission counts as this Operator's win: a latecomer must have fought enough of it.

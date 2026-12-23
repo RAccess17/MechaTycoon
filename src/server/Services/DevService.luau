@@ -6,6 +6,7 @@
 -- instead of waiting SQUAD_WINDOW seconds for others to join; "/mision 3" with that many waves,
 -- "/mision 10 2 5" at threat II from wave 5 on. "/oleada 30" adds that many drones
 -- to the running mission (up to the 30 alive cap), to measure a full swarm on a phone.
+-- "/modulo chain" puts a mission Module on (ids in Data/Modules; several at once, separated by spaces).
 -- "/caida" leaves the running mission as if the connection had dropped; deploying again goes back.
 -- Like /prueba, the command only exists in Studio or on a test place from Data/DevAccess.
 
@@ -18,6 +19,7 @@ local DeployService = require(script.Parent.DeployService)
 local DevAccess = require(ReplicatedStorage.Shared.Data.DevAccess)
 local MechaParts = require(ReplicatedStorage.Shared.Data.MechaParts)
 local MissionService = require(script.Parent.MissionService)
+local ModuleService = require(script.Parent.ModuleService)
 local StressTest = require(ReplicatedStorage.Shared.Logic.StressTest)
 local ZoneService = require(script.Parent.ZoneService)
 
@@ -89,6 +91,19 @@ local function onRangeCommand(source: TextSource, _text: string)
 	end
 end
 
+local function onModuleCommand(source: TextSource, text: string)
+	local player = Players:GetPlayerByUserId(source.UserId)
+	if player == nil or not StressTest.allowed(DevAccess, player.UserId, RunService:IsStudio()) then
+		return
+	end
+	local ids = string.match(text, "^%S+%s+(.+)") or ""
+	for id in string.gmatch(ids, "%S+") do
+		if not ModuleService.give(player, id) then
+			warn(`[DevService] /modulo {id}: unknown, or no room for more`)
+		end
+	end
+end
+
 local function onLossCommand(source: TextSource, _text: string)
 	local player = Players:GetPlayerByUserId(source.UserId)
 	if player and StressTest.allowed(DevAccess, player.UserId, RunService:IsStudio()) then
@@ -127,6 +142,11 @@ function DevService.Start()
 	rangeCommand.PrimaryAlias = "/campo"
 	rangeCommand.Triggered:Connect(onRangeCommand)
 	rangeCommand.Parent = TextChatService
+	local moduleCommand = Instance.new("TextChatCommand")
+	moduleCommand.Name = "ModuleCommand"
+	moduleCommand.PrimaryAlias = "/modulo"
+	moduleCommand.Triggered:Connect(onModuleCommand)
+	moduleCommand.Parent = TextChatService
 	local lossCommand = Instance.new("TextChatCommand")
 	lossCommand.Name = "LossCommand"
 	lossCommand.PrimaryAlias = "/caida"

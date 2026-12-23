@@ -1,6 +1,6 @@
 --!strict
--- Hostile units (docs/pve-pvp.md, "Enemigos"). The swarm drone: fast and fragile, it dives into a
--- Frame and blows up on it. The turret: fixed on high ground, it announces each shot with a laser.
+-- Hostile units (docs/pve-pvp.md, "Enemigos"). The swarm drone: fast and fragile, it circles a
+-- Frame and shoots plasma at it. The turret: fixed on high ground, it announces each shot with a laser.
 -- The hostile Frame, the elite: a Light driven by a bot (Data/Bots). Starting values for playtests;
 -- the threat level scales health, damage and number (Data/Missions.THREATS).
 -- The fairness rules (FAIR) are applied outside each enemy's brain (Logic/EnemyBrain), so they
@@ -15,33 +15,58 @@ export type Drone = {
 	health: number,
 	box: number, -- side of its one hitbox, studs
 	speed: number, -- cruising, studs/s
-	diveSpeed: number,
-	hover: number, -- studs above the ground while cruising: about a Frame's chest
-	orbit: number, -- studs from its target while it waits for its turn
-	diveRange: number, -- starts a dive from this close
-	diveTurn: number, -- radians/s it can still turn while diving: a dash dodges it
-	diveTime: number, -- seconds before a dive that missed gives up
-	recover: number, -- seconds before it may dive again after a miss
-	hitRadius: number, -- blows up within this many studs of its target's Root
-	damage: number, -- to the Frame it hits
-	relayDamage: number, -- to the Relay
+	hover: number, -- studs above the ground: about a Frame's chest
+	climb: number, -- each flies up to this much higher, so a swarm does not stack up
+	orbit: number, -- studs from its target
+	keep: number, -- studs: it never comes closer to the Frame it sees, whatever it is doing
+	orbitTurn: number, -- radians/s it circles at
+	range: number, -- studs: it shoots from this close
+	charge: number, -- seconds it stops and glows before each shot: the warning, and the easy target
+	cooldown: number, -- seconds from a shot to the next charge
+	turnTime: number, -- seconds after a shot it still holds its attack turn: what spaces the shots
+	relayOrbit: number, -- studs from the Relay's center
 }
 
+-- It keeps its distance and shoots plasma (Plasma). It dived into Frames and blew up on them until
+-- RAccess17 changed it on 2026-12-23: alone, a pilot could not bring them all down in time and took
+-- the damage for free. A later enemy may take the dive.
 Enemies.DRONE = table.freeze({
 	health = 200, -- 300 until RAccess17's 2PT of 2026-12-21: rockets did not one-shot it
 	box = 5,
 	speed = 40,
-	diveSpeed = 70,
 	hover = 16,
-	orbit = 55,
-	diveRange = 90,
-	diveTurn = math.rad(100),
-	diveTime = 2.5,
-	recover = 2,
-	hitRadius = 8,
-	damage = 350,
-	relayDamage = 250,
+	climb = 10,
+	orbit = 70,
+	keep = 32,
+	orbitTurn = 0.35,
+	range = 120,
+	charge = 0.55,
+	cooldown = 2.4,
+	turnTime = 1.4,
+	relayOrbit = 60,
 } :: Drone)
+
+export type Plasma = {
+	speed: number, -- studs/s: it can be seen, dodged and turned back
+	range: number,
+	damage: number, -- to a Frame
+	relayDamage: number,
+	spread: number, -- radians
+	lead: { number }, -- by threat: how much of the target's motion it aims ahead of, 0 to 1
+	returned: number, -- damage to enemies once a Repulsor turns it back: a drone at threat I falls
+	burst: { read radius: number, read edge: number }, -- of one turned back, so it need not be exact
+}
+
+Enemies.PLASMA = table.freeze({
+	speed = 120,
+	range = 260,
+	damage = 110,
+	relayDamage = 20,
+	spread = math.rad(1.2),
+	lead = table.freeze({ 0.3, 0.5, 0.7, 0.9 }),
+	returned = 260,
+	burst = table.freeze({ radius = 9, edge = 0.8 }),
+}) :: Plasma
 
 export type Turret = {
 	health: number,
@@ -86,13 +111,14 @@ Enemies.ELITE = table.freeze({
 })
 
 -- Fair play (docs/pve-pvp.md, "Juego limpio", asked by RAccess17 on 2026-12-21), by threat
--- level I, II, III.
+-- level I to IV.
 Enemies.FAIR = table.freeze({
-	reaction = table.freeze({ 0.7, 0.55, 0.4 }), -- seconds from first seeing a Frame to attacking
+	reaction = table.freeze({ 0.7, 0.55, 0.4, 0.35 }), -- seconds from first seeing a Frame to attacking
 	outOfView = 0.5, -- more, when it is behind the pilot
 	viewAngle = math.rad(50), -- half the pilot's view cone, for "behind"
-	droneTurns = table.freeze({ 3, 3, 4 }), -- drones that may dive at one player at once
-	rangedTurns = table.freeze({ 2, 2, 3 }), -- shooters that may fire at one player at once
+	droneTurns = table.freeze({ 2, 3, 3, 4 }), -- drones that may shoot at one player at once
+	relayTurns = table.freeze({ 2, 3, 4, 4 }), -- and at the Relay
+	rangedTurns = table.freeze({ 2, 2, 3, 3 }), -- shooters that may fire at one player at once
 })
 
 return table.freeze(Enemies)

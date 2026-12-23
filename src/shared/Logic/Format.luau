@@ -18,6 +18,12 @@ function Format.upper(text: string): string
 	return (string.gsub(string.upper(text), "[\194-\244][\128-\191]*", ACCENTED))
 end
 
+-- The threat levels.
+local ROMAN = { "I", "II", "III", "IV", "V" }
+function Format.roman(value: number): string
+	return ROMAN[value] or tostring(value)
+end
+
 -- 12500 -> "12.500" (Spanish thousands separator).
 function Format.thousands(value: number): string
 	local digits = tostring(math.floor(math.max(value, 0)))

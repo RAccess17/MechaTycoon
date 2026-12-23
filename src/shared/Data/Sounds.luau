@@ -215,6 +215,15 @@ Sounds.TURRET_FIRE = table.freeze({
 	pitch = table.freeze({ min = 0.8, max = 0.86 }),
 }) :: Sound
 
+-- A drone's plasma leaving.
+Sounds.PLASMA = table.freeze({
+	ids = table.freeze({ "rbxassetid://9114315051" }),
+	volume = 0.45,
+	start = 0.15,
+	length = 0.35,
+	pitch = table.freeze({ min = 1.5, max = 1.7 }),
+}) :: Sound
+
 Sounds.CLOAK_ON = table.freeze({
 	ids = table.freeze({ "rbxassetid://9126079778" }),
 	volume = 0.8,

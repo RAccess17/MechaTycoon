@@ -48,7 +48,7 @@ local THREAT = 1 -- its reaction is that of this threat's enemies
 export type Hunt = {
 	players: { Player }, -- the squad, as it changes
 	relay: BasePart,
-	threat: number, -- 1 to 3 (Data/Enemies.FAIR)
+	threat: number, -- 1 to 4 (Data/Enemies.FAIR)
 	toughness: number, -- times its chassis's Integrity
 	power: number, -- times its weapons' damage
 	onRelayHit: (damage: number) -> (),
