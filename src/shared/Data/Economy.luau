@@ -21,7 +21,9 @@ Economy.THREAT = table.freeze({
 	Chassis = 2,
 	Prototype = 3,
 }) :: { [Rarity]: number }
-Economy.MAX_THREAT = 3
+Economy.MAX_THREAT = 4
+-- Times the Credits of a mission. IV drops no blueprint of its own, so it pays more.
+Economy.THREAT_PAY = table.freeze({ 1, 1, 1, 1.5 }) :: { number }
 
 -- Credits for room for one more loadout, by its number. The first 3 are free; never sold for Robux.
 Economy.LOADOUT_SLOT_COST = table.freeze({ [4] = 10000, [5] = 30000, [6] = 80000 }) :: { [number]: number }

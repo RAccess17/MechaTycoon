@@ -32,13 +32,14 @@ export type Props = {
 	input: Enum.PreferredInput?, -- stories force one
 }
 
-local CARD = 296
+local CARD = 236
 local MAX_LINES = 4
 
 local ENEMIES: { string } = {
 	"DRONES · TORRETAS · ARMAZÓN HOSTIL",
 	"MÁS NUMEROSOS · MÁS BLINDAJE",
-	"REACCIÓN MÍNIMA · MÁXIMO DAÑO",
+	"REACCIÓN MÍNIMA · MÁS DAÑO",
+	"ENJAMBRES · BLINDAJE EXTREMO",
 }
 
 local function text(order: number, tags: string, content: string)
@@ -75,6 +76,7 @@ local function card(props: Props, threat: number, open: boolean)
 	local locked = threat > props.unlocked and not open
 	local waves = if props.first and threat == 1 and not open then Missions.FIRST_WAVES else #Missions.WAVES
 	local pays = Economy.MISSION_BASE + Economy.MISSION_PER_WAVE * waves
+	pays *= Economy.THREAT_PAY[threat]
 	local rows: { [string]: any } = {
 		Padding = e("UIPadding", {
 			PaddingTop = UDim.new(0, space.s12),
@@ -86,13 +88,19 @@ local function card(props: Props, threat: number, open: boolean)
 			SortOrder = Enum.SortOrder.LayoutOrder,
 			Padding = UDim.new(0, space.s4),
 		}),
-		Name = text(1, "Title", `AMENAZA {string.rep("I", threat)}`),
+		Name = text(1, "Title", `AMENAZA {Format.roman(threat)}`),
 		Enemies = text(2, "Tag", ENEMIES[threat]),
 		Pays = text(3, "Number", `{Format.thousands(pays)} CRÉD.`),
-		Waves = text(4, "Tag", `{waves} OLEADAS · PLANOS POSIBLES`),
+		Waves = text(
+			4,
+			"Tag",
+			if #drops(threat, props.blueprints) > 0
+				then `{waves} OLEADAS · PLANOS POSIBLES`
+				else `{waves} OLEADAS · CUALQUIER PLANO`
+		),
 	}
 	if locked then
-		rows.Locked = text(5, "Body Alarm", `BLOQUEADA · GANA EN AMENAZA {string.rep("I", threat - 1)}`)
+		rows.Locked = text(5, "Body Alarm", `BLOQUEADA · GANA EN LA {Format.roman(threat - 1)}`)
 	end
 	for index, drop in drops(threat, props.blueprints) do
 		if index <= MAX_LINES then
@@ -207,7 +215,7 @@ local function Deploy(props: Props)
 						text = action(current),
 						primary = true,
 						focus = true,
-						size = UDim2.new(0, CARD * 2 + space.s12, 1, 0),
+						size = UDim2.new(0, CARD * 3 + space.s12 * 2, 1, 0),
 						onAction = props.onDeploy,
 						children = e("Frame", {
 							[React.Tag] = "Clear",

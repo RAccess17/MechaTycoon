@@ -40,6 +40,7 @@ local Landing = require(ReplicatedStorage.Shared.Logic.Landing)
 local LegPose = require(ReplicatedStorage.Shared.Simulation.LegPose)
 local Locomotion = require(ReplicatedStorage.Shared.Data.Locomotion)
 local MechaParts = require(ReplicatedStorage.Shared.Data.MechaParts)
+local ModuleData = require(ReplicatedStorage.Shared.Data.Modules)
 local Modules = require(ReplicatedStorage.Shared.Logic.Modules)
 local Net = require(ReplicatedStorage.Shared.Net.Server)
 local Pilots = require(ReplicatedStorage.Shared.Pilots)
@@ -208,6 +209,9 @@ export type BotAim = (bot: Pilot, origin: Vector3, direction: Vector3) -> Vector
 local botAim: BotAim? = nil
 export type DamagedHandler = (shooter: Pilot, target: Pilot, damage: number) -> ()
 local damagedHandlers: { DamagedHandler } = {}
+local shieldHandlers: { (pilot: Pilot) -> () } = {}
+-- Weapon hits in a row, for the Module Sobrepresión.
+local streaks: { [Pilot]: { hits: number, at: number } } = {}
 export type BotWorldHit = (bot: Pilot, hit: Instance, damage: number) -> ()
 local botWorldHit: BotWorldHit? = nil
 
@@ -484,6 +488,14 @@ local function scaleOf(pilot: Pilot, name: string): number
 	return if type(value) == "number" and value > 0 then value else 1
 end
 
+local function tellShield(pilot: Pilot, before: any, after: number, hull: number)
+	if type(before) == "number" and before > 0 and after <= 0 and hull > 0 then
+		for _, handler in shieldHandlers do
+			handler(pilot)
+		end
+	end
+end
+
 -- Takes `damage` off `target`'s shield, then its hull (Data/Shield), and tells everyone (the
 -- shooter's marker, the victim's damage direction). At 0 hull the Frame is destroyed.
 local function applyDamage(shooter: Pilot, target: Pilot, zone: HitZones.Zone, damage: number, at: Vector3)
@@ -516,6 +528,7 @@ local function applyDamage(shooter: Pilot, target: Pilot, zone: HitZones.Zone, d
 		Damage = damage,
 		At = at,
 	})
+	tellShield(target, shield, shieldLeft, left)
 	if left <= 0 then
 		shutDown(target, shooter)
 	end
@@ -564,6 +577,30 @@ local function raysOf(weapon: Weapons.Weapon, shotId: number, direction: Vector3
 	return rays
 end
 
+-- What a pilot's Modules multiply their damage by now: after a dash and, for a weapon, by its hits in a row.
+function CombatService.shareOf(pilot: Pilot, weapon: boolean): number
+	local root = rootOf(pilot)
+	if root == nil then
+		return 1
+	end
+	local changed = FrameSimulation.systemOf(root)
+	local age = root:GetAttribute(Attr.DashAge)
+	local share = if type(age) == "number" then Modules.inertia(age, changed.inertia) else 1
+	local streak = streaks[pilot]
+	if weapon and streak and time() - streak.at <= ModuleData.PRESSURE.keep then
+		share *= Modules.pressure(streak.hits, changed.pressure)
+	end
+	return share
+end
+
+-- A weapon hit something: one more in a row.
+function CombatService.countHit(pilot: Pilot)
+	local streak = streaks[pilot]
+	local now = time()
+	local going = streak ~= nil and now - streak.at <= ModuleData.PRESSURE.keep
+	streaks[pilot] = { hits = if streak and going then streak.hits + 1 else 1, at = now }
+end
+
 -- What the shooter's Modules add to a hit on a weak spot.
 local function weakShare(shooter: Pilot, zone: HitZones.Zone): number
 	local root = rootOf(shooter)
@@ -610,7 +647,8 @@ local function resolveEnemy(shooter: Pilot, shot: ShotRecord, report: Report, id
 		end
 	end
 	if at then
-		targets.damage(id, total, shooter, at, weak)
+		targets.damage(id, total * CombatService.shareOf(shooter, true), shooter, at, weak)
+		CombatService.countHit(shooter)
 	else
 		suspect(shooter, problem)
 	end
@@ -698,7 +736,8 @@ local function resolve(shooter: Pilot, shot: ShotRecord, report: Report)
 		strikeGuard(shooter, target, stopped, plateAt)
 	end
 	if hit then
-		applyDamage(shooter, target, hit.zone, dealt, hit.at)
+		applyDamage(shooter, target, hit.zone, dealt * CombatService.shareOf(shooter, true), hit.at)
+		CombatService.countHit(shooter)
 	elseif plateAt == nil then
 		suspect(shooter, problem)
 	end
@@ -954,18 +993,19 @@ function CombatService.setProjectileHandler(handler: ProjectileHandler)
 end
 
 -- The first Frame a segment meets, as the Frames are now (no rewind: the server flies the
--- projectile itself), leaving out `ignore`. Returns the player, the zone, the distance and whether it
+-- projectile itself), leaving out `ignore` and whoever `accept` refuses. Returns the player, the zone, the distance and whether it
 -- is its energy shield.
 function CombatService.castFrames(
 	origin: Vector3,
 	direction: Vector3,
 	length: number,
-	ignore: Pilot?
+	ignore: Pilot?,
+	accept: ((Pilot) -> boolean)?
 ): (Pilot?, HitZones.Zone?, number, boolean)
 	local bestPlayer: Pilot?, bestZone: HitZones.Zone?, bestDistance = nil, nil, math.huge
 	local guarded = false
 	for player in bodies do
-		if player ~= ignore and rootOf(player) then
+		if player ~= ignore and rootOf(player) and (accept == nil or accept(player)) then
 			local boxes = currentBoxes(player)
 			local zone, distance = castBoxes(boxes, origin, direction)
 			if zone and distance <= length and distance < bestDistance then
@@ -991,7 +1031,15 @@ end
 -- Each box offers two points, its closest point to the center and its own center, tried nearest
 -- first: a Frame pressed against the wall the rocket hit has its closest point inside that wall,
 -- and its line of sight would hit the wall itself (found in the 2-client playtest).
-function CombatService.blast(owner: Pilot, center: Vector3, damage: number, shape: Blast.Shape, selfShare: number)
+-- Returns whether it hurt anything but its owner.
+function CombatService.blast(
+	owner: Pilot,
+	center: Vector3,
+	damage: number,
+	shape: Blast.Shape,
+	selfShare: number
+): boolean
+	local struck = false
 	local sight = ShotGroups.params(ShotGroups.SIGHT)
 	local function visible(point: Vector3): boolean
 		local toward = point - center
@@ -1003,6 +1051,7 @@ function CombatService.blast(owner: Pilot, center: Vector3, damage: number, shap
 	if targets then
 		for _, candidate in targets.near(center, shape.radius) do
 			if visible(candidate.point) then
+				struck = true
 				targets.damage(
 					candidate.id,
 					Blast.damageAt(damage, shape, candidate.distance, 1),
@@ -1044,6 +1093,7 @@ function CombatService.blast(owner: Pilot, center: Vector3, damage: number, shap
 					multiplier *= HitZones.DASH_DAMAGE_MULTIPLIER
 				end
 				local dealt = Blast.damageAt(damage, shape, candidate.distance, multiplier)
+				struck = struck or (target ~= owner and not Teams.allies(owner, target))
 				-- Its energy shield is between the blast and it.
 				local toward = candidate.point - center
 				local last = lastSample(target)
@@ -1057,6 +1107,30 @@ function CombatService.blast(owner: Pilot, center: Vector3, damage: number, shap
 				end
 				break
 			end
+		end
+	end
+	return struck
+end
+
+-- Hurts whatever is within `radius` of `owner`'s Frame at `center` and not yet in `done`, once each: the
+-- Module Embestida térmica, while it dashes.
+function CombatService.ram(owner: Pilot, center: Vector3, radius: number, damage: number, done: { [any]: true })
+	local targets = enemyTargets
+	for _, found in if targets then targets.near(center, radius) else {} do
+		if targets and not done[found.id] then
+			done[found.id] = true
+			targets.damage(found.id, damage, owner, found.point, false)
+		end
+	end
+	for target in bodies do
+		local root = rootOf(target)
+		if target == owner or done[target] or root == nil or Teams.allies(owner, target) then
+			continue
+		end
+
+		if (root.Position - center).Magnitude <= radius then
+			done[target] = true
+			applyDamage(owner, target, "Front", damage, Frames.chest(root))
 		end
 	end
 end
@@ -1121,6 +1195,7 @@ function CombatService.strike(victim: Pilot, damage: number, from: Vector3)
 	if victim:IsA("Player") then
 		Net.EnemyStrike.Fire(victim, { Zone = "Front", Damage = math.min(damage, 65535), From = from })
 	end
+	tellShield(victim, shield, shieldLeft, left)
 	if left <= 0 then
 		shutDown(victim, victim)
 	end
@@ -1149,6 +1224,11 @@ end
 
 function CombatService.addDestroyedHandler(handler: DestroyedHandler)
 	table.insert(destroyedHandlers, handler)
+end
+
+-- Told when a pilot's shield breaks and their Frame still stands.
+function CombatService.addShieldHandler(handler: (pilot: Pilot) -> ())
+	table.insert(shieldHandlers, handler)
 end
 
 -- Told of all the damage one pilot does to another's Frame.
@@ -1291,6 +1371,7 @@ function CombatService.forget(pilot: Pilot)
 	shots[pilot] = nil
 	pending[pilot] = nil
 	suspicion[pilot] = nil
+	streaks[pilot] = nil
 	bodies[pilot] = nil
 	poses[pilot] = nil
 	lastDamaged[pilot] = nil

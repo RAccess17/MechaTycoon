@@ -27,9 +27,17 @@ test("two of a kind stack: bonuses add, reductions multiply", function()
 end)
 
 test("the text is read back, without what does not exist nor more than the most", function()
-	local ids = Modules.parse("armor,hack,dash")
-	equal(Modules.encode(ids), "armor,dash")
-	equal(#Modules.parse("dash,dash,dash,dash,dash,dash,dash"), ModuleData.MAX)
+	local seen, all = {}, {}
+	for id, module in ModuleData.LIST do
+		equal(#module.code, 1, id)
+		equal(seen[module.code], nil, `{id} has a letter of its own`)
+		seen[module.code] = id
+		table.insert(all, id)
+		equal(Modules.parse(Modules.encode({ id }))[1], id)
+	end
+	equal(table.concat(Modules.parse("a?d"), ","), "armor,dash")
+	equal(#Modules.parse(string.rep("d", ModuleData.MAX + 3)), ModuleData.MAX)
+	equal(#Modules.encode(all) <= 50, true, "fits an attribute")
 	equal(#Modules.parse(nil), 0)
 	equal(#Modules.parse(""), 0)
 end)
@@ -57,6 +65,42 @@ test("three different ones are offered, the salvo only to a Shoulder that launch
 		seen = seen or table.find(Modules.offer(true, roll), "salvo") ~= nil
 	end
 	equal(seen, true)
+end)
+
+test("each threat offers what its pilots can carry", function()
+	local total = {}
+	for threat = 1, #ModuleData.WAVES do
+		local offers = 1 -- on dropping in
+		for wave = 1, 9 do
+			offers += if Modules.offeredAfter(threat, wave) then 1 else 0
+		end
+		total[threat] = offers
+	end
+	equal(table.concat(total, ","), "5,7,10,10")
+	equal(Modules.offeredAfter(9, 9), true, "above the last, as the last")
+end)
+
+test("the eight that feed one another count how many are on", function()
+	local effects = Modules.effects(Systems.NONE, { "chain", "chain", "ram", "service" })
+	equal(effects.chain, 2)
+	equal(effects.ram, 1)
+	equal(effects.service, 1)
+	equal(effects.discharge, 0)
+end)
+
+test("hits in a row add damage up to a cap, times how many are on", function()
+	equal(Modules.pressure(0, 1), 1)
+	equal(round(Modules.pressure(10, 1)), 1.3)
+	equal(round(Modules.pressure(500, 1)), 1.6)
+	equal(round(Modules.pressure(500, 2)), 2.2)
+	equal(Modules.pressure(500, 0), 1)
+end)
+
+test("a dash adds damage for a while, only with the Module", function()
+	equal(Modules.inertia(1, 1), 1.4)
+	equal(round(Modules.inertia(1, 2)), 1.8)
+	equal(Modules.inertia(2.1, 1), 1)
+	equal(Modules.inertia(1, 0), 1)
 end)
 
 TestKit.finish()

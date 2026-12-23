@@ -1,16 +1,20 @@
 --!strict
 -- What the turrets show (EnemyService): the laser that announces each shot, from the barrel to whom it
--- follows, thicker as the shot nears, and the shot itself. Local parts only.
+-- follows, thicker as the shot nears, and the shot itself. And the drones': the glow that warns of a
+-- shot, and their plasma, red while it is theirs and orange once a Repulsor turns it back
+-- (PlasmaService flies them; here they are only drawn). Local parts only.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
+local Enemies = require(ReplicatedStorage.Shared.Data.Enemies)
 local FrameBudget = require(script.Parent.Parent.FrameBudget)
 local Frames = require(ReplicatedStorage.Shared.Frames)
 local Missions = require(ReplicatedStorage.Shared.Data.Missions)
 local Net = require(ReplicatedStorage.Shared.Net.Client)
+local ShotGroups = require(ReplicatedStorage.Shared.Simulation.ShotGroups)
 local SoundController = require(script.Parent.SoundController)
 local Sounds = require(ReplicatedStorage.Shared.Data.Sounds)
 
@@ -22,6 +26,18 @@ local THIN, THICK = 0.12, 0.4 -- studs
 local SHOT_WIDTH = 0.5
 local SHOT_TIME = 0.08
 local BELOW_EYE = 3 -- studs: a laser on this player ends under the camera, where it can be seen coming
+
+local PLASMA = Color3.fromHex("FF4A3D")
+local PLASMA_OWN = Color3.fromHex("FF8A3D")
+local PLASMA_SIZE = Vector3.new(1.7, 1.7, 4.2)
+local GLOW = 3.2 -- studs across when the shot leaves
+local GLOW_AHEAD = 3.5 -- studs from the drone's center
+local SPARK, SPARK_TIME = 5, 0.12 -- studs across, seconds
+
+type Bolt = { part: Part, at: Vector3, direction: Vector3, left: number }
+local bolts: { [number]: Bolt } = {}
+type Glow = { part: Part, began: number, seconds: number }
+local glows: { [number]: Glow } = {}
 
 type Laser = { part: Part, target: Instance?, began: number, seconds: number }
 local lasers: { [number]: Laser } = {}
@@ -78,8 +94,62 @@ local function remove(id: number)
 	end
 end
 
-local function update()
+local function endBolt(id: number, at: Vector3?)
+	local bolt = bolts[id]
+	if bolt == nil then
+		return
+	end
+	bolts[id] = nil
+	if at == nil then
+		bolt.part:Destroy()
+		return
+	end
+	-- The bolt itself is the spark.
+	bolt.part.Shape = Enum.PartType.Ball
+	bolt.part.Size = Vector3.one * SPARK
+	bolt.part.Position = at
+	bolt.part.Transparency = 0.3
+	task.delay(SPARK_TIME, bolt.part.Destroy, bolt.part)
+end
+
+local function endGlow(id: number)
+	local glow = glows[id]
+	if glow then
+		glow.part:Destroy()
+		glows[id] = nil
+	end
+end
+
+local function updatePlasma(now: number, dt: number)
+	local folder = Workspace:FindFirstChild("Enemies")
+	for id, glow in glows do
+		local model = folder and folder:FindFirstChild(`Enemy{id}`)
+		local share = (now - glow.began) / glow.seconds
+		if model == nil or not model:IsA("Model") or share > 1.2 then
+			endGlow(id)
+		else
+			glow.part.Size = Vector3.one * GLOW * math.clamp(share, 0.15, 1)
+			glow.part.CFrame = model:GetPivot() * CFrame.new(0, 0, -GLOW_AHEAD)
+		end
+	end
+	local params = ShotGroups.params(ShotGroups.SIGHT)
+	for id, bolt in bolts do
+		local length = Enemies.PLASMA.speed * dt
+		-- The server says where it ends; a wall stops it here at once, so it never shows behind one.
+		local wall = Workspace:Raycast(bolt.at, bolt.direction * length, params)
+		bolt.left -= length
+		if wall or bolt.left <= 0 then
+			endBolt(id, wall and wall.Position)
+			continue
+		end
+		bolt.at += bolt.direction * length
+		bolt.part.CFrame = CFrame.lookAlong(bolt.at, bolt.direction)
+	end
+end
+
+local function update(dt: number)
 	local now = os.clock()
+	updatePlasma(now, dt)
 	for id, laser in lasers do
 		local from, to = muzzle(id), pointOf(laser.target)
 		local share = (now - laser.began) / laser.seconds
@@ -118,6 +188,31 @@ function EnemyFxController.Start()
 		stretch(part, from, value.To, SHOT_WIDTH)
 		task.delay(SHOT_TIME, part.Destroy, part)
 		SoundController.playAt(Sounds.TURRET_FIRE, from, Sounds.FAR)
+	end)
+	Net.EnemyCharge.On(function(value: { Enemy: number, Seconds: number })
+		endGlow(value.Enemy)
+		if value.Seconds > 0 then
+			local part = beam(PLASMA)
+			part.Shape = Enum.PartType.Ball
+			part.Size = Vector3.one * 0.1
+			glows[value.Enemy] = { part = part, began = os.clock(), seconds = value.Seconds }
+		end
+	end)
+	Net.PlasmaFired.On(function(value: { Id: number, Owner: Instance?, At: Vector3, Direction: Vector3 })
+		endBolt(value.Id)
+		local part = beam(if value.Owner then PLASMA_OWN else PLASMA)
+		part.Size = PLASMA_SIZE
+		part.CFrame = CFrame.lookAlong(value.At, value.Direction)
+		bolts[value.Id] = {
+			part = part,
+			at = value.At,
+			direction = value.Direction,
+			left = Enemies.PLASMA.range,
+		}
+		SoundController.playAt(Sounds.PLASMA, value.At, Sounds.NEAR)
+	end)
+	Net.PlasmaEnded.On(function(value: { Id: number, At: Vector3 })
+		endBolt(value.Id, value.At)
 	end)
 	RunService:BindToRenderStep("EnemyFx", Enum.RenderPriority.Camera.Value + 4, FrameBudget.wrap("EnemyFx", update))
 end

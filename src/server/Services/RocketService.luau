@@ -20,6 +20,7 @@ local EnemyService = require(script.Parent.EnemyService)
 local Fairness = require(ReplicatedStorage.Shared.Logic.Fairness)
 local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
 local Frames = require(ReplicatedStorage.Shared.Frames)
+local ModuleData = require(ReplicatedStorage.Shared.Data.Modules)
 local Net = require(ReplicatedStorage.Shared.Net.Server)
 local Pilots = require(ReplicatedStorage.Shared.Pilots)
 local ShotGroups = require(ReplicatedStorage.Shared.Simulation.ShotGroups)
@@ -53,6 +54,7 @@ type Rocket = {
 	position: Vector3,
 	direction: Vector3,
 	left: number, -- studs of flight left
+	power: number, -- times its damage: its pilot's Modules as it left
 	velocity: Vector3?, -- a lobbed shell's (Weapons.Arc); its direction follows it
 }
 
@@ -106,6 +108,7 @@ function RocketService.launch(
 		position = origin,
 		direction = direction,
 		left = projectile.range,
+		power = CombatService.shareOf(player, source == "Weapon"),
 		velocity = velocity,
 	}
 	local turn, point = projectile.turn, target and targetPoint(target, origin)
@@ -128,9 +131,54 @@ local function onWeaponShot(player: Pilot, shot: number, origin: Vector3, direct
 	end
 end
 
+-- The charges a Shoulder projectile scatters with the Module Ojiva múltiple.
+type Charge = { owner: Pilot, at: Vector3, damage: number, own: number, wait: number }
+local charges: { Charge } = {}
+
+local function scatter(rocket: Rocket, at: Vector3, damage: number)
+	local frame = Frames.of(rocket.owner)
+	local root = frame and frame.PrimaryPart
+	local count = if root and rocket.source == "Shoulder" then FrameSimulation.systemOf(root).warhead else 0
+	local data = ModuleData.WARHEAD
+	local total = data.count * count
+	local sight = ShotGroups.params(ShotGroups.SIGHT)
+	for index = 1, total do
+		local angle = 2 * math.pi * index / total
+		local way = Vector3.new(math.cos(angle), 0.2, math.sin(angle)) * data.spread
+		local wall = Workspace:Raycast(at, way, sight)
+		table.insert(charges, {
+			owner = rocket.owner,
+			at = if wall then at + way.Unit * math.max(wall.Distance - SURFACE_BACKOFF, 0) else at + way,
+			damage = damage * data.share,
+			own = rocket.projectile.rocket.self,
+			wait = data.delay + 0.05 * (index % data.count),
+		})
+	end
+end
+
+local function stepCharges(dt: number)
+	local data = ModuleData.WARHEAD
+	for index = #charges, 1, -1 do
+		local charge = charges[index]
+		charge.wait -= dt
+		if charge.wait <= 0 then
+			table.remove(charges, index)
+			if charge.owner.Parent then
+				CombatService.blast(charge.owner, charge.at, charge.damage, data, charge.own)
+				Net.EnemyExploded.FireAll({ At = charge.at, Radius = data.radius })
+			end
+		end
+	end
+end
+
 local function explode(rocket: Rocket, at: Vector3)
 	local shape = rocket.projectile.rocket
-	CombatService.blast(rocket.owner, at, rocket.projectile.damage, shape, shape.self)
+	local damage = rocket.projectile.damage * rocket.power
+	local struck = CombatService.blast(rocket.owner, at, damage, shape, shape.self)
+	if struck and rocket.source == "Weapon" then
+		CombatService.countHit(rocket.owner)
+	end
+	scatter(rocket, at, damage)
 	if rocket.shooter.Parent then
 		Net.RocketExploded.FireAll({
 			Shooter = rocket.shooter,
@@ -246,6 +294,7 @@ local function step()
 	local now = time()
 	local dt = now - (steppedAt or now)
 	steppedAt = now
+	stepCharges(dt)
 	local sight = ShotGroups.params(ShotGroups.SIGHT)
 	for i = #rockets, 1, -1 do
 		local rocket = rockets[i]

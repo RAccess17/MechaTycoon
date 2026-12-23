@@ -7,6 +7,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
+local Format = require(ReplicatedStorage.Shared.Logic.Format)
 local React = require(ReplicatedStorage.Packages.React)
 local Tokens = require(script.Parent.Parent.Styles.Tokens)
 
@@ -105,8 +106,8 @@ local function MissionPanel(props: Props)
 		Tag = label(
 			1,
 			if running
-				then `RLY-01 · RELÉ · AMENAZA {string.rep("I", props.threat)}`
-				else `ESCUADRÓN · DEFENSA DEL RELÉ · AMENAZA {string.rep("I", props.threat)}`,
+				then `RLY-01 · RELÉ · AMENAZA {Format.roman(props.threat)}`
+				else `ESCUADRÓN · DEFENSA DEL RELÉ · AMENAZA {Format.roman(props.threat)}`,
 			color.luzCabina,
 			Tokens.font.etiqueta,
 			Tokens.text.tEtiqueta

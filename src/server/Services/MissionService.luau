@@ -30,13 +30,14 @@ local DeployService = require(script.Parent.DeployService)
 local Destruction = require(ReplicatedStorage.Shared.Data.Destruction)
 local Enemies = require(ReplicatedStorage.Shared.Data.Enemies)
 local EnemyService = require(script.Parent.EnemyService)
+local Format = require(ReplicatedStorage.Shared.Logic.Format)
 local Frames = require(ReplicatedStorage.Shared.Frames)
 local LootService = require(script.Parent.LootService)
 local MechaParts = require(ReplicatedStorage.Shared.Data.MechaParts)
 local MissionRules = require(ReplicatedStorage.Shared.Logic.MissionRules)
 local Missions = require(ReplicatedStorage.Shared.Data.Missions)
-local ModuleData = require(ReplicatedStorage.Shared.Data.Modules)
 local ModuleService = require(script.Parent.ModuleService)
+local Modules = require(ReplicatedStorage.Shared.Logic.Modules)
 local Net = require(ReplicatedStorage.Shared.Net.Server)
 local RepairService = require(script.Parent.RepairService)
 local ShotGroups = require(ReplicatedStorage.Shared.Simulation.ShotGroups)
@@ -386,7 +387,7 @@ local function waveCleared()
 	setStatus(MissionService.WAVE, waveIndex + 1)
 	setStatus(MissionService.DEADLINE, Workspace:GetServerTimeNow() + Missions.PAUSE)
 	line("SYS", `OLEADA {waveIndex} DESPEJADA · SIGUIENTE EN {Missions.PAUSE} s`, false)
-	if waveIndex % ModuleData.EVERY == 0 then
+	if Modules.offeredAfter(threat, waveIndex) then
 		for _, player in squad do
 			ModuleService.offer(player)
 		end
@@ -636,9 +637,9 @@ local function openEncounter(relay: BasePart)
 		onKilled = function(id: number)
 			taken[id] = nil
 		end,
-		onKill = function(by: Instance)
+		onKill = function(by: Instance, at: Vector3)
 			if by:IsA("Player") and inSquad(by) then
-				ModuleService.onKill(by)
+				ModuleService.onKill(by, at)
 			end
 		end,
 		onDamaged = function(by: Instance, amount: number)
@@ -747,7 +748,7 @@ function begin()
 			ModuleService.offer(player)
 		end
 	end
-	line("SYS", `DESPLIEGUE · DEFENSA DEL RELÉ · AMENAZA {string.rep("I", threat)}`, false)
+	line("SYS", `DESPLIEGUE · DEFENSA DEL RELÉ · AMENAZA {Format.roman(threat)}`, false)
 	pausedUntil = time() + Missions.START_DELAY
 	waveIndex = 0
 	checkWiped()
@@ -990,7 +991,11 @@ function MissionService.Start()
 	end)
 	CombatService.addDestroyedHandler(function(pilot: Instance, by: Instance)
 		if state == "Running" and by:IsA("Player") and BotService.isHunting(pilot) and inSquad(by) then
-			ModuleService.onKill(by)
+			local frame = Frames.of(pilot)
+			local root = frame and frame.PrimaryPart
+			if root then
+				ModuleService.onKill(by, Frames.chest(root))
+			end
 		end
 	end)
 	local zone, relay = arena(), relayRoot()

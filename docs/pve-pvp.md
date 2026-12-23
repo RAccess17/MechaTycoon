@@ -115,15 +115,15 @@ Se descartaron:
 
 | Regla | Qué hace | Valor inicial |
 | --- | --- | --- |
-| Tiempo de reacción | Desde que un enemigo ve a un Armazón hasta su primer ataque hay una espera | 0,7 s en amenaza I, 0,55 s en II, 0,4 s en III |
-| Turnos de ataque | Cada jugador tiene un número máximo de enemigos que pueden atacarlo a la vez. Los demás se reposicionan, lo rodean sin disparar o atacan al Relé | 2 atacantes a distancia y 3 drones lanzándose por jugador (más 1 de cada uno en amenaza III) |
+| Tiempo de reacción | Desde que un enemigo ve a un Armazón hasta su primer ataque hay una espera | 0,7 s en amenaza I, 0,55 s en II, 0,4 s en III, 0,35 s en IV |
+| Turnos de ataque | Cada jugador tiene un número máximo de enemigos que pueden atacarlo a la vez. Los demás se reposicionan, lo rodean sin disparar o atacan al Relé | A distancia (torretas y mechas): 2 por jugador en I y II, 3 en III y IV. Drones disparándole: 2, 3, 3 y 4. Drones disparando al Relé: 2, 3, 4 y 4 |
 | Probabilidad de fallar | Ningún disparo enemigo acierta seguro. La puntería empieza baja y sube mientras sigue al mismo objetivo; el dash la reinicia | Del 30 % al 70 % de acierto en 2 s siguiéndolo; × 0,5 contra un Armazón en dash |
 | Fuera de la vista | Un enemigo que está detrás del jugador o fuera de su campo de visión espera más antes de su primer ataque | +0,5 s de reacción |
 | Aviso antes del golpe fuerte | Todo ataque fuerte se anuncia (ver "Avisos claros" abajo) | Láser de 0,5 s en torretas |
 
 | Enemigo | Fase | Rol | Qué le enseña al jugador |
 | --- | --- | --- | --- |
-| Dron de enjambre | 1 | Grupos rápidos y frágiles que se lanzan contra el mecha | Apuntar y moverse a la vez |
+| Dron de enjambre | 1 | Grupos rápidos y frágiles que rodean al mecha y le disparan plasma | Apuntar y moverse a la vez; devolver disparos |
 | Torreta fija | 1 | Disparo a distancia desde posiciones elevadas | Usar cobertura y el dash |
 | Mecha ligero hostil | 1 | Esquiva y flanquea; es el enemigo élite de las oleadas | Duelos parecidos al PvP |
 | Artillero pesado | 3 | Lento, blindado al frente, débil por detrás | Rodear y usar el movimiento |
@@ -140,12 +140,12 @@ Reglas para los enemigos, alineadas con la spec de combate:
 ### Misiones de la Fase 1: Defensa
 
 - Una arena con 10 oleadas. El escuadrón defiende un Relé de energía (nombre provisional) en el centro; si el Relé cae, la misión falla.
-- Los drones van a por los Armazones; las torretas y los mecha ligeros hostiles reparten el fuego entre el Relé y los jugadores.
+- Los drones, las torretas y los mechas ligeros hostiles reparten el fuego entre el Relé y los jugadores.
 - Cada 5 oleadas aparece un mecha ligero hostil; la oleada 10 trae dos.
 - Entre oleadas hay 20 s de pausa para reparar en las estaciones.
-- Cada 2 oleadas, cada jugador elige 1 de 3 Módulos de misión.
+- Cada jugador elige 1 de 3 Módulos de misión al caer y tras varias oleadas, más seguido en las amenazas altas.
 - Escalado por jugadores: +60 % de vida y +40 % de enemigos por cada jugador extra del escuadrón.
-- Tres niveles de amenaza (I, II, III). Cada nivel sube vida, daño y número de enemigos, y mejora el botín. El nivel II se desbloquea al completar el I, y así sucesivamente; quien gana en III sin tener la II pasa a III.
+- Cuatro niveles de amenaza (I a IV; RAccess17 añadió la IV el 23 de diciembre de 2026). Cada nivel sube vida, daño y número de enemigos, y mejora el botín. El nivel II se desbloquea al completar el I, y así sucesivamente; quien gana en III sin tener la II desbloquea la IV.
 - Duración objetivo: de 8 a 12 minutos por partida.
 - **Versión del hito 5a de la Fase 1** (22 de diciembre de 2026; `Data/Missions`, `Data/Enemies`). Cambia lo que sigue del hito 2:
   - **Oleadas:** drones siempre, torretas desde la 3, un mecha hostil en la 5 y dos en la 10. Topes: 7 torretas y 4 mechas hostiles, 30 drones y torretas a la vez.
@@ -158,6 +158,13 @@ Reglas para los enemigos, alineadas con la spec de combate:
   - **Relé:** 8.000 de Integridad.
   - **Duración medida** en Studio, un jugador en amenaza I: 5 min 20 s con puntería perfecta; con un piloto automático mediocre, 8 oleadas en 5 min 13 s.
   - **Arena:** refinería en ruinas, un modelo del repo que el servidor coloca al iniciar; ver [dirección de arte](direccion-arte.md).
+- **Drones de plasma y amenaza IV** (RAccess17, 23 de diciembre de 2026). Cambia lo que sigue. Los números son de partida.
+  - **Por qué:** en solitario era casi imposible derribar a todos antes de que se estrellaran, y ese daño no se podía evitar. El ataque kamikaze queda libre para otro enemigo futuro.
+  - **Dron:** rodea a su objetivo a 70 studs, sin acercarse a menos de unos 32, y dispara plasma desde 120. Se detiene y brilla 0,55 s antes de cada disparo: es el aviso y el mejor momento para derribarlo. Espera unos 2,5 s entre disparos. Si no puede atacar a un jugador, rodea el Relé y le dispara.
+  - **Plasma:** vuela recto a 120 studs/s. Quita 110 a un Armazón (la mitad en dash) o 20 al Relé. Apunta un poco por delante de quien se mueve, más cuanto mayor es la amenaza (30, 50, 70 y 90 %). El Escudo de Energía lo detiene.
+  - **Repulsor:** devuelve el plasma hacia donde miras. Devuelto, hace 260 en 9 studs, suficiente para derribar un dron en amenaza I.
+  - **Oleadas:** de 5 a 15 drones, un cuarto menos que antes, porque ya no se destruyen solos.
+  - **Amenaza IV:** vida ×2,4, daño ×1,8, cantidad ×1,8. Está pensada para builds rotas con 10 Módulos. No tiene planos propios: puede soltar cualquiera que falte y paga ×1,5 Créditos.
 - **Versión del hito 2 de la Fase 1** (21 de diciembre de 2026; números en `Data/Missions` y `Data/Enemies`):
   - **Contenido:** 10 oleadas de solo drones (de 6 a 24) en amenaza I desde el hito 3a (eran 3). Si todo el escuadrón está en su primera misión, solo 5. Las torretas, el mecha hostil y las demás amenazas llegan en el hito 5. Medido en Studio: las 5 oleadas duran unos 2 min 15 s; las 10 deberían rondar los 5 minutos, por debajo de los 8 a 12 que pide la spec.
   - **Escuadrón:** el primero que mantiene DESPLEGAR en la plataforma de la base abre el escuadrón. Los demás tienen 20 s para unirse, hasta 4. Hay una sola misión a la vez por servidor; con una en curso, quien mantiene DESPLEGAR queda en cola y entra con el siguiente escuadrón.
@@ -165,14 +172,14 @@ Reglas para los enemigos, alineadas con la spec de combate:
   - **Relé:** 6000 de Integridad.
   - **Reapariciones:** 2 por jugador. Sin ellas, mira su chatarra hasta el final.
   - **Final:** la misión falla si el Relé cae o si nadie del escuadrón puede seguir peleando (también si el último en pie sale del juego). El botín se paga en ese momento y sale el Informe. Cada jugador elige redesplegar (sale otra vez desde la arena en cuanto todo el escuadrón ha elegido) o volver a la base. A los 20 s, quien no haya elegido vuelve a su bahía a pie.
-  - **Dron de enjambre:** 200 de vida (eran 300; RAccess17 la bajó tras su 2PT del 21 de diciembre de 2026, porque ni un cohete lo destruía de un impacto), 40 studs/s en crucero y 70 en picada, vuela a 16 studs del suelo. Se lanza contra un Armazón desde 90 studs y explota a 8 de su centro: 350 a ese Armazón y a nadie más, o 250 al Relé. En picada solo gira 100°/s, así que un dash lo esquiva. Si falla, se rinde a los 2,5 s y espera 2 s.
+  - **Dron de enjambre** (versión anterior a los drones de plasma)**:** 200 de vida (eran 300; RAccess17 la bajó tras su 2PT del 21 de diciembre de 2026, porque ni un cohete lo destruía de un impacto), 40 studs/s en crucero y 70 en picada, vuela a 16 studs del suelo. Se lanza contra un Armazón desde 90 studs y explota a 8 de su centro: 350 a ese Armazón y a nadie más, o 250 al Relé. En picada solo gira 100°/s, así que un dash lo esquiva. Si falla, se rinde a los 2,5 s y espera 2 s.
   - **Juego limpio aplicado:** tiempo de reacción de 0,7 s (+0,5 s si viene por detrás del piloto) y 3 drones a la vez como máximo por jugador. Los demás rodean al jugador a 55 studs o van a por el Relé, según una preferencia distinta para cada dron.
   - **A quién atacan:** nunca a un Armazón destruido ni a uno que aún está cayendo. Al aterrizar, el tiempo de reacción de cada enemigo empieza de cero.
   - **Arena provisional** (`Workspace.ArenaRele`, en el place): ver [dirección de arte](direccion-arte.md).
 
 ### Módulos de misión
 
-Solo existen en PvE, duran una misión y no se guardan, se compran ni se intercambian. Se ofrecen al azar y se pueden apilar hasta 5 por misión. Las combinaciones rotas se buscan a propósito: el equilibrio lo ponen las amenazas altas, no los límites a la build (RAccess17, 23 de diciembre de 2026). Por eso Salva extendida sale con cualquier Hombro, también los de un solo tiro. Solo se ofrecen módulos que apliquen a la build: Ventilación rápida y Sobrecalentador requieren un arma de calor, así que no salen en el MVP (todas las armas del MVP usan cargador). Valores iniciales:
+Solo existen en PvE, duran una misión y no se guardan, se compran ni se intercambian. Se ofrecen al azar y se pueden apilar. Por misión se ofrecen hasta 5 en amenaza I, 7 en II y 10 en III y IV. Las combinaciones rotas se buscan a propósito: el equilibrio lo ponen las amenazas altas, no los límites a la build (RAccess17, 23 de diciembre de 2026). Por eso Salva extendida sale con cualquier Hombro, también los de un solo tiro. Solo se ofrecen módulos que apliquen a la build: Ventilación rápida y Sobrecalentador requieren un arma de calor, así que no salen en el MVP (todas las armas del MVP usan cargador). Valores iniciales:
 
 | Módulo | Efecto |
 | --- | --- |
@@ -189,15 +196,24 @@ Solo existen en PvE, duran una misión y no se guardan, se compran ni se interca
 | Escudo de respuesta | El escudo vuelve 2 s antes |
 | Punto débil | +20 % de daño en puntos débiles |
 
-Los cuatro últimos los aprobó RAccess17 el 22 de diciembre de 2026, para que haya 10 útiles en el MVP. Reglas aprobadas por RAccess17 el 23 de diciembre de 2026:
+| Reacción en cadena | Lo que derribas explota: 200 de daño en 25 studs |
+| Ojiva múltiple | Cada proyectil del Hombro suelta 3 cargas al impactar, con el 30 % de su daño cada una |
+| Ciclo de servicio | Cada derribo quita 2 s a la recarga del Hombro |
+| Alimentación directa | Cada derribo devuelve el 30 % del cargador |
+| Sobrepresión | +3 % de daño del Arma por acierto, hasta 60 %; se pierde tras 1,5 s sin acertar |
+| Embestida térmica | El dash hace 300 de daño a lo que pasa a 24 studs, una vez por dash |
+| Inercia | +40 % de todo el daño durante 2 s desde que empieza un dash |
+| Descarga | Al romperse tu escudo, una onda hace 250 de daño y empuja 25 studs a lo que esté a 45 |
 
-- Hay una oferta al caer (no en la primera misión) y otra cada 2 oleadas, sin pausar el combate.
+Los ocho últimos los aprobó RAccess17 el 23 de diciembre de 2026: cambian cómo juegas y se potencian entre sí. Repetir uno suma su efecto; en Sobrepresión sube también el tope. Los de Cargador ampliado a Punto débil los aprobó el 22 de diciembre, para que hubiera 10 útiles en el MVP. Reglas aprobadas por RAccess17 el 23 de diciembre de 2026:
+
+- Hay una oferta al caer (no en la primera misión) y otra tras estas oleadas, sin pausar el combate: 2, 4, 6 y 8 en amenaza I; 1, 2, 4, 5, 7 y 8 en II; todas en III y IV.
 - Quien no elige en 18 s recibe uno al azar.
 - Quien entra a mitad recibe una sola oferta.
 - Las mejoras repetidas se suman y las reducciones se multiplican.
 - Blindaje reforzado también sube el escudo.
 
-**Hito 5b:** números en `Data/Modules`, reglas en `Logic/Modules`, `ModuleService` los ofrece. Viajan como un atributo de texto en el Root del Armazón, y la simulación, el servidor y el HUD leen lo mismo.
+**Hito 5b:** números en `Data/Modules`, reglas en `Logic/Modules`, `ModuleService` los ofrece. Viajan como un atributo de texto en el Root del Armazón, una letra por Módulo (Roblox admite 50 caracteres), y la simulación, el servidor y el HUD leen lo mismo.
 
 ### Contratos de la Fase 3
 

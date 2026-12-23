@@ -25,6 +25,7 @@ local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulat
 local Frames = require(ReplicatedStorage.Shared.Frames)
 local Net = require(ReplicatedStorage.Shared.Net.Server)
 local Pilots = require(ReplicatedStorage.Shared.Pilots)
+local PlasmaService = require(script.Parent.PlasmaService)
 local RocketService = require(script.Parent.RocketService)
 local ShotGroups = require(ReplicatedStorage.Shared.Simulation.ShotGroups)
 local Teams = require(ReplicatedStorage.Shared.Teams)
@@ -137,10 +138,11 @@ local function push(wave: Wave)
 	end
 end
 
--- A rival projectile inside an active wave goes where that wave's pilot looks (RocketService).
-local function deflect(owner: Pilot, position: Vector3): (Pilot?, Vector3?)
+-- A rival projectile inside an active wave goes where that wave's pilot looks (RocketService). Without an
+-- owner it is a drone's plasma (PlasmaService).
+local function deflect(owner: Pilot?, position: Vector3): (Pilot?, Vector3?)
 	for _, wave in waves do
-		if wave.player == owner or Teams.allies(wave.player, owner) then
+		if owner and (wave.player == owner or Teams.allies(wave.player, owner)) then
 			continue
 		end
 		local root = liveRoot(wave.player)
@@ -412,6 +414,9 @@ function AbilityService.Start()
 		table.insert(uses, { player = player, slot = slot, partId = partId, use = use })
 	end)
 	RocketService.setDeflector(deflect)
+	PlasmaService.setDeflector(function(position: Vector3): (Pilot?, Vector3?)
+		return deflect(nil, position)
+	end)
 	RunService.PostSimulation:Connect(step)
 	Players.PlayerRemoving:Connect(AbilityService.forget)
 end

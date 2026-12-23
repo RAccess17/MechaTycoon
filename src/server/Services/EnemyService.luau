@@ -3,7 +3,7 @@
 -- bots (BotService). All their AI runs on the server. Each enemy's brain (Logic/EnemyBrain) picks what it wants; the
 -- fairness rules (Logic/Fairness, Data/Enemies.FAIR) decide whether it may: a reaction time
 -- before its first attack on a Frame, longer from behind the pilot; a cap on how many may attack
--- one player at once; and a dive that can only turn so fast, so a dash dodges it.
+-- one player at once; and a warning before each shot. The drones' plasma flies in PlasmaService.
 -- Enemies are anchored models the server moves every frame. Combat judges hits on them through
 -- the EnemyTargets it is given here: an instant hit is checked against where the enemy was when
 -- the shooter saw it (a 1 s history, like the Frames').
@@ -28,6 +28,7 @@ local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulat
 local Frames = require(ReplicatedStorage.Shared.Frames)
 local Hitscan = require(ReplicatedStorage.Shared.Logic.Hitscan)
 local Net = require(ReplicatedStorage.Shared.Net.Server)
+local PlasmaService = require(script.Parent.PlasmaService)
 local ShotGroups = require(ReplicatedStorage.Shared.Simulation.ShotGroups)
 
 local EnemyService = {}
@@ -47,20 +48,21 @@ local SIGHT_RANGE = 260 -- studs: farther Frames are not seen
 local HISTORY_SECONDS = 1
 local BLAST_RADIUS = 8 -- the drawn blast of a drone (EnemyExploded)
 local ID_RANGE = 65536 -- ids travel as u16
+local NOSE = 3.5 -- studs ahead of a drone's center its shots leave from
 
 export type Encounter = {
 	players: { Player }, -- who the enemies hunt (the squad)
 	relay: BasePart?, -- what they go for when they cannot attack a Frame
-	threat: number, -- 1 to 3 (Data/Enemies.FAIR)
+	threat: number, -- 1 to 4 (Data/Enemies.FAIR)
 	damage: number, -- times each enemy's (Data/Missions.THREATS)
 	engaging: (player: Player) -> number, -- attack turns on them the hostile Frames hold (BotService)
 	onRelayHit: (damage: number) -> (),
-	onKill: (by: Instance) -> (), -- who shot one down
-	onKilled: (id: number) -> (), -- shot down or blown up: gone either way
+	onKill: (by: Instance, at: Vector3) -> (), -- who shot one down, and where it was
+	onKilled: (id: number) -> (), -- it is gone
 	onDamaged: (by: Instance, amount: number) -> (), -- health a player took off an enemy
 }
 
-type State = "Approach" | "Circle" | "Relay" | "Dive" | "Recover"
+type State = "Approach" | "Circle" | "Relay" | "Charge"
 
 -- A hitbox: it rides on the enemy's body, or on its head if it has one that turns.
 type Box = { offset: CFrame, half: Vector3, share: number, head: boolean }
@@ -91,10 +93,11 @@ type Drone = {
 	cframe: CFrame,
 	state: State,
 	target: Player?,
-	diveTarget: Player?, -- the player whose attack turn it holds
-	heading: Vector3, -- unit, while diving
-	diveLeft: number,
-	recover: number,
+	victim: Player?, -- the player whose attack turn it holds
+	chargeLeft: number, -- seconds until the shot it is charging, at `victim` or, without one, at the Relay
+	cooldown: number, -- seconds until it may charge another
+	onRelay: boolean, -- holds one of the Relay's attack turns
+	height: number, -- studs above the ground it flies at
 	think: number, -- seconds until the next decision
 	seenSince: { [Player]: number }, -- time() it first saw each Frame (reaction)
 	relayBias: number,
@@ -159,16 +162,28 @@ local function sees(from: Vector3, to: Vector3, range: number): boolean
 	return Workspace:Raycast(from, toward, sight) == nil
 end
 
--- How many drones are diving at `player` now, or turrets holding their laser on them: its attack
+-- How many drones are shooting at `player` now, or turrets holding their laser on them: its attack
 -- turns taken. The hostile Frames count with the turrets, and go first.
 local function turnsTaken(player: Player, ranged: boolean): number
 	local taken = if ranged and encounter then encounter.engaging(player) else 0
 	for _, drone in drones do
-		if drone.diveTarget == player and (drone.turret ~= nil) == ranged then
+		if drone.victim == player and (drone.turret ~= nil) == ranged then
 			taken += 1
 		end
 	end
 	return taken
+end
+
+-- The same, of the Relay's.
+local function relayTurnFree(threat: number): boolean
+	local caps = Enemies.FAIR.relayTurns
+	local taken = 0
+	for _, drone in drones do
+		if drone.onRelay then
+			taken += 1
+		end
+	end
+	return Fairness.mayTakeTurn(taken, caps[math.clamp(threat, 1, #caps)])
 end
 
 local function remove(drone: Drone, exploded: boolean)
@@ -198,14 +213,16 @@ local function goal(drone: Drone, action: State, targetRoot: BasePart?, relay: B
 	local data = Enemies.DRONE
 	local here = drone.cframe.Position
 	if action == "Relay" and relay then
-		return relay.Position, data.speed
+		drone.orbitAngle += data.orbitTurn * THINK_PERIOD
+		return relay.Position + Vector3.new(math.cos(drone.orbitAngle), 0, math.sin(drone.orbitAngle)) * data.relayOrbit,
+			data.speed
 	end
 	if targetRoot == nil then
 		return nil, data.speed
 	end
 	local center = targetRoot.Position
 	if action == "Circle" then
-		drone.orbitAngle += 0.6 * THINK_PERIOD
+		drone.orbitAngle += data.orbitTurn * THINK_PERIOD
 		local offset = Vector3.new(math.cos(drone.orbitAngle), 0, math.sin(drone.orbitAngle)) * data.orbit
 		return center + offset, data.speed
 	end
@@ -249,6 +266,25 @@ local function reacted(drone: Drone, current: Encounter, player: Player, here: V
 	return time() - (drone.seenSince[player] or time()) >= reaction
 end
 
+-- Whether the Relay is in an enemy's sight: only the Relay itself may be in the way.
+local function seesRelay(from: Vector3, relay: BasePart): boolean
+	local toward = relay.Position - from
+	if toward.Magnitude > Enemies.TURRET.range then
+		return false
+	end
+	local hit = Workspace:Raycast(from, toward, sight)
+	return hit == nil or (relay.Parent ~= nil and hit.Instance:IsDescendantOf(relay.Parent))
+end
+
+-- Starts the warning of a shot at `victim`, whose attack turn it takes, or at the Relay.
+local function charge(drone: Drone, victim: Player?)
+	drone.state = "Charge"
+	drone.victim = victim
+	drone.onRelay = victim == nil
+	drone.chargeLeft = Enemies.DRONE.charge
+	Net.EnemyCharge.FireAll({ Enemy = drone.id, Seconds = Enemies.DRONE.charge })
+end
+
 -- One decision: perceive, ask the brain, then let the fairness rules say yes or no to an attack.
 local function think(drone: Drone, current: Encounter)
 	local data = Enemies.DRONE
@@ -260,7 +296,7 @@ local function think(drone: Drone, current: Encounter)
 	local ready = false
 	local hasTurn = false
 	if best then
-		ready = drone.recover <= 0 and reacted(drone, current, best, here)
+		ready = drone.cooldown <= 0 and reacted(drone, current, best, here)
 		local cap = fair.droneTurns[math.clamp(current.threat, 1, #fair.droneTurns)]
 		hasTurn = Fairness.mayTakeTurn(turnsTaken(best, false), cap)
 	end
@@ -268,19 +304,84 @@ local function think(drone: Drone, current: Encounter)
 		targetDistance = if best then bestDistance else nil,
 		ready = ready,
 		hasTurn = hasTurn,
-		diveRange = data.diveRange,
+		range = data.range,
 		orbit = data.orbit,
 		relayBias = drone.relayBias,
 	})
-	if action == "Dive" and best then
-		local root = frameRoot(best) :: BasePart
-		drone.state = "Dive"
-		drone.diveTarget = best
-		drone.diveLeft = data.diveTime
-		local toward = root.Position - here
-		drone.heading = if toward.Magnitude > 1e-3 then toward.Unit else Vector3.zAxis
-	else
+	if action == "Fire" and best then
+		charge(drone, best)
+	elseif action ~= "Fire" then
 		drone.state = action
+		local relay = current.relay
+		if
+			action == "Relay"
+			and relay
+			and drone.cooldown <= 0
+			and (relay.Position - here).Magnitude <= data.range
+			and relayTurnFree(current.threat)
+			and seesRelay(here, relay)
+		then
+			charge(drone, nil)
+		end
+	end
+end
+
+-- The shot it charged, a little ahead of a target that moves.
+local function shoot(drone: Drone, current: Encounter, from: Vector3)
+	local plasma = Enemies.PLASMA
+	local victim, relay = drone.victim, current.relay
+	local root = victim and frameRoot(victim)
+	local at: Vector3
+	if root then
+		at = Frames.chest(root)
+		local lead = plasma.lead[math.clamp(current.threat, 1, #plasma.lead)]
+		local motion = root.AssemblyLinearVelocity * Vector3.new(1, 0, 1)
+		at += motion * lead * (at - from).Magnitude / plasma.speed
+	elseif relay then
+		at = relay.Position
+	else
+		return
+	end
+	local off = CFrame.Angles(
+		random:NextNumber(-plasma.spread, plasma.spread),
+		random:NextNumber(-plasma.spread, plasma.spread),
+		0
+	)
+	PlasmaService.fire({
+		from = from,
+		direction = (CFrame.lookAt(from, at) * off).LookVector,
+		damage = plasma.damage * current.damage,
+		relay = if relay then relay.Parent else nil,
+		onRelayHit = function()
+			current.onRelayHit(plasma.relayDamage * current.damage)
+		end,
+	})
+end
+
+-- Standing still while it charges. It lets go if its target dies, hides or gets behind something.
+local function stepCharge(drone: Drone, dt: number, current: Encounter)
+	local data = Enemies.DRONE
+	local here = drone.cframe.Position
+	local victim = drone.victim
+	local root = victim and frameRoot(victim)
+	local at = if root then Frames.chest(root) elseif current.relay then current.relay.Position else nil
+	if
+		at == nil
+		or (victim and root == nil)
+		or (root and (FrameSimulation.hides(root, here) or not sees(here, root.Position, SIGHT_RANGE)))
+	then
+		drone.state = "Circle"
+		drone.victim = nil
+		drone.cooldown = data.cooldown / 2
+		Net.EnemyCharge.FireAll({ Enemy = drone.id, Seconds = 0 })
+		return
+	end
+	drone.cframe = CFrame.lookAt(here, at)
+	drone.chargeLeft -= dt
+	if drone.chargeLeft <= 0 then
+		shoot(drone, current, here + drone.cframe.LookVector * NOSE)
+		drone.state = "Circle"
+		drone.cooldown = data.cooldown * random:NextNumber(0.9, 1.3)
 	end
 end
 
@@ -299,52 +400,30 @@ local function moveDrone(drone: Drone, dt: number, current: Encounter)
 		end
 		return
 	end
-	if drone.state == "Dive" then
-		local victim = drone.diveTarget
-		local root = victim and frameRoot(victim)
-		drone.diveLeft -= dt
-		if root == nil or drone.diveLeft <= 0 then
-			-- Missed (or the target is gone): give the turn back and wait before trying again.
-			drone.state = "Recover"
-			drone.diveTarget = nil
-			drone.recover = data.recover
-			return
-		end
-		local toward = root.Position - here
-		-- One that camouflages itself is no longer followed: the dive goes on straight.
-		local lost = toward.Magnitude <= 1e-3 or FrameSimulation.hides(root, here)
-		local want = if lost then drone.heading else toward.Unit
-		local h = drone.heading
-		local x, y, z = Fairness.steer(h.X, h.Y, h.Z, want.X, want.Y, want.Z, data.diveTurn * dt)
-		drone.heading = Vector3.new(x, y, z)
-		local nextPosition = here + drone.heading * data.diveSpeed * dt
-		drone.cframe = CFrame.lookAlong(nextPosition, drone.heading)
-		if (root.Position - nextPosition).Magnitude <= data.hitRadius then
-			CombatService.strike(victim :: Player, data.damage * current.damage, nextPosition)
-			remove(drone, true)
-		end
-		return
+	if drone.state == "Charge" then
+		return stepCharge(drone, dt, current)
 	end
-	if drone.state == "Recover" then
-		drone.recover -= dt
+	drone.cooldown -= dt
+	if drone.cooldown <= data.cooldown - data.turnTime then
+		drone.victim, drone.onRelay = nil, false -- someone else's turn
 	end
 	local target = drone.target
 	local targetRoot = target and frameRoot(target)
-	local point, speed = goal(drone, if drone.state == "Recover" then "Circle" else drone.state, targetRoot, relay)
+	local point, speed = goal(drone, drone.state, targetRoot, relay)
 	if point == nil then
 		return
 	end
-	if
-		drone.state == "Relay"
-		and relay
-		and (relay.Position - here).Magnitude <= data.hitRadius + relay.Size.Magnitude / 2
-	then
-		current.onRelayHit(data.relayDamage * current.damage)
-		remove(drone, true)
-		return
+	local flatGoal = Vector3.new(point.X, drone.floor + drone.height, point.Z)
+	if targetRoot then
+		-- Around whoever is in the way, not over them.
+		local away = (here - targetRoot.Position) * Vector3.new(1, 0, 1)
+		if away.Magnitude < data.keep then
+			local out = if away.Magnitude > 1e-3 then away.Unit else Vector3.xAxis
+			local side = out:Cross(Vector3.yAxis)
+			local along = if side:Dot(flatGoal - here) >= 0 then side else -side
+			flatGoal = here + (out * 2 + along).Unit * data.keep
+		end
 	end
-	local hover = if drone.state == "Relay" then point.Y else drone.floor + data.hover
-	local flatGoal = Vector3.new(point.X, hover, point.Z)
 	local toward = flatGoal - here
 	local step = math.min(toward.Magnitude, speed * dt)
 	if step < 1e-3 then
@@ -357,7 +436,9 @@ local function moveDrone(drone: Drone, dt: number, current: Encounter)
 		direction = (direction + Vector3.new(0, 1.5, 0)).Unit
 	end
 	local nextPosition = here + direction * step
-	local flat = Vector3.new(direction.X, 0, direction.Z)
+	-- It faces whom it circles, and otherwise where it goes.
+	local face = if targetRoot and drone.state ~= "Relay" then targetRoot.Position - nextPosition else direction
+	local flat = Vector3.new(face.X, 0, face.Z)
 	drone.cframe = if flat.Magnitude > 1e-3
 		then CFrame.lookAlong(nextPosition, flat.Unit)
 		else CFrame.new(nextPosition) * drone.cframe.Rotation
@@ -366,16 +447,6 @@ end
 -- Where a turret aims from.
 local function headOf(turret: Turret): CFrame
 	return turret.ground * TURRET_HEAD
-end
-
--- Whether the Relay is in a turret's sight: only the Relay itself may be in the way.
-local function seesRelay(from: Vector3, relay: BasePart): boolean
-	local toward = relay.Position - from
-	if toward.Magnitude > Enemies.TURRET.range then
-		return false
-	end
-	local hit = Workspace:Raycast(from, toward, sight)
-	return hit == nil or (relay.Parent ~= nil and hit.Instance:IsDescendantOf(relay.Parent))
 end
 
 local function thinkTurret(drone: Drone, turret: Turret, current: Encounter)
@@ -397,7 +468,7 @@ end
 -- and never through a wall.
 local function fireTurret(drone: Drone, current: Encounter, muzzle: Vector3)
 	local data = Enemies.TURRET
-	local victim = drone.diveTarget
+	local victim = drone.victim
 	local root = victim and frameRoot(victim)
 	local relay = current.relay
 	local to: Vector3
@@ -416,7 +487,7 @@ local function fireTurret(drone: Drone, current: Encounter, muzzle: Vector3)
 			local world = Workspace:Raycast(muzzle, way * data.range, sight)
 			to = if world then world.Position else muzzle + way * data.range
 		end
-	elseif relay and drone.diveTarget == nil then
+	elseif relay and drone.victim == nil then
 		to = relay.Position
 		current.onRelayHit(data.relayDamage * current.damage)
 	else
@@ -439,13 +510,13 @@ local function moveTurret(drone: Drone, turret: Turret, dt: number, current: Enc
 	local eye = headOf(turret).Position
 	-- With the laser on, it stays with whom it chose.
 	local laser = turret.laser
-	local onFrame = if laser then drone.diveTarget else (if turret.aim == "Frame" then drone.target else nil)
+	local onFrame = if laser then drone.victim else (if turret.aim == "Frame" then drone.target else nil)
 	local root = onFrame and frameRoot(onFrame)
 	local relay = current.relay
 	local at: Vector3? = nil
 	if root then
 		at = Frames.chest(root)
-	elseif relay and ((laser and drone.diveTarget == nil) or (laser == nil and turret.aim == "Relay")) then
+	elseif relay and ((laser and drone.victim == nil) or (laser == nil and turret.aim == "Relay")) then
 		at = relay.Position
 	end
 	local aimed = false
@@ -460,7 +531,7 @@ local function moveTurret(drone: Drone, turret: Turret, dt: number, current: Enc
 		-- One that camouflages itself, dies or hides takes its laser away.
 		if at == nil or (root and (FrameSimulation.hides(root, eye) or not sees(eye, root.Position, data.range))) then
 			turret.laser = nil
-			drone.diveTarget = nil
+			drone.victim = nil
 			turret.cooldown = data.cooldown / 2
 			Net.EnemyAim.FireAll({ Enemy = drone.id, Target = nil, Seconds = 0 })
 			return
@@ -470,12 +541,12 @@ local function moveTurret(drone: Drone, turret: Turret, dt: number, current: Enc
 		if laser <= 0 then
 			fireTurret(drone, current, eye + turret.look.LookVector * 9)
 			turret.laser = nil
-			drone.diveTarget = nil
+			drone.victim = nil
 			turret.cooldown = data.cooldown
 		end
 	elseif at and aimed and turret.cooldown <= 0 then
 		turret.laser = data.aim
-		drone.diveTarget = onFrame
+		drone.victim = onFrame
 		Net.EnemyAim.FireAll({ Enemy = drone.id, Target = onFrame, Seconds = data.aim })
 	end
 end
@@ -501,7 +572,7 @@ local function step(dt: number)
 	for _, drone in drones do
 		drone.think -= dt
 		local turret = drone.turret
-		if drone.think <= 0 and drone.state ~= "Dive" then
+		if drone.think <= 0 and drone.state ~= "Charge" then
 			drone.think = THINK_PERIOD
 			if turret then
 				thinkTurret(drone, turret, current)
@@ -546,6 +617,7 @@ end
 -- Removes every enemy and ends the encounter.
 function EnemyService.clear()
 	encounter = nil
+	PlasmaService.clear()
 	table.clear(queued)
 	for _, drone in drones do
 		drone.model:Destroy()
@@ -568,7 +640,7 @@ function EnemyService.positionOf(id: number): Vector3?
 	return if drone then drone.headCFrame.Position else nil
 end
 
--- Throws an enemy `distance` studs along the unit `direction` and breaks off its dive.
+-- Throws an enemy `distance` studs along the unit `direction` and breaks off its shot.
 function EnemyService.repel(id: number, direction: Vector3, distance: number, seconds: number)
 	local drone = drones[id]
 	if drone == nil or drone.turret then -- a turret is bolted down
@@ -577,9 +649,12 @@ function EnemyService.repel(id: number, direction: Vector3, distance: number, se
 	drone.shove = direction * distance
 	drone.shoveTime = seconds
 	drone.shoveLeft = seconds
-	drone.state = "Recover"
-	drone.diveTarget = nil
-	drone.recover = Enemies.DRONE.recover
+	if drone.state == "Charge" then
+		Net.EnemyCharge.FireAll({ Enemy = drone.id, Seconds = 0 })
+	end
+	drone.state = "Circle"
+	drone.victim = nil
+	drone.cooldown = Enemies.DRONE.cooldown
 end
 
 function EnemyService.alive(): number
@@ -640,10 +715,11 @@ local function spawn(path: string, at: CFrame, health: number, turret: Turret?):
 		cframe = at,
 		state = "Approach",
 		target = nil,
-		diveTarget = nil,
-		heading = Vector3.zAxis,
-		diveLeft = 0,
-		recover = 0,
+		victim = nil,
+		chargeLeft = 0,
+		cooldown = random:NextNumber(0, Enemies.DRONE.cooldown),
+		onRelay = false,
+		height = Enemies.DRONE.hover + random:NextNumber(0, Enemies.DRONE.climb),
 		think = random:NextNumber(0, THINK_PERIOD),
 		seenSince = {},
 		relayBias = random:NextNumber(),
@@ -783,7 +859,7 @@ local function applyDamage(id: number, amount: number, by: Instance, at: Vector3
 	})
 	if killed then
 		if current then
-			current.onKill(by)
+			current.onKill(by, drone.headCFrame.Position)
 		end
 		remove(drone, true)
 	end
@@ -811,10 +887,9 @@ function EnemyService.Start()
 			if drone.target == player then
 				drone.target = nil
 			end
-			if drone.diveTarget == player then
-				drone.diveTarget = nil
-				drone.state = "Recover"
-				drone.recover = Enemies.DRONE.recover
+			if drone.victim == player then
+				drone.victim = nil
+				drone.state = "Circle"
 			end
 		end
 	end)

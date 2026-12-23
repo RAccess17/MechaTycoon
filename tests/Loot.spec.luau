@@ -169,15 +169,19 @@ test("the pool holds this threat and below, first what the owned chassis can car
 	equal(table.concat(Loot.pool(3, profile, parts), ","), "tac_other")
 end)
 
-test("winning the highest unlocked threat opens the next, up to III", function()
+test("winning the highest unlocked threat opens the next, up to IV", function()
 	local profile = veteran()
 	local change = Loot.roll(mission(), profile, NO_DROP, MechaParts)
 	equal(change and change.threat, 2)
 	profile.threat = 3
 	change = Loot.roll(mission({ threat = 3 }), profile, NO_DROP, MechaParts)
-	equal(change and change.threat, 3)
+	equal(change and change.threat, 4)
+	profile.threat = 4
+	change = Loot.roll(mission({ threat = 4 }), profile, NO_DROP, MechaParts)
+	equal(change and change.threat, 4)
+	equal(change and change.credits, 6000, "threat IV pays half as much again")
 	change = Loot.roll(mission(), profile, NO_DROP, MechaParts)
-	equal(change and change.threat, 3, "a lower threat keeps it")
+	equal(change and change.threat, 4, "a lower threat keeps it")
 end)
 
 TestKit.finish()

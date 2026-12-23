@@ -217,6 +217,41 @@ event EnemyAim {
 	},
 }
 
+-- A drone charges its plasma for Seconds: the glow that warns of the shot. 0 seconds: it lets go.
+event EnemyCharge {
+	From: Server,
+	Type: Reliable,
+	Call: SingleSync,
+	Data: struct {
+		Enemy: u16,
+		Seconds: f32,
+	},
+}
+
+-- A plasma bolt (PlasmaService) flies from At along Direction, a unit. With an Owner, a Repulsor turned
+-- back the one with that Id, and it is theirs.
+event PlasmaFired {
+	From: Server,
+	Type: Reliable,
+	Call: SingleSync,
+	Data: struct {
+		Id: u16,
+		Owner: Instance?,
+		At: vector,
+		Direction: vector,
+	},
+}
+
+event PlasmaEnded {
+	From: Server,
+	Type: Reliable,
+	Call: SingleSync,
+	Data: struct {
+		Id: u16,
+		At: vector,
+	},
+}
+
 -- A turret fired: draw its shot.
 event EnemyShot {
 	From: Server,
@@ -241,7 +276,7 @@ event EnemyStrike {
 	},
 }
 
--- A drone blew up (on a Frame, on the Relay or shot down), to everyone: draw the blast.
+-- A drone was shot down, or a mission Module burst, to everyone: draw the blast.
 event EnemyExploded {
 	From: Server,
 	Type: Unreliable,
@@ -343,7 +378,7 @@ event DeployMission {
 	From: Client,
 	Type: Reliable,
 	Call: SingleSync,
-	Data: u8(1..3),
+	Data: u8(1..4),
 }
 
 -- Changes one of the player's options (Data/Settings).

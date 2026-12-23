@@ -9,8 +9,8 @@ local function sense(over: { [string]: any }): EnemyBrain.DroneSense
 		targetDistance = 60,
 		ready = true,
 		hasTurn = true,
-		diveRange = 90,
-		orbit = 55,
+		range = 120,
+		orbit = 70,
 		relayBias = 0,
 	}
 	for key, value in over do
@@ -19,15 +19,15 @@ local function sense(over: { [string]: any }): EnemyBrain.DroneSense
 	return base :: any
 end
 
-test("with a turn, ready and in range, it dives", function()
-	equal(EnemyBrain.drone(sense({})), "Dive")
+test("with a turn, ready and in range, it shoots", function()
+	equal(EnemyBrain.drone(sense({})), "Fire")
 end)
 
-test("without a turn it never dives", function()
+test("without a turn it never shoots", function()
 	equal(EnemyBrain.drone(sense({ hasTurn = false })), "Circle")
 end)
 
-test("still reacting, it does not dive yet", function()
+test("still reacting, it does not shoot yet", function()
 	equal(EnemyBrain.drone(sense({ ready = false })), "Circle")
 end)
 

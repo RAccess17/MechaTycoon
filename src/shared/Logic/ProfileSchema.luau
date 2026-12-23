@@ -29,7 +29,7 @@ export type Profile = {
 	loadoutSlots: number,
 	pity: number, -- won missions in a row without a blueprint
 	missions: number, -- paid PvE missions; 0 means the next one is their first (v2)
-	threat: number, -- highest threat level unlocked, 1 to 3 (v2)
+	threat: number, -- highest threat level unlocked, 1 to 4 (v2)
 	rank: { level: number, xp: number }, -- Phase 2
 	pvp: { -- Phase 2
 		mmr: number?, -- nil until the first rated match (starting value is a Phase 2 decision)

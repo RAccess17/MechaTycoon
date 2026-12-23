@@ -9,6 +9,7 @@ local RunService = game:GetService("RunService")
 local Abilities = require(ReplicatedStorage.Shared.Data.Abilities)
 local CombatService = require(script.Parent.CombatService)
 local DeployService = require(script.Parent.DeployService)
+local EnemyService = require(script.Parent.EnemyService)
 local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
 local Frames = require(ReplicatedStorage.Shared.Frames)
 local ModuleData = require(ReplicatedStorage.Shared.Data.Modules)
@@ -25,6 +26,12 @@ type Entry = { ids: { string }, options: { string }?, endsAt: number }
 
 local entries: { [Player]: Entry } = {}
 local random = Random.new()
+
+-- What the Modules set off, done at the next Heartbeat: a hit may be judged inside a simulation step, and
+-- a chain of blasts goes one link at a time.
+local queued: { () -> () } = {}
+-- Whom each pilot's dash has already struck.
+local rammed: { [Player]: { [any]: true } } = {}
 
 local function entryOf(player: Player): Entry
 	local found = entries[player]
@@ -76,12 +83,27 @@ function ModuleService.restore(player: Player, held: Held)
 	entryOf(player).ids = table.clone(held.ids)
 end
 
+-- Development: puts one on at once (DevService /modulo). False if there is no such Module or no room.
+function ModuleService.give(player: Player, id: string): boolean
+	local entry = entryOf(player)
+	if ModuleData.LIST[id] == nil or #entry.ids >= ModuleData.MAX then
+		return false
+	end
+	local offer = entry.options
+	take(player, entry, id)
+	entry.options = offer
+	return true
+end
+
 -- The mission is over for `player`, or for everyone.
 function ModuleService.clear(player: Player?)
 	if player then
 		entries[player] = nil
+		rammed[player] = nil
 	else
 		table.clear(entries)
+		table.clear(rammed)
+		table.clear(queued)
 	end
 end
 
@@ -97,14 +119,78 @@ function ModuleService.relayShare(squad: { Player }): number
 	return share
 end
 
--- `player` brought an enemy down.
-function ModuleService.onKill(player: Player)
+local Attr = FrameSimulation.Attr
+local function rootOf(player: Player): BasePart?
 	local frame = Frames.of(player)
-	local root = frame and frame.PrimaryPart
-	local share = root and FrameSimulation.systemOf(root).killRepair or 0
-	if root and share > 0 then
-		CombatService.repair(player, CombatService.hullOf(root) * share, 0)
+	return frame and frame.PrimaryPart
+end
+
+local function number(root: BasePart, name: string): number
+	local value = root:GetAttribute(name)
+	return if type(value) == "number" then value else 0
+end
+
+-- `player` brought an enemy down at `at`.
+function ModuleService.onKill(player: Player, at: Vector3)
+	local root = rootOf(player)
+	if root == nil then
+		return
 	end
+	local changed = FrameSimulation.systemOf(root)
+	if changed.killRepair > 0 then
+		CombatService.repair(player, CombatService.hullOf(root) * changed.killRepair, 0)
+	end
+	if changed.service > 0 then
+		local left = number(root, Attr.ShoCd)
+		root:SetAttribute(Attr.ShoCd, math.max(0, left - ModuleData.SERVICE * changed.service))
+	end
+	local weapon = FrameSimulation.weaponOf(root)
+	if changed.feed > 0 and weapon and number(root, Attr.Reload) <= 0 then
+		local more = math.ceil(weapon.magazine * ModuleData.FEED * changed.feed)
+		root:SetAttribute(Attr.Ammo, math.min(weapon.magazine, number(root, Attr.Ammo) + more))
+	end
+	if changed.chain > 0 then
+		table.insert(queued, function()
+			local data = ModuleData.CHAIN
+			CombatService.blast(player, at, data.damage * changed.chain, data, 0)
+			Net.EnemyExploded.FireAll({ At = at, Radius = data.radius })
+		end)
+	end
+end
+
+-- `player`'s shield broke: the wave of Descarga hurts and throws back whatever is near.
+local function onShieldBroken(player: Player)
+	local root = rootOf(player)
+	local count = if root then FrameSimulation.systemOf(root).discharge else 0
+	if root == nil or count == 0 then
+		return
+	end
+	table.insert(queued, function()
+		local data = ModuleData.DISCHARGE
+		local center = Frames.chest(root)
+		for id, position in EnemyService.positions() do
+			local away = position - center
+			if away.Magnitude <= data.radius and away.Magnitude > 1e-3 then
+				EnemyService.repel(id, away.Unit, data.push, data.pushTime)
+				Net.EnemyExploded.FireAll({ At = position, Radius = 5 })
+			end
+		end
+		CombatService.blast(player, center, data.damage * count, { radius = data.radius, edge = 0.6 }, 0)
+	end)
+end
+
+-- Embestida térmica: a dash strikes each enemy it goes through once.
+local function stepRam(player: Player)
+	local root = rootOf(player)
+	local count = if root then FrameSimulation.systemOf(root).ram else 0
+	if root == nil or count == 0 or not FrameSimulation.dashing(root) then
+		rammed[player] = nil
+		return
+	end
+	local done = rammed[player] or {}
+	rammed[player] = done
+	local data = ModuleData.RAM
+	CombatService.ram(player, Frames.chest(root), data.radius, data.damage * count, done)
 end
 
 function ModuleService.Init() end
@@ -121,7 +207,20 @@ function ModuleService.Start()
 			take(player, entry, id)
 		end
 	end)
+	CombatService.addShieldHandler(function(pilot: Instance)
+		if pilot:IsA("Player") and entries[pilot] then
+			onShieldBroken(pilot)
+		end
+	end)
 	RunService.Heartbeat:Connect(function()
+		local now = queued
+		queued = {}
+		for _, act in now do
+			act()
+		end
+		for player in entries do
+			stepRam(player)
+		end
 		for player, entry in entries do
 			if entry.options and time() >= entry.endsAt then
 				take(player, entry, entry.options[random:NextInteger(1, #entry.options)])
