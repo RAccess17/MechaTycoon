@@ -12,6 +12,9 @@
 --              paid at once (LootService) and chooses on their report: deploy again, straight
 --              from the arena once the whole squad has chosen, or back to the base on foot.
 --              Whoever waited at the pad, with no room, joins that next squad.
+-- Whoever loses the connection keeps their place (RAccess17, 2026-12-23): deploying again takes them
+-- straight back with the respawns, Modules, armor and waves they had, and nothing more. If nobody else
+-- can fight, the mission holds for them Missions.REJOIN_TIME seconds and the wave starts over.
 --              After END_DELAY, whoever has not chosen goes back.
 -- The state everyone's HUD shows is a Folder in ReplicatedStorage with attributes (MISSION_*).
 
@@ -54,6 +57,7 @@ MissionService.RELAY_MAX = "RelayMax"
 MissionService.THREAT = "Threat"
 MissionService.MEMBERS = "Members" -- in the squad now
 MissionService.RESULT = "Result" -- "Held" | "Fell" | "Wiped" once Ended
+MissionService.LINK_LOST = "LinkLost" -- true while it holds for whoever lost the connection
 -- On each squad member's Player.
 MissionService.SQUAD = Teams.SQUAD
 MissionService.RESPAWNS = "Respawns"
@@ -82,8 +86,21 @@ local dealt: { [Player]: number } = {} -- health each member took off the enemie
 local enemyHealth = 0 -- of every enemy sent in so far
 local elites = 0 -- hostile Frames brought down
 -- What had happened when each member joined: a latecomer answers only for what came after.
-local since: { [Player]: { waves: number, health: number, elites: number } } = {}
-local gone: { [number]: boolean } = {} -- UserIds that left this mission: they do not drop in again
+type Since = { waves: number, health: number, elites: number }
+local since: { [Player]: Since } = {}
+local gone: { [number]: boolean } = {} -- UserIds that gave this mission up: they do not drop in again
+-- What each member who lost the connection had, by UserId.
+type Place = {
+	respawns: number,
+	dealt: number,
+	since: Since?,
+	modules: ModuleService.Held,
+	hull: number, -- share of it left, 0 to 1
+	untilTime: number, -- time() until when nobody else takes their room, and the mission holds
+}
+local places: { [number]: Place } = {}
+local heldUntil: number? = nil -- time() the mission stops holding for them
+local waveStart = { health = 0, elites = 0 } -- what had happened when this wave began
 local joining: { Player } = {} -- on foot, dropping in when this wave ends
 local squadSize = 0 -- the most members it has had
 local waves = #Missions.WAVES -- in this mission
@@ -167,6 +184,9 @@ local function reset()
 	table.clear(again)
 	table.clear(since)
 	table.clear(gone)
+	table.clear(places)
+	heldUntil = nil
+	setStatus(MissionService.LINK_LOST, nil)
 	table.clear(taken)
 	table.clear(toSpawn)
 	cleared = 0
@@ -329,6 +349,7 @@ local function startWave(index: number)
 	local wave = Missions.WAVES[index]
 	waveIndex = index
 	pausedUntil = nil
+	waveStart = { health = enemyHealth, elites = elites }
 	local scale = Missions.THREATS[threat].count
 	local roster = Waves.roster(wave, #squad, Missions.EXTRA_COUNT, scale, Missions.MAX_TURRETS, Missions.MAX_FRAMES)
 	table.clear(toSpawn)
@@ -385,10 +406,29 @@ local function onRelayHit(damage: number)
 	end
 end
 
+-- Nobody can fight, but someone who could lost the connection: the arena empties and waits for them.
+-- The wave they were in starts over; what it did to the Relay stays.
+local function hold(untilTime: number)
+	heldUntil = untilTime
+	EnemyService.clear()
+	BotService.clearHunt()
+	table.clear(toSpawn)
+	table.clear(taken)
+	if pausedUntil == nil then
+		waveIndex -= 1
+		enemyHealth, elites = waveStart.health, waveStart.elites
+	end
+	pausedUntil = nil
+	local seconds = math.max(0, math.ceil(untilTime - time()))
+	setStatus(MissionService.LINK_LOST, true)
+	setStatus(MissionService.DEADLINE, Workspace:GetServerTimeNow() + seconds)
+	line("ALERTA", `ENLACE PERDIDO · EN ESPERA {seconds} s`, true)
+end
+
 -- Lost if nobody of the squad can fight any more: the last one standing was destroyed for good,
--- left the game, or nobody could deploy.
+-- left, or nobody could deploy. Unless someone who lost the connection may still come back.
 local function checkWiped()
-	if state ~= "Running" then
+	if state ~= "Running" or heldUntil then
 		return
 	end
 	local members: { MissionRules.Member } = {}
@@ -401,7 +441,18 @@ local function checkWiped()
 			})
 		end
 	end
-	if not MissionRules.anyFighting(members) then
+	if MissionRules.anyFighting(members) then
+		return
+	end
+	local last = 0
+	for _, place in places do
+		last = math.max(last, place.untilTime)
+	end
+	if last > time() then
+		hold(last)
+	elseif #squad == 0 then
+		conclude()
+	else
 		finish("Wiped")
 	end
 end
@@ -553,14 +604,80 @@ local function wavesForSquad(): number
 	return Missions.FIRST_WAVES
 end
 
--- Drops a member into the arena. Their respawns start full.
-local function drop(player: Player)
-	player:SetAttribute(MissionService.RESPAWNS, Missions.RESPAWNS)
+-- Drops a member into the arena, by default with all their respawns.
+local function drop(player: Player, respawns: number?)
+	player:SetAttribute(MissionService.RESPAWNS, respawns or Missions.RESPAWNS)
 	TelemetryService.deployed(player)
 	local problem = DeployService.deploy(player, nil, Missions.ARENA)
 	if problem then
 		warn(`[MissionService] {player.Name} could not deploy: {problem}`)
 	end
+end
+
+-- Members of the squad, on their way in, or with their place kept after losing the connection.
+local function roomTaken(): number
+	local kept = 0
+	for _, place in places do
+		if place.untilTime > time() then
+			kept += 1
+		end
+	end
+	return #squad + #joining + kept
+end
+
+local function openEncounter(relay: BasePart)
+	EnemyService.begin({
+		players = squad,
+		relay = relay,
+		threat = threat,
+		damage = Missions.THREATS[threat].damage,
+		engaging = BotService.engaging,
+		onRelayHit = onRelayHit,
+		onKilled = function(id: number)
+			taken[id] = nil
+		end,
+		onKill = function(by: Instance)
+			if by:IsA("Player") and inSquad(by) then
+				ModuleService.onKill(by)
+			end
+		end,
+		onDamaged = function(by: Instance, amount: number)
+			if by:IsA("Player") and inSquad(by) then
+				dealt[by] = (dealt[by] or 0) + amount
+			end
+		end,
+	})
+end
+
+-- Someone dropped into a mission on hold: it goes on.
+local function resume()
+	local relay = relayRoot()
+	if heldUntil == nil or relay == nil then
+		return
+	end
+	heldUntil = nil
+	openEncounter(relay)
+	pausedUntil = time() + Missions.START_DELAY
+	setStatus(MissionService.LINK_LOST, nil)
+	setStatus(MissionService.WAVE, waveIndex + 1)
+	setStatus(MissionService.DEADLINE, Workspace:GetServerTimeNow() + Missions.START_DELAY)
+end
+
+-- Back after losing the connection: straight into the arena, as they were.
+local function comeBack(player: Player, place: Place)
+	places[player.UserId] = nil
+	stopWaiting(player)
+	since[player] = place.since
+	dealt[player] = place.dealt
+	addMember(player)
+	ModuleService.restore(player, place.modules)
+	drop(player, place.respawns)
+	CombatService.wound(player, place.hull)
+	if place.modules.choosing then
+		ModuleService.offer(player) -- the offer they left open, as a new one
+	end
+	resume()
+	line("SYS", `{string.upper(player.DisplayName)} RECUPERA EL ENLACE`, false)
 end
 
 -- Whoever deployed from the pad during the wave drops in now, while there is room.
@@ -573,11 +690,17 @@ function dropLatecomers()
 	end
 	while #joining > 0 and #squad < Missions.SQUAD_SIZE do
 		local player = joining[1]
+		local place = places[player.UserId]
+		if place then
+			comeBack(player, place)
+			continue
+		end
 		stopWaiting(player)
 		since[player] = { waves = cleared, health = enemyHealth, elites = elites }
 		addMember(player)
 		squadSize = math.max(squadSize, #squad)
 		drop(player)
+		resume()
 		ModuleService.offer(player)
 		line("SYS", `{string.upper(player.DisplayName)} SE UNE · ESCUADRÓN {#squad}/{Missions.SQUAD_SIZE}`, false)
 	end
@@ -616,27 +739,7 @@ function begin()
 	setStatus(MissionService.WAVES, waves)
 	setStatus(MissionService.WAVE, 1)
 	setStatus(MissionService.DEADLINE, Workspace:GetServerTimeNow() + Missions.START_DELAY)
-	EnemyService.begin({
-		players = squad,
-		relay = relay,
-		threat = threat,
-		damage = Missions.THREATS[threat].damage,
-		engaging = BotService.engaging,
-		onRelayHit = onRelayHit,
-		onKilled = function(id: number)
-			taken[id] = nil
-		end,
-		onKill = function(by: Instance)
-			if by:IsA("Player") and inSquad(by) then
-				ModuleService.onKill(by)
-			end
-		end,
-		onDamaged = function(by: Instance, amount: number)
-			if by:IsA("Player") and inSquad(by) then
-				dealt[by] = (dealt[by] or 0) + amount
-			end
-		end,
-	})
+	openEncounter(relay)
 	for _, player in squad do
 		drop(player)
 		-- Whoever is on their first mission has enough to look at.
@@ -664,14 +767,18 @@ function MissionService.join(player: Player, wanted: number)
 		return
 	end
 	if state == "Running" or state == "Ended" then
-		local room = #squad + #joining < Missions.SQUAD_SIZE or table.find(joining, player) ~= nil
+		local place = places[player.UserId]
+		if place and state == "Running" and #squad < Missions.SQUAD_SIZE then
+			return comeBack(player, place)
+		end
+		local room = roomTaken() < Missions.SQUAD_SIZE or table.find(joining, player) ~= nil
 		local late = state == "Ended" or waveIndex >= waves or gone[player.UserId] == true
 		if late or not room then
 			return waitFor(player, queue, "MISIÓN EN CURSO · EN COLA PARA LA SIGUIENTE")
 		end
 		waitFor(player, joining, "MISIÓN EN CURSO · CAES AL TERMINAR LA OLEADA")
-		if pausedUntil then
-			dropLatecomers() -- between waves already
+		if pausedUntil or heldUntil then
+			dropLatecomers() -- no wave to wait for
 		end
 		return
 	end
@@ -696,27 +803,57 @@ function MissionService.join(player: Player, wanted: number)
 	line("SYS", `ESCUADRÓN {#squad}/{Missions.SQUAD_SIZE} · DESPLIEGUE EN CURSO`, false)
 end
 
--- Takes a player out of the squad and the queue: they left the game, or went to another zone.
-function MissionService.leave(player: Player)
+-- What `player` keeps if they lose the connection now. Nothing once they are out of respawns: coming
+-- back would give them another life.
+local function placeOf(player: Player): Place?
+	if state ~= "Running" or player:GetAttribute(MissionService.OUT) == true then
+		return nil
+	end
+	local respawns = player:GetAttribute(MissionService.RESPAWNS)
+	return {
+		respawns = if type(respawns) == "number" then respawns else 0,
+		dealt = dealt[player] or 0,
+		since = since[player],
+		modules = ModuleService.held(player),
+		hull = CombatService.hullShare(player),
+		untilTime = time() + Missions.REJOIN_TIME,
+	}
+end
+
+-- Takes a player out of the squad and the queue: they gave the mission up, went to another zone or,
+-- with `lost`, lost the connection and may come back.
+function MissionService.leave(player: Player, lost: boolean?)
 	stopWaiting(player)
 	local index = table.find(squad, player)
 	if index == nil then
 		return
 	end
+	local place = if lost then placeOf(player) else nil
 	table.remove(squad, index)
 	setStatus(MissionService.MEMBERS, #squad)
-	gone[player.UserId] = true
+	places[player.UserId] = place
+	gone[player.UserId] = place == nil
 	ModuleService.clear(player)
 	since[player] = nil
 	respawning[player] = nil
 	dealt[player] = nil
 	again[player] = nil
 	player:SetAttribute(MissionService.SQUAD, nil)
-	if #squad == 0 then
+	if state == "Running" then
+		checkWiped()
+	elseif #squad == 0 then
 		conclude()
 	else
-		checkWiped()
 		concludeIfAllChose()
+	end
+end
+
+-- Development: `player` as if their connection had dropped, on foot in their bay (DevService /caida).
+function MissionService.simulateLoss(player: Player)
+	if inSquad(player) and state == "Running" then
+		MissionService.leave(player, true)
+		player:SetAttribute(MissionService.RESPAWNS, nil)
+		task.spawn(DeployService.toBase, player)
 	end
 end
 
@@ -735,7 +872,7 @@ end
 -- Development: `count` more drones into the running wave, up to Enemies.MAX_ACTIVE alive (DevService
 -- /oleada), to measure a full swarm on a phone. Returns how many came in.
 function MissionService.swarm(count: number): number
-	if state ~= "Running" then
+	if state ~= "Running" or heldUntil then
 		return 0
 	end
 	local spawned = 0
@@ -774,6 +911,18 @@ end
 
 local function update(dt: number)
 	if state ~= "Running" then
+		return
+	end
+	if heldUntil then
+		if time() >= heldUntil then
+			heldUntil = nil
+			setStatus(MissionService.LINK_LOST, nil)
+			if #squad == 0 then
+				conclude()
+			else
+				finish("Wiped")
+			end
+		end
 		return
 	end
 	if pausedUntil then
@@ -851,7 +1000,24 @@ function MissionService.Start()
 	DeployService.setRespawnPolicy(mayRespawn)
 	Net.ReportChoice.On(onChoice)
 	RunService.Heartbeat:Connect(update)
-	Players.PlayerRemoving:Connect(MissionService.leave)
+	Players.PlayerRemoving:Connect(function(player: Player)
+		MissionService.leave(player, true)
+	end)
+	-- Back in the server with a place kept: tell them where to go.
+	Players.PlayerAdded:Connect(function(player: Player)
+		if places[player.UserId] == nil then
+			return
+		end
+		if player.Character == nil then
+			player.CharacterAdded:Wait()
+		end
+		if places[player.UserId] and state == "Running" then
+			Net.MissionLine.Fire(
+				player,
+				{ Prefix = "SYS", Text = "MISIÓN EN CURSO · DESPLIEGA PARA VOLVER", Alarm = true }
+			)
+		end
+	end)
 end
 
 return MissionService

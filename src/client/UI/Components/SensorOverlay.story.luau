@@ -24,7 +24,7 @@ local function Story(props: { reduced: boolean })
 			shield = 0.3,
 			aimed = true,
 			name = "HOSTIL-03",
-			track = "TRK-003 · 142 ST",
+			track = "TRK-003 · 40 m",
 		},
 		{
 			x = 640,

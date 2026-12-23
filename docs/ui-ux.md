@@ -174,12 +174,14 @@ El HUD es lo que "ve" un sistema de visión por computadora barato y remendado, 
 | Neill Blomkamp (Halo: Landfall, Distrito 9, Elysium, Chappie) | Tecnología utilitaria y sucia, interfaces de pocos colores y texto monoespaciado, señales de equipo militar y de fábrica | Logos, nombres o diseños de sus películas |
 | Códigos de barras y AprilTags | Marcadores fiduciales y códigos como identidad de objetos | Códigos que no se puedan leer como ID del juego |
 
+**Distancias en metros** (RAccess17, 23 de diciembre de 2026): todo lo que lee el jugador, en el HUD y en el Hangar, va en metros con la escala de Roblox, 1 stud = 0,28 m (`Format.meters`). Un Armazón Medio mide 6,7 m. Los datos, las reglas y estas specs siguen en studs.
+
 **Elementos y qué dato representan**
 
 | Elemento | Qué muestra | Implementación en Roblox |
 | --- | --- | --- |
 | Caja delimitadora | Cada Armazón o dron enemigo con línea de visión, con esquineras (la forma firma) | Se proyectan las esquinas de `GetBoundingBox()` con `Camera:WorldToViewportPoint` cada fotograma, con un máximo de 8 cajas |
-| Etiqueta de clase | Solo en el objetivo apuntado, en una etiqueta compacta: el nombre de usuario del enemigo ("KRAKEN\_88"), debajo su ID de seguimiento y la distancia ("TRK-014 · 142 m"), y las barras de escudo e Integridad sin porcentaje | Texto en `tEtiqueta` sobre un bloque sólido; el ID de seguimiento sale del ID de la entidad |
+| Etiqueta de clase | Solo en el objetivo apuntado, en una etiqueta compacta: el nombre de usuario del enemigo ("KRAKEN\_88"), debajo su ID de seguimiento y la distancia ("TRK-014 · 40 m"), y las barras de escudo e Integridad sin porcentaje | Texto en `tEtiqueta` sobre un bloque sólido; el ID de seguimiento sale del ID de la entidad |
 | Confianza | Solo aparece si llevas algo con fijación de blanco (en el MVP, los Microcohetes guiados): un número de 0,00 a 1,00 que muestra el progreso real de la fijación; en 1,00 el blanco está fijado | Sin arma de fijación no se dibuja: un número decorativo es ruido |
 | Máscara de segmentación | La zona del enemigo que golpeaste se tiñe un instante, sin número de daño (RAccess17 lo quitó). El multiplicador de zona se sigue aplicando. Con armas instantáneas el tinte sale en cuanto el disparo toca la zona en pantalla, solo como imagen; el daño y el marcador esperan al servidor. Con proyectiles, la zona la confirma el servidor | Instancia `Highlight` sobre la parte. Roblox limita los Highlight simultáneos, así que se usan solo de forma breve |
 | Blobs | Señales fuera de la vista: solo dirección en PvP; en PvE, enemigos a menos de 100 studs | Manchas difusas en el borde de la pantalla, sin distancia ni silueta en PvP (reglas abajo) |
@@ -195,7 +197,7 @@ El HUD es lo que "ve" un sistema de visión por computadora barato y remendado, 
 | Cajas delimitadoras | Solo con línea de visión | Solo con línea de visión |
 | Daño recibido | Blob de dirección en el borde, 3 s | Igual |
 | Disparos a menos de 60 studs | Blob de dirección, 1,5 s | Igual |
-| Enemigos cercanos sin línea de visión | Nada | Blob a través de paredes a menos de 100 studs |
+| Enemigos cercanos sin línea de visión | Nada | Blob a través de paredes a menos de 100 studs; con 3 enemigos o menos, a cualquier distancia y también en el minimapa |
 | Marca de equipo | Fija la última posición vista durante 5 s | Sigue al objetivo |
 | Objetivo de alto valor | Pulso de última posición cada 3 s, enviado por el servidor | No aplica |
 | Pulso de escaneo | Revela a través de paredes en 120 studs durante 3 s | Igual |
@@ -218,7 +220,7 @@ En PvP nada sigue a un rival a través de paredes de forma continua. El cliente 
 | Pantalla | Contenido |
 | --- | --- |
 | Marcador (pantalla aparte, arriba al centro) | Puntos por equipo y tiempo |
-| AUX-1 (pantalla aparte, esquina superior izquierda) | Minimapa a 100 m, con el norte arriba y el cono de visión. Aliados en azul; enemigos solo mientras están detectados (en PvP, nada continuo a través de paredes); el HVT lleva un anillo rojo |
+| AUX-1 (pantalla aparte, esquina superior izquierda) | Minimapa a 50 m (180 studs), con el norte arriba y el cono de visión. Aliados en azul; enemigos solo mientras están detectados (en PvP, nada continuo a través de paredes); el HVT lleva un anillo rojo |
 | Panel de Integridad (monitor principal) | Silueta del Armazón que se vacía al perder Integridad y parpadea en la zona golpeada |
 | Monitor principal, al mantener Tab o View | Tabla completa: jugadores, bajas, racha y Puntos de Liga |
 
@@ -256,7 +258,7 @@ La base es un servidor común con 6 bahías de hangar y la meta es pasar menos d
 | HUD de base | Siempre a pie | Créd. e Isótopos arriba a la izquierda, con la racha de combate al lado; Rango de Operador; próximo plano por conseguir a la derecha | Número de bahía estarcido en pantalla y en el suelo, por ejemplo "BAHÍA 03" |
 | Avisos de interacción | Al acercarse a una estación | ProximityPrompt con estilo propio (Style = Custom) | Etiqueta de inventario con código de estación, por ejemplo "HGR-03 · HANGAR" |
 | Hangar | Consola de tu bahía, frente a tu Armazón | Une Taller y Hangar en una pantalla (RAccess17, 21 de diciembre de 2026). El Armazón entero al centro, sin nada delante y con la pieza elegida puesta de verdad, la tengas o no. A la izquierda, las ranuras y la pintura; a la derecha, las piezas de la ranura, la comparación de estadísticas, la Capacidad de Reactor siempre visible y un solo botón: FABRICAR o MONTAR. Abajo, las configuraciones | La pieza de la ranura elegida lleva el borde marcado y una línea hasta su botón; la que está bajo el puntero, en el modelo o en la lista, se rellena en lugar de ese borde y se ve aunque otra pieza la tape, y un clic en el modelo la elige (RAccess17, 21 de diciembre de 2026). "FABRICAR" se mantiene pulsado 0,6 s en vez de abrir un modal de confirmación |
-| Campo de tiro | Cartel CDT-01 del patio | Dianas que muestran daño por segundo y dispersión de la build actual | Números en Roboto Mono, sin colores de rareza |
+| Campo de tiro | Cartel CDT-01 del patio | Tres Armazones como dianas, que muestran daño por segundo y dispersión de la build actual | Números en Roboto Mono, sin colores de rareza |
 | Panel de zona | Tecla G, cruceta abajo o el botón superior en táctil, dentro del Armazón en la Arena o la sala de pruebas | Tema de cabina, a la izquierda, sin tapar el combate. Contenido en [PvE y PvP](pve-pvp.md#bots-y-zonas-de-prueba) | Lo activo se marca con borde naranja de 3 px |
 | Despliegue | Plataforma o menú global | Tarjetas de misión por nivel de amenaza (I, II, III) con pago, oleadas y planos posibles, en una franja abajo; con un escuadrón abierto o una misión en curso, el botón pasa a UNIRSE; partidas PvP | Al confirmar, la lista de comprobación de sistemas aparece en el registro y se puede saltar |
 | Bahías de otros | Al acercarse a otra bahía | Placa con el nombre del Operador y su Armazón; opción "Inspeccionar build" (propuesta) | Hace visible el pilar "tu mecha es tu firma" en el servidor común |

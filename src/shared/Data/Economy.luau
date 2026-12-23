@@ -41,7 +41,7 @@ Economy.DUPLICATE_ISOTOPES = 5
 -- Each hostile Frame the squad brings down gives everyone who took part this chance of Isotopes, won
 -- or lost.
 Economy.ELITE_CHANCE = 0.2
-Economy.ELITE_ISOTOPES = 1
+Economy.ELITE_ISOTOPES = 3 -- RAccess17, 2026-12-23
 
 -- An Operator's first mission (RAccess17, 2026-12-21): won or lost, taking part in it gives this
 -- blueprint and tops the Credits up to what it costs, so the first part is made by minute 10.

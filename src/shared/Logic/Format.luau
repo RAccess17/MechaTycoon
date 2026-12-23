@@ -25,4 +25,12 @@ function Format.thousands(value: number): string
 	return (string.gsub(formatted, "^%.", ""))
 end
 
+-- Roblox's own scale (RAccess17, 2026-12-23). Only what the player reads is in meters: the data and the
+-- rules stay in studs.
+Format.METERS_PER_STUD = 0.28
+
+function Format.meters(studs: number): number
+	return studs * Format.METERS_PER_STUD
+end
+
 return Format

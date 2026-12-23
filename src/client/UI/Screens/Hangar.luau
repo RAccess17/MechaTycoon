@@ -307,6 +307,9 @@ local function slotBody(props: Props, slot: string, partId: string, choose: (str
 	local function stat(name: string, old: number, value: number, lowerIsBetter: boolean, unit: string)
 		rows[name] = comparison(nextOrder(), name, old, value, lowerIsBetter, unit)
 	end
+	local function length(name: string, old: number, value: number)
+		stat(name, Format.meters(old), Format.meters(value), false, " m")
+	end
 	-- A weapon compares with the one mounted now.
 	local mounted, weapon = Weapons[now.Weapon], Weapons[partId]
 	if mounted and weapon then
@@ -322,7 +325,7 @@ local function slotBody(props: Props, slot: string, partId: string, choose: (str
 		)
 		stat("CADENCIA", mounted.fireRate, weapon.fireRate, false, " /s")
 		stat("CARGADOR", mounted.magazine, weapon.magazine, false, "")
-		stat("RADIO DE EXPLOSIÓN", blast(mounted), blast(weapon), false, " st")
+		length("RADIO DE EXPLOSIÓN", blast(mounted), blast(weapon))
 		if mounted.spin or weapon.spin then
 			local function windup(of: Weapons.Weapon): number
 				return if of.spin then of.spin.up else 0
@@ -355,16 +358,16 @@ local function slotBody(props: Props, slot: string, partId: string, choose: (str
 			a, b = both(function(s)
 				return s.projectile.rocket.radius
 			end)
-			stat("RADIO DE EXPLOSIÓN", a, b, false, " st")
+			length("RADIO DE EXPLOSIÓN", a, b)
 			a, b = both(function(s)
 				local arc = s.projectile.arc
 				return if arc then arc.reach else s.projectile.range
 			end)
-			stat("ALCANCE", a, b, false, " st")
+			length("ALCANCE", a, b)
 		end
 		if worn.repulse and shown.repulse then
-			stat("ALCANCE", worn.repulse.range, shown.repulse.range, false, " st")
-			stat("EMPUJE", worn.repulse.push.distance, shown.repulse.push.distance, false, " st")
+			length("ALCANCE", worn.repulse.range, shown.repulse.range)
+			length("EMPUJE", worn.repulse.push.distance, shown.repulse.push.distance)
 		end
 	end
 	local oldChassis, newChassis = MechaParts[now.Chassis], MechaParts[new.Chassis]
@@ -385,8 +388,8 @@ local function slotBody(props: Props, slot: string, partId: string, choose: (str
 			stat("RECARGA DEL TÁCTICO", tactical.cooldown * a, tactical.cooldown * b, true, " s")
 			stat("RECARGA DEL HOMBRO", shoulder.cooldown * a, shoulder.cooldown * b, true, " s")
 		end
-		stat("VELOCIDAD", old.walkSpeed, moved.walkSpeed, false, " st/s")
-		stat("CARRERA", old.runSpeed, moved.runSpeed, false, " st/s")
+		stat("VELOCIDAD", Format.meters(old.walkSpeed), Format.meters(moved.walkSpeed), false, " m/s")
+		stat("CARRERA", Format.meters(old.runSpeed), Format.meters(moved.runSpeed), false, " m/s")
 		stat("CARGAS DE DASH", old.dashCharges, moved.dashCharges, false, "")
 		stat("RECARGA DE DASH", old.dashRecharge, moved.dashRecharge, true, " s")
 		local class = newChassis.chassisClass

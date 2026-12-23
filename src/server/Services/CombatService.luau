@@ -1181,6 +1181,24 @@ function CombatService.hullOf(root: BasePart): number
 	return hull
 end
 
+-- How much of its hull a pilot's Frame has left, 0 to 1. Whole without one, or down and about to drop in.
+function CombatService.hullShare(pilot: Pilot): number
+	local root = rootOf(pilot)
+	local hull = pilot:GetAttribute(INTEGRITY)
+	if root == nil or type(hull) ~= "number" or hull <= 0 then
+		return 1
+	end
+	return math.clamp(hull / CombatService.hullOf(root), 0, 1)
+end
+
+-- Leaves a Frame that just deployed with `share` of its hull.
+function CombatService.wound(pilot: Pilot, share: number)
+	local root = rootOf(pilot)
+	if root and type(pilot:GetAttribute(INTEGRITY)) == "number" then
+		pilot:SetAttribute(INTEGRITY, math.max(1, CombatService.hullOf(root) * share))
+	end
+end
+
 -- Changes a deployed Frame's mission Modules (ModuleService). What they add to its Integrity and its
 -- magazine it gets at once.
 function CombatService.setModules(pilot: Pilot, modules: string)

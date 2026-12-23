@@ -12,7 +12,7 @@ export type Box = {
 	shield: number?, -- 0 to 1; nil for what has none
 	aimed: boolean, -- the crosshair is on it
 	name: string,
-	track: string, -- "TRK-014 · 142 ST"
+	track: string, -- "TRK-014 · 40 m"
 }
 export type Ally = { x: number, y: number, name: string }
 export type Smudge = { x: number, y: number, turn: number, strength: number }

@@ -40,21 +40,21 @@ test("the shield never comes back at once", function()
 	equal(Modules.shieldDelay(5, Modules.effects(Systems.NONE, { "response" })), 3)
 end)
 
-test("three different ones are offered, the salvo only to a Shoulder that has one", function()
+test("three different ones are offered, the salvo only to a Shoulder that launches something", function()
 	local at = 0
 	local function roll(): number
 		at = (at + 0.37) % 1
 		return at
 	end
 	for _ = 1, 200 do
-		local options = Modules.offer(1, roll)
+		local options = Modules.offer(false, roll)
 		equal(#options, 3)
 		equal(options[1] ~= options[2] and options[2] ~= options[3] and options[1] ~= options[3], true)
 		equal(table.find(options, "salvo"), nil)
 	end
 	local seen = false
 	for _ = 1, 200 do
-		seen = seen or table.find(Modules.offer(6, roll), "salvo") ~= nil
+		seen = seen or table.find(Modules.offer(true, roll), "salvo") ~= nil
 	end
 	equal(seen, true)
 end)

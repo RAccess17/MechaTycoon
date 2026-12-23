@@ -13,7 +13,7 @@ Specs de diseño aprobadas por RAccess17 en diciembre de 2026. Están en españo
 | [ui-ux.md](ui-ux.md) | Señales genéricas prohibidas, tokens, HUD de cabina, pantallas, multiplataforma, componentes | HUD y pantallas |
 | [arquitectura-tecnica.md](arquitectura-tecnica.md) | Places, Server Authority, código, red, datos, pruebas, flujo Rojo + MCP | Código y datos |
 | [fases.md](fases.md) | Tareas y criterios de salida por fase | Orden de trabajo |
-| [decisiones-noche-fase1.md](decisiones-noche-fase1.md) | Lo que Claude decidió solo al cerrar la Fase 1, por revisar con RAccess17 | Pendientes de aprobar |
+| [decisiones-noche-fase1.md](decisiones-noche-fase1.md) | Lo que Claude decidió solo en la Fase 1 y sigue sin aprobar: la dificultad | Pendientes de aprobar |
 | [consolidacion.md](consolidacion.md) | Contradicciones entre specs y cómo se resolvieron | Precedencia |
 | [mockups/hud-cabina.html](mockups/hud-cabina.html) | Mock-up final del HUD de cabina (PC, PvP) | Referencia visual |
 

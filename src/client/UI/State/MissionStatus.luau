@@ -16,6 +16,7 @@ export type Status = {
 	relay: number,
 	relayMax: number,
 	deadline: number, -- Workspace:GetServerTimeNow() a countdown ends, 0 if none
+	linkLost: boolean, -- on hold for whoever lost the connection
 	respawns: number?,
 	out: boolean, -- destroyed with no respawns left: watching until the end
 	result: string?, -- "Held" | "Fell" | "Wiped"

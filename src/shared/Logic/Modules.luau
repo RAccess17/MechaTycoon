@@ -87,11 +87,12 @@ function Modules.shieldDelay(base: number, effects: Effects): number
 end
 
 -- Up to OPTIONS different Modules that do something for this build. `roll` returns a number from 0 to
--- 1. `salvoCount`: the projectiles its Shoulder launches at once; one more of a single shot is nothing.
-function Modules.offer(salvoCount: number, roll: () -> number): { string }
+-- 1. `hasSalvo`: its Shoulder launches something, be it a single shot: broken builds are the point, and
+-- the higher threats answer for them (RAccess17, 2026-12-23).
+function Modules.offer(hasSalvo: boolean, roll: () -> number): { string }
 	local pool: { string } = {}
 	for id, module in ModuleData.LIST do
-		if module.salvo == nil or salvoCount > 1 then
+		if module.salvo == nil or hasSalvo then
 			table.insert(pool, id)
 		end
 	end
