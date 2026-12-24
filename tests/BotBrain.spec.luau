@@ -1,6 +1,7 @@
 --!strict
 local BotBrain = require("../src/shared/Logic/BotBrain")
 local Bots = require("../src/shared/Data/Bots")
+local MeleeData = require("../src/shared/Data/Melee")
 local TestKit = require("./TestKit")
 
 local test, equal = TestKit.test, TestKit.equal
@@ -38,7 +39,7 @@ end
 local function idle(hands: BotBrain.Hands): boolean
 	return hands.moveX == 0
 		and hands.moveY == 0
-		and not (hands.run or hands.dash or hands.fire or hands.tactical or hands.shoulder)
+		and not (hands.run or hands.dash or hands.fire or hands.tactical or hands.shoulder or hands.melee)
 end
 
 test("a still bot does nothing at all", function()
@@ -222,6 +223,63 @@ test("its Shoulder waits at first and between uses", function()
 		end
 	end
 	equal(uses >= 3 and uses <= 8, true, `{uses} in a minute`)
+end)
+
+-- Blows in a minute at a rival `distance` studs away.
+local function blows(mode: BotBrain.Mode, level: number, over: { [string]: any }): (number, number)
+	local memory = BotBrain.new()
+	local count, last, shortest = 0, -math.huge, math.huge
+	for index = 1, 600 do
+		if BotBrain.think(mode, memory, sense(over), 0.1, half, level).melee then
+			count += 1
+			shortest = math.min(shortest, index * 0.1 - last)
+			last = index * 0.1
+		end
+	end
+	return count, shortest
+end
+
+test("a fighting bot strikes whoever stays close, more the better it is, and never without a rest", function()
+	local close = { distance = 28, tacticalReady = false, shoulderReady = false }
+	local last = 0
+	for level, skill in Bots.SKILL do
+		local count, shortest = blows("Fight", level, close)
+		equal(count > last, true, `level {level}: {count} a minute`)
+		equal(shortest >= skill.blow * (1 - Bots.FIGHT.blowVary), true, `level {level}: {shortest} s apart`)
+		last = count
+	end
+end)
+
+test("it strikes nobody out of its reach, off its aim, unseen or before its reaction, nor the Relay", function()
+	for name, over in
+		{
+			far = { distance = Bots.FIGHT.blowReach + 1 },
+			aside = { off = math.rad(40) },
+			unseen = { visible = false },
+			early = { reacted = false },
+			relay = { object = true },
+			cloaked = { cloaked = true },
+		} :: { [string]: { [string]: any } }
+	do
+		local all: { [string]: any } = { distance = 28, tacticalReady = false, shoulderReady = false }
+		for key, value in over do
+			all[key] = value
+		end
+		equal((blows("Fight", BEST, all)), 0, name)
+	end
+end)
+
+test("its reach is one the blow of every chassis covers", function()
+	for class, blow in MeleeData.BLOWS do
+		equal(Bots.FIGHT.blowReach <= blow.lunge + MeleeData.REACH, true, class)
+	end
+end)
+
+test("a brawling bot walks up and strikes, and does nothing else", function()
+	local hands = BotBrain.think("Brawl", BotBrain.new(), sense({ distance = 90 }), 0.1, half)
+	equal(hands.moveY, 1)
+	equal(hands.fire or hands.dash or hands.tactical or hands.shoulder or hands.melee, false)
+	equal((blows("Brawl", 1, { distance = 20 })) >= 10, true)
 end)
 
 TestKit.finish()

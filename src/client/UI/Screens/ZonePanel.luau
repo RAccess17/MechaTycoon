@@ -50,6 +50,7 @@ local MODES: { [string]: string } = {
 	Strafe = "LADO A LADO",
 	Shoot = "QUIETO Y DISPARA",
 	Guard = "USA EL TÁCTICO",
+	Brawl = "GOLPEA",
 	Fight = "COMBATE",
 }
 

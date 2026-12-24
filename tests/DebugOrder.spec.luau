@@ -62,7 +62,7 @@ test("every part and mode it names is a real one", function()
 			equal(MechaParts[id] ~= nil and MechaParts[id].slot == slot, true, name)
 		end
 	end
-	for _, name in { "quieto", "lado", "dispara", "guardia", "combate" } do
+	for _, name in { "quieto", "lado", "dispara", "guardia", "golpea", "combate" } do
 		equal(table.find(BotBrain.MODES, read(`modo {name}`).mode :: any) ~= nil, true, name)
 	end
 end)

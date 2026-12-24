@@ -239,7 +239,7 @@ Pedido por RAccess17 el 23 de diciembre de 2026. Todo Armazón golpea con el pu�
 - También golpea drones y torretas. A los drones los aparta.
 - El Escudo de Energía para el golpe: absorbe el daño y deja el empuje en la mitad.
 - Golpear rompe el Camuflaje.
-- Los bots y el mecha hostil no lo usan por ahora.
+- Los bots y el mecha hostil también lo usan (RAccess17, 24 de diciembre de 2026), sin enganche: golpean hacia donde miran. Cada cuánto, en [PvE y PvP](pve-pvp.md).
 
 **Registro de impactos** (`MeleeService`, `MeleeController`). Reglas tomadas de cómo lo resuelven otros juegos de acción en línea:
 
