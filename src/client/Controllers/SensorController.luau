@@ -1,7 +1,7 @@
 --!strict
 -- The Frame's sensors (docs/ui-ux.md, "Lenguaje del HUD: visión de máquina"): each frame works out
--- which enemies are in sight and where they fall on the screen, what is close out of view, the squad
--- and the map around, for the HUD to draw (UI/State/SensorState). It only uses what the server already
+-- which enemies are in sight and where they fall on the screen, who aims at this pilot, the squad and the map
+-- around, for the HUD to draw (UI/State/SensorState). It only uses what the server already
 -- sent; Logic/Sensors keeps to what may be shown, and a camouflaged Frame shows nowhere.
 
 local CollectionService = game:GetService("CollectionService")
@@ -16,12 +16,14 @@ local FrameBudget = require(script.Parent.Parent.FrameBudget)
 local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
 local Frames = require(ReplicatedStorage.Shared.Frames)
 local Missions = require(ReplicatedStorage.Shared.Data.Missions)
+local Net = require(ReplicatedStorage.Shared.Net.Client)
 local Pilots = require(ReplicatedStorage.Shared.Pilots)
 local SensorState = require(script.Parent.Parent.UI.State.SensorState)
 local Sensors = require(ReplicatedStorage.Shared.Logic.Sensors)
 local SettingsState = require(script.Parent.Parent.UI.State.SettingsState)
 local ShotGroups = require(ReplicatedStorage.Shared.Simulation.ShotGroups)
 local Teams = require(ReplicatedStorage.Shared.Teams)
+local WarningState = require(script.Parent.Parent.UI.State.WarningState)
 
 local SensorController = {}
 
@@ -35,6 +37,7 @@ local NAMES: { [string]: string } = { Drone = "DRON", Turret = "TORRETA" }
 local MIN_HALF = 7 -- pixels
 local REDUCED_BOXES = 4 -- with the HUD's density reduced, or on a small screen
 local SMALL_SCREEN = 500 -- pixels of height
+local GLINT = 0.09 -- of the screen's height: a glint is as plain from any distance
 
 type Track = {
 	contact: Sensors.Contact,
@@ -45,6 +48,7 @@ type Track = {
 	shield: number?,
 	name: string,
 	id: number,
+	pilot: Pilots.Pilot?, -- of a Frame
 	lookIn: number, -- seconds until its line of sight is checked again
 }
 
@@ -90,7 +94,8 @@ local function clearAll()
 	table.clear(tracks)
 	table.clear(SensorState.boxes)
 	table.clear(SensorState.allies)
-	table.clear(SensorState.smudges)
+	table.clear(SensorState.threats)
+	table.clear(SensorState.glints)
 	table.clear(SensorState.dots)
 end
 
@@ -102,6 +107,37 @@ local function addDot(at: Vector3, from: Vector3, kind: any, hold: boolean?)
 	local x, y = Sensors.onMap(at.X - from.X, at.Z - from.Z, hold)
 	if x and y and #SensorState.dots < SensorState.MAX_DOTS then
 		table.insert(SensorState.dots, { x = x, y = y, kind = kind })
+	end
+end
+
+-- Whoever aims at this pilot (WarningState): on the edge if out of the view, and a sniper's glint if in it.
+local function warn(camera: Camera, view: Vector2)
+	local now = os.clock()
+	for key, warning in WarningState.list do
+		local frame = Frames.of(warning.source :: any)
+		local body = frame and frame.PrimaryPart
+		if body == nil or warning.source.Parent == nil or warning.source:GetAttribute(Destruction.DOWN) == true then
+			WarningState.list[key] = nil
+			continue
+		end
+		local at = Frames.chest(body)
+		local point, onScreen = camera:WorldToViewportPoint(at)
+		if not onScreen then
+			if #SensorState.threats < SensorState.MAX_THREATS then
+				local toward = camera.CFrame:PointToObjectSpace(at)
+				-- Straight behind there is no side: it goes to the bottom.
+				local x, y, turn = Sensors.edge(toward.X, -toward.Y + math.max(toward.Z, 0) * 0.3, view.X, view.Y)
+				table.insert(SensorState.threats, {
+					x = x,
+					y = y,
+					turn = turn,
+					lit = Sensors.blink(now - warning.since, warning.locked),
+				})
+			end
+		elseif warning.kind == "Scope" and #SensorState.glints < SensorState.MAX_GLINTS then
+			local flicker = 0.85 + 0.15 * math.sin(now * 23)
+			table.insert(SensorState.glints, { x = point.X, y = point.Y, size = view.Y * GLINT * flicker })
+		end
 	end
 end
 
@@ -117,7 +153,8 @@ local function update(dt: number)
 	end
 	table.clear(SensorState.boxes)
 	table.clear(SensorState.allies)
-	table.clear(SensorState.smudges)
+	table.clear(SensorState.threats)
+	table.clear(SensorState.glints)
 	table.clear(SensorState.dots)
 	local eye = camera.CFrame.Position
 	local view = camera.ViewportSize
@@ -149,6 +186,7 @@ local function update(dt: number)
 		local entry = track(pilot, chest, eye, dt, true, isPlayer, FRAME_HALF, name, math.abs(Pilots.id(pilot)) % 1000)
 		local shieldMax, hullMax = FrameSimulation.integrityOf(body)
 		entry.middle = body.Position
+		entry.pilot = pilot
 		entry.hull = share(pilot:GetAttribute("Integrity"), hullMax)
 		entry.shield = share(pilot:GetAttribute("Shield"), shieldMax)
 	end
@@ -196,6 +234,7 @@ local function update(dt: number)
 			hull = entry.hull,
 			shield = entry.shield,
 			aimed = false,
+			hostile = entry.pilot ~= nil and WarningState.list[`Lock{Pilots.id(entry.pilot)}`] ~= nil,
 			name = entry.name,
 			track = string.format("TRK-%03d · %.0f m", entry.id, Format.meters(entry.contact.distance)),
 		}
@@ -217,21 +256,8 @@ local function update(dt: number)
 		if entry.contact.visible or through then
 			addDot(entry.at, root.Position, if entry.contact.frame then "Elite" else "Enemy", few)
 		end
-		if through and not reduced and #SensorState.smudges < SensorState.MAX_SMUDGES then
-			local _, onScreen = camera:WorldToViewportPoint(entry.at)
-			if not onScreen then
-				local toward = camera.CFrame:PointToObjectSpace(entry.at)
-				-- Straight behind there is no side: it goes to the bottom.
-				local x, y, turn = Sensors.edge(toward.X, -toward.Y + math.max(toward.Z, 0) * 0.3, view.X, view.Y)
-				table.insert(SensorState.smudges, {
-					x = x,
-					y = y,
-					turn = turn,
-					strength = 1 - math.min(entry.contact.distance / Sensors.NEAR, 1) * 0.6,
-				})
-			end
-		end
 	end
+	warn(camera, view)
 
 	local arena = Workspace:FindFirstChild(Missions.ARENA)
 	local relay = arena and arena:FindFirstChild(Missions.RELAY)
@@ -250,6 +276,22 @@ end
 function SensorController.Init() end
 
 function SensorController.Start()
+	Net.Warning.On(function(value: { Source: Instance?, Kind: "Lock" | "Scope", Level: "None" | "Locking" | "Locked" })
+		local source = value.Source
+		if source == nil then
+			return
+		end
+		local key = `{value.Kind}{Pilots.id(source :: any)}`
+		local last = WarningState.list[key]
+		WarningState.list[key] = if value.Level == "None"
+			then nil
+			else {
+				source = source,
+				kind = value.Kind,
+				locked = value.Level == "Locked",
+				since = if last then last.since else os.clock(),
+			}
+	end)
 	RunService:BindToRenderStep("Sensors", Enum.RenderPriority.Camera.Value + 7, FrameBudget.wrap("Sensors", update))
 end
 

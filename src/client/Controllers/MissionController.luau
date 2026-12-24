@@ -10,7 +10,6 @@ local RunService = game:GetService("RunService")
 local CockpitController = require(script.Parent.CockpitController)
 local CombatFeedback = require(script.Parent.Parent.UI.State.CombatFeedback)
 local FrameBudget = require(script.Parent.Parent.FrameBudget)
-local Frames = require(ReplicatedStorage.Shared.Frames)
 local HitZones = require(ReplicatedStorage.Shared.Data.HitZones)
 local MissionStatus = require(script.Parent.Parent.UI.State.MissionStatus)
 local Net = require(ReplicatedStorage.Shared.Net.Client)
@@ -19,7 +18,6 @@ local RocketController = require(script.Parent.RocketController)
 local MissionController = {}
 
 local player = Players.LocalPlayer
-local ENEMY_SOURCE = 0 -- damage marks from enemies share one source (CombatFeedback.addDamage)
 
 local function number(instance: Instance, name: string): number
 	local value = instance:GetAttribute(name)
@@ -54,15 +52,7 @@ end
 
 local function onStrike(value: { Zone: HitZones.Zone, Damage: number, From: Vector3 })
 	CombatFeedback.markZone(value.Zone)
-	CockpitController.strike(value.Damage, false)
-	local frame = Frames.of(player)
-	local root = frame and frame.PrimaryPart
-	if root then
-		local flat = Vector3.new(value.From.X - root.Position.X, 0, value.From.Z - root.Position.Z)
-		if flat.Magnitude > 1e-3 then
-			CombatFeedback.addDamage(ENEMY_SOURCE, flat.Unit.X, flat.Unit.Z)
-		end
-	end
+	CockpitController.strike(value.Damage, false, value.From)
 end
 
 function MissionController.Init() end

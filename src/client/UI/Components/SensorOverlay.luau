@@ -1,8 +1,9 @@
 --!strict
 -- What the sensors draw over the view (docs/ui-ux.md, "Elementos y qué dato representan"): corners
 -- around each enemy in sight with a thin bar of its hull, the name, the track and both bars on the one
--- aimed at, a chevron over each ally, and a glow at the edge toward what is close out of view. All of
--- it reads UI/State/SensorState on every frame (Hooks/usePainter); nothing here is decided.
+-- aimed at and a chevron over each ally. Nothing gives away an enemy out of the view but one who aims at
+-- this pilot (WarningService): a red mark on the edge toward them, blinking while they lock on; in the view, their
+-- corners turn red, and a sniper's scope glints. All of it reads UI/State/SensorState on every frame (Hooks/usePainter); nothing here is decided.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -22,15 +23,17 @@ export type Props = {
 local CORNER = 10
 local LINE = 2
 local BAR = 3
-local SMUDGE = Vector2.new(220, 36)
+local THREAT = Vector2.new(260, 14)
+local GLINT_RAYS = { Across = UDim2.new(1, 0, 0, 3), Down = UDim2.new(0, 3, 1, 0) } :: { [string]: UDim2 }
 
-local function corners(tone: Color3): { [string]: any }
+local function corners(tone: Color3, ref: (part: string) -> any): { [string]: any }
 	local parts: { [string]: any } = {}
 	for index, corner in { Vector2.zero, Vector2.xAxis, Vector2.yAxis, Vector2.one } do
 		for name, size in
 			{ Across = UDim2.fromOffset(CORNER, LINE), Down = UDim2.fromOffset(LINE, CORNER) } :: { [string]: UDim2 }
 		do
 			parts[name .. index] = e("Frame", {
+				ref = ref(name .. index),
 				AnchorPoint = corner,
 				Position = UDim2.fromScale(corner.X, corner.Y),
 				Size = size,
@@ -69,7 +72,9 @@ local function names(prefix: string, count: number): { string }
 end
 local BOXES = names("Box", SensorState.MAX_BOXES)
 local ALLIES = names("Ally", SensorState.MAX_ALLIES)
-local SMUDGES = names("Smudge", SensorState.MAX_SMUDGES)
+local THREATS = names("Threat", SensorState.MAX_THREATS)
+local GLINTS = names("Glint", SensorState.MAX_GLINTS)
+local CORNERS = { "Across1", "Across2", "Across3", "Across4", "Down1", "Down2", "Down3", "Down4" }
 
 local function paint(set: usePainter.Set, scale: number, reduced: boolean)
 	-- Whole real pixels: finer moves are not seen, and each one lays the box out again.
@@ -82,6 +87,9 @@ local function paint(set: usePainter.Set, scale: number, reduced: boolean)
 		if it then
 			set(name, "Position", at(it.x, it.y))
 			set(name, "Size", at(it.half.X * 2, it.half.Y * 2))
+			for _, corner in CORNERS do
+				set(name .. corner, "BackgroundColor3", if it.hostile then color.alarma else color.luzCabina)
+			end
 			set(name .. "Hull", "Size", UDim2.fromScale(it.hull, 1))
 			set(name .. "Shield", "Visible", it.aimed and it.shield ~= nil)
 			set(name .. "ShieldLeft", "Size", UDim2.fromScale(it.shield or 0, 1))
@@ -99,13 +107,21 @@ local function paint(set: usePainter.Set, scale: number, reduced: boolean)
 			set(name, "Text", `{it.name}\n▼`)
 		end
 	end
-	for index, name in SMUDGES do
-		local it = SensorState.smudges[index]
+	for index, name in THREATS do
+		local it = SensorState.threats[index]
 		set(name, "Visible", it ~= nil)
 		if it then
-			set(name, "BackgroundTransparency", 1 - it.strength * 0.7)
+			set(name, "BackgroundTransparency", 1 - it.lit)
 			set(name, "Position", at(it.x, it.y))
 			set(name, "Rotation", math.deg(it.turn))
+		end
+	end
+	for index, name in GLINTS do
+		local it = SensorState.glints[index]
+		set(name, "Visible", it ~= nil)
+		if it then
+			set(name, "Position", at(it.x, it.y))
+			set(name, "Size", at(it.size, it.size))
 		end
 	end
 end
@@ -113,7 +129,9 @@ end
 type Ref = (name: string) -> any
 
 local function box(ref: Ref, name: string, scale: number)
-	local parts = corners(color.luzCabina)
+	local parts = corners(color.luzCabina, function(part: string): any
+		return ref(name .. part)
+	end)
 	parts.Hull = bar(UDim2.fromOffset(0, -space.s4), BAR, color.luzCabina, nil, ref(name .. "Hull"))
 	parts.Shield = bar(
 		UDim2.fromOffset(0, -space.s4 - BAR - 1),
@@ -162,24 +180,62 @@ local function ally(ref: Ref, name: string, scale: number)
 	})
 end
 
-local function smudge(ref: Ref, name: string)
+local function threat(ref: Ref, name: string)
 	return e("Frame", {
 		ref = ref(name),
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		BackgroundColor3 = color.luzCabina,
+		BackgroundColor3 = color.alarma,
 		BorderSizePixel = 0,
-		Size = UDim2.fromOffset(SMUDGE.X, SMUDGE.Y),
+		Size = UDim2.fromOffset(THREAT.X, THREAT.Y * 2), -- half of it is off the screen
 		Visible = false,
 	}, {
 		-- Fades out along the edge, both ways.
 		Fade = e("UIGradient", {
 			Transparency = NumberSequence.new({
 				NumberSequenceKeypoint.new(0, 1),
-				NumberSequenceKeypoint.new(0.5, 0),
+				NumberSequenceKeypoint.new(0.25, 0),
+				NumberSequenceKeypoint.new(0.75, 0),
 				NumberSequenceKeypoint.new(1, 1),
 			}),
 		}),
 	})
+end
+
+-- The glint of a scope: a small cross of light, brightest in the middle.
+local function glint(ref: Ref, name: string)
+	local rays: { [string]: any } = {}
+	for part, size in GLINT_RAYS do
+		rays[part] = e("Frame", {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = size,
+			BackgroundColor3 = Color3.new(1, 1, 1),
+			BorderSizePixel = 0,
+		}, {
+			Fade = e("UIGradient", {
+				Rotation = if part == "Down" then 90 else 0,
+				Transparency = NumberSequence.new({
+					NumberSequenceKeypoint.new(0, 1),
+					NumberSequenceKeypoint.new(0.5, 0),
+					NumberSequenceKeypoint.new(1, 1),
+				}),
+			}),
+		})
+	end
+	rays.Core = e("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromScale(0.16, 0.16),
+		Rotation = 45,
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		BorderSizePixel = 0,
+	})
+	return e("Frame", {
+		ref = ref(name),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		BackgroundTransparency = 1,
+		Visible = false,
+	}, rays)
 end
 
 local function SensorOverlay(props: Props)
@@ -194,8 +250,11 @@ local function SensorOverlay(props: Props)
 	for _, name in ALLIES do
 		children[name] = ally(ref, name, scale)
 	end
-	for _, name in SMUDGES do
-		children[name] = smudge(ref, name)
+	for _, name in THREATS do
+		children[name] = threat(ref, name)
+	end
+	for _, name in GLINTS do
+		children[name] = glint(ref, name)
 	end
 	return e("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 }, children)
 end

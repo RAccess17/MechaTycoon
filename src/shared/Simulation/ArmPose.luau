@@ -52,6 +52,7 @@ type Arm = {
 	socket: CFrame, -- the weapon point this hand holds, relative to the weapon's Montaje
 	hold: CFrame, -- the Hand relative to that point
 	slides: boolean, -- the hand may turn around the barrel at its point (a foregrip hand)
+	across: boolean, -- or around the grip itself, which lies across the weapon
 	body: { Box }, -- the torso's hitboxes the arm must stay out of, mount space
 	-- A remembering arm's swing and turn as last drawn (ArmPose.remember): they ease to each new choice.
 	lastSwing: number?,
@@ -278,14 +279,20 @@ local function readArm(arm: Model, base: CFrame, side: number): Arm?
 		socket = CFrame.identity, -- set by ArmPose.read
 		hold = CFrame.identity,
 		slides = false,
+		across = false,
 		body = {},
 		lastAt = 0,
 	}
 end
 
--- A grip turned `degrees` around the barrel where it is (WeaponPoses.Hold).
-local function turnGrip(grip: CFrame, degrees: number): CFrame
-	return CFrame.new(grip.Position) * CFrame.Angles(0, 0, math.rad(degrees)) * grip.Rotation
+-- A grip turned `degrees` where it is: around the barrel, or around itself when it lies across the
+-- weapon (WeaponPoses.Hold).
+local function turnGrip(grip: CFrame, degrees: number, across: boolean): CFrame
+	local turn = math.rad(degrees)
+	if across then
+		return grip * CFrame.Angles(0, turn, 0)
+	end
+	return CFrame.new(grip.Position) * CFrame.Angles(0, 0, turn) * grip.Rotation
 end
 
 -- Reads an assembled Frame (FrameBuilder), or nil if it is not complete.
@@ -314,9 +321,10 @@ function ArmPose.read(frame: Model): Rig?
 	-- Left hand: its Apoyo is the weapon's Agarre_Apoyo.
 	local hold = WeaponPoses.HOLDS[(root and root:GetAttribute(Attr.Weapon) or "") :: string]
 		or WeaponPoses.DEFAULT_HOLD
-	left.socket = turnGrip(montaje.CFrame:Inverse() * apoyo.CFrame, hold.turn)
+	left.socket = turnGrip(montaje.CFrame:Inverse() * apoyo.CFrame, hold.turn, hold.across)
 	left.hold = palm.CFrame:Inverse()
 	left.slides = true
+	left.across = hold.across
 	-- The torso's hitboxes (all but the arms' and the legs'), in each arm's mount space.
 	local hitbox = chassis:FindFirstChild("Hitbox")
 	if hitbox then
@@ -568,12 +576,16 @@ local function gripAt(rig: Rig, alpha: number, weaponPitch: number, fire: CFrame
 	return grip
 end
 
--- The Hand holding its point of a weapon at `grip`, turned `turn` radians around the barrel there.
+-- The Hand holding its point of a weapon at `grip`, turned `turn` radians around the barrel there, or around
+-- a grip across it.
 local function handAt(arm: Arm, grip: CFrame, turn: number): CFrame
 	local point = grip * arm.socket
 	local held = if turn == 0
 		then point
-		else CFrame.new(point.Position) * CFrame.fromAxisAngle(grip.LookVector, turn) * point.Rotation
+		else CFrame.new(point.Position) * CFrame.fromAxisAngle(
+			if arm.across then point.YVector else grip.LookVector,
+			turn
+		) * point.Rotation
 	return held * arm.hold
 end
 
@@ -710,7 +722,7 @@ function ArmPose.shiftShoulders(rig: Rig, offset: Vector3)
 	rig.shoulderShift = offset
 	rig.choices = {} -- its grips are its own now
 	local left = rig.arms.ArmL
-	left.socket = turnGrip(left.socket, rig.hold.viewTurn - rig.hold.turn)
+	left.socket = turnGrip(left.socket, rig.hold.viewTurn - rig.hold.turn, rig.hold.across)
 end
 
 -- One bone of an arm as the model is saved (the neutral pose), in chassis Root space: what the

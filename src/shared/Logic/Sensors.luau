@@ -6,13 +6,13 @@
 local Sensors = {}
 
 Sensors.NEAR = 100 -- studs: PvE enemies this close are sensed through walls
+Sensors.BLINK = 5 -- a second
 Sensors.LAST = 3 -- PvE enemies left, or fewer: all are sensed, so nobody looks for a hidden turret
 Sensors.MAP_RANGE = 180 -- studs from the center of the map to its edge
 
 export type Contact = { distance: number, visible: boolean, frame: boolean, rival: boolean }
 
--- Whether an enemy may appear as a smudge at the edge of the view or as a dot on the map without
--- being in sight: never a rival player. `last`: it is one of the few left.
+-- Whether an enemy may appear as a dot on the map without being in sight: never a rival player. `last`: it is one of the few left.
 function Sensors.throughWalls(contact: Contact, last: boolean): boolean
 	return not contact.rival and (last or contact.distance <= Sensors.NEAR)
 end
@@ -50,6 +50,15 @@ function Sensors.boxed(contacts: { Contact }, limit: number): { number }
 		table.remove(seen)
 	end
 	return seen
+end
+
+-- How lit the warning of someone aiming at the pilot is, 0 to 1, `age` seconds in: it blinks while they are still
+-- locking on and stays once they have.
+function Sensors.blink(age: number, locked: boolean): number
+	if locked then
+		return 1
+	end
+	return if age * Sensors.BLINK % 1 < 0.6 then 0.8 else 0.15
 end
 
 -- Where a point out of the view goes on the edge of a screen `width` by `height`: from its center

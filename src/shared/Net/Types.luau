@@ -150,6 +150,8 @@ local Queue: any = {
 
 export type Zone = ("Cockpit" | "Front" | "Core" | "ArmR" | "ArmL" | "Legs")
 export type RocketSource = ("Weapon" | "Shoulder")
+export type WarningKind = ("Lock" | "Scope")
+export type WarningLevel = ("None" | "Locking" | "Locked")
 export type HangarAction = ("Craft" | "Mount" | "Unmount" | "Select" | "BuySlot" | "Paint")
 export type DevAction = ("AddBot" | "ClearBots" | "Mode" | "Equip" | "Invulnerable" | "NoCooldown" | "BotsInvulnerable")
 

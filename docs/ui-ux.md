@@ -150,7 +150,9 @@ El HUD de combate es la pantalla principal de sensores de una cabina sin ventana
 
 Mock-up aprobado como final: [docs/mockups/hud-cabina.html](mockups/hud-cabina.html) (copia del canvas de diseño; ábrelo en un navegador).
 
-- **Integridad**: una sola Integridad con 6 zonas de impacto que multiplican el daño (Cabina ×1,25, Torso frontal ×1, Núcleo trasero ×1,5, cada brazo y piernas ×0,8; las explosiones ignoran zonas), según la spec de combate. Dentro del panel de Integridad, abajo a la izquierda, va la silueta del Armazón: se vacía de abajo arriba al perder Integridad y hace parpadear en rojo la zona golpeada (decisión de RAccess17). La silueta vive en el panel de Integridad, no en una pantalla aparte. La silueta dice *dónde* te golpearon; *de dónde vino* el disparo lo marca un arco rojo con flecha alrededor de la retícula, que apunta hacia la fuente y dura 3 s, junto con un blob rojo en el borde de la pantalla para la visión periférica.
+- **Integridad**: una sola Integridad con 6 zonas de impacto que multiplican el daño (Cabina ×1,25, Torso frontal ×1, Núcleo trasero ×1,5, cada brazo y piernas ×0,8; las explosiones ignoran zonas), según la spec de combate. Dentro del panel de Integridad, abajo a la izquierda, va la silueta del Armazón: se vacía de abajo arriba al perder Integridad y hace parpadear en rojo la zona golpeada (decisión de RAccess17). La silueta vive en el panel de Integridad, no en una pantalla aparte. La silueta dice *dónde* te golpearon; *de dónde vino* el disparo lo dicen dos cosas (RAccess17, 24 de diciembre de 2026, a partir de un dibujo suyo):
+  - **Un solo aro** alrededor de la retícula, partido en cuadrantes, para todo el daño. Cada dirección enciende un arco, más largo y más grueso cuanto más daño llega por ella, con un triángulo que apunta a la fuente. Dos direcciones cercanas forman un solo arco. Dura 3 s desde el último impacto y gira con la cámara (`Logic/DamageRing`, `GameFeel.DAMAGE_*`).
+  - **Una flecha 3D** bajo la retícula, hacia la dirección que más daña, también hacia arriba o hacia abajo. Solo un impacto que llega desde fuera de la vista la alarma: entonces tiene prioridad, es más grande y da estocadas hacia ese lado hasta que el piloto se gira. Si el daño llegó de frente y el piloto se da la vuelta, la flecha solo apunta. No hay brillo en el borde de la pantalla.
 - **Barras segmentadas** con marca de daño reciente que se vacía con retraso, para leer cuánto daño entró de un vistazo.
 - **Mira y dispersión** (RAccess17, 22 de diciembre de 2026): las marcas de la mira se abren hasta la dispersión real del Arma. Con una escopeta se dibuja el cono completo en cuatro arcos y, tras cada tiro, un punto por perdigón donde salió: encendido si dio, rojo si dio en un punto débil y apagado si falló o lo frenó un escudo. Se borran en 0,8 s. Los puntos salen al instante en la pantalla del tirador; el marcador de acierto sigue esperando al servidor.
 - **Correr y dash**: al correr el Arma baja y la retícula se atenúa, así el jugador ve que no puede disparar. El dash en carrera llega más lejos y deja 0,6 s de estabilización sin disparar ni usar el Táctico. Durante ese tiempo la retícula muestra un arco que se llena, y los iconos de Arma y Táctico se ven bloqueados.
@@ -184,7 +186,7 @@ El HUD es lo que "ve" un sistema de visión por computadora barato y remendado, 
 | Etiqueta de clase | Solo en el objetivo apuntado, en una etiqueta compacta: el nombre de usuario del enemigo ("KRAKEN\_88"), debajo su ID de seguimiento y la distancia ("TRK-014 · 40 m"), y las barras de escudo e Integridad sin porcentaje | Texto en `tEtiqueta` sobre un bloque sólido; el ID de seguimiento sale del ID de la entidad |
 | Confianza | Solo aparece si llevas algo con fijación de blanco (hoy ninguna pieza; los Microcohetes dejaron de ser guiados el 24 de diciembre de 2026): un número de 0,00 a 1,00 que muestra el progreso real de la fijación; en 1,00 el blanco está fijado | Sin arma de fijación no se dibuja: un número decorativo es ruido |
 | Máscara de segmentación | La zona del enemigo que golpeaste se tiñe un instante, sin número de daño (RAccess17 lo quitó). El multiplicador de zona se sigue aplicando. Con armas instantáneas el tinte sale en cuanto el disparo toca la zona en pantalla, solo como imagen; el daño y el marcador esperan al servidor. Con proyectiles, la zona la confirma el servidor | Instancia `Highlight` sobre la parte. Roblox limita los Highlight simultáneos, así que se usan solo de forma breve |
-| Blobs | Señales fuera de la vista: solo dirección en PvP; en PvE, enemigos a menos de 100 studs | Manchas difusas en el borde de la pantalla, sin distancia ni silueta en PvP (reglas abajo) |
+| Aviso de mira | Alguien fuera de la vista te está fijando o te apunta con un arma de francotirador; nadie más aparece en el borde | Marca roja en el borde de la pantalla, sin distancia ni silueta (reglas abajo) |
 | Objetivo de alto valor | Sin etiqueta grande: solo cambia a rojo (nombre y esquineras) y lleva un chip "HVT" a la derecha de la distancia, sin mostrar el nivel de racha. Si el enemigo no tiene racha, no hay chip ni rojo | Variante del componente de caja |
 | Aliados | Sin caja: un chevrón pequeño con el nombre | Así las cajas significan siempre amenaza |
 | Códigos de barras | ID de cada plano y parte en el Taller y en el Hangar | Generados desde el ID de la parte; decorativos, pero únicos |
@@ -195,9 +197,9 @@ El HUD es lo que "ve" un sistema de visión por computadora barato y remendado, 
 | Señal | PvP | PvE |
 | --- | --- | --- |
 | Cajas delimitadoras | Solo con línea de visión | Solo con línea de visión |
-| Daño recibido | Blob de dirección en el borde, 3 s | Igual |
-| Disparos a menos de 60 studs | Blob de dirección, 1,5 s | Igual |
-| Enemigos cercanos sin línea de visión | Nada | Blob a través de paredes a menos de 100 studs; con 3 enemigos o menos, a cualquier distancia y también en el minimapa |
+| Daño recibido | Aro y flecha 3D con la dirección, 3 s | Igual |
+| Alguien te apunta: está fijando o ya fijó un arma guiada, o te tiene en la mira de un arma de francotirador | Marca roja en el borde hacia él: parpadea mientras fija y queda encendida al fijar. A la vista, las esquinas de su caja en rojo o el destello de la mira (RAccess17, 24 de diciembre de 2026) | Igual |
+| Enemigos cercanos sin línea de visión | Nada | Solo en el minimapa: a menos de 100 studs, o a cualquier distancia con 3 enemigos o menos. El borde de la vista ya no los delata, para no castigar a quien flanquea (RAccess17, 24 de diciembre de 2026) |
 | Marca de equipo | Fija la última posición vista durante 5 s | Sigue al objetivo |
 | Objetivo de alto valor | Pulso de última posición cada 3 s, enviado por el servidor | No aplica |
 | Pulso de escaneo | Revela a través de paredes en 120 studs durante 3 s | Igual |
@@ -211,7 +213,7 @@ En PvP nada sigue a un rival a través de paredes de forma continua. El cliente 
 - Las cajas se simplifican con la distancia: lejos son solo cuatro puntos.
 - Ningún elemento de visión de máquina tapa la retícula ni el centro de la pantalla.
 - En `@Compacta` se reducen a la mitad el número máximo de cajas y el microtexto.
-- Un ajuste de "Densidad del HUD" (Completa, Reducida) permite apagar microtexto y blobs.
+- Un ajuste de "Densidad del HUD" (Completa, Reducida) permite apagar microtexto. El aviso de quien te apunta no se apaga.
 
 **Escudo e Integridad del enemigo.** El objetivo apuntado lleva dos barras segmentadas pegadas a su caja: escudo arriba (delgada) e Integridad abajo (gruesa, sin porcentaje). Los demás enemigos con línea de visión llevan solo una barra delgada de Integridad en el borde superior de su caja.
 

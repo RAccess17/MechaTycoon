@@ -256,9 +256,17 @@ GameFeel.GROUND_SPEED = 5
 GameFeel.PELLET_MARK_TIME = 0.8 -- seconds a shotgun's pellets stay marked on the reticle
 GameFeel.HIT_MARKER_TIME = 0.12
 GameFeel.HIT_TINT_TIME = 0.15
--- Damage taken: direction blob on the screen edge (docs/ui-ux.md, "Daño recibido": 3 s).
-GameFeel.DAMAGE_TIME = 3
-GameFeel.DAMAGE_MARKS = 4 -- at most this many directions at once; a repeat refreshes its own
+-- Damage taken (docs/ui-ux.md, "Daño recibido"; Logic/DamageRing; RAccess17, 2026-12-24): one ring around the
+-- crosshair and an arrow at its worst way. Shares are of the whole Frame, shield and hull.
+GameFeel.DAMAGE_TIME = 3 -- seconds a way stays after its last hit
+GameFeel.DAMAGE_FADE = 0.8 -- the last of them, fading
+GameFeel.DAMAGE_HALF = 1.2 -- seconds in which what came from one way counts for half
+GameFeel.DAMAGE_MERGE = 22 -- degrees: hits closer than this are the same way
+GameFeel.DAMAGE_WAYS = 5 -- at most this many at once
+GameFeel.DAMAGE_FULL = 0.25 -- the share drawn at full size
+GameFeel.DAMAGE_ARC_LEAST = 18 -- degrees the ring lights to each side of a way
+GameFeel.DAMAGE_ARC_MOST = 40
+GameFeel.DAMAGE_OUT_WEIGHT = 2.5 -- how much more a way struck from out of the view counts for the arrow
 -- Integrity panel (docs/ui-ux.md, "HUD del Armazón"): the recent-damage mark stays this long,
 -- then drains to the real value in DRAIN; the struck zone of the silhouette flashes red.
 GameFeel.INTEGRITY_TRAIL_HOLD = 0.5
@@ -283,8 +291,20 @@ GameFeel.SHOCK_FULL = 0.3
 GameFeel.SHOCK_LEAST = 0.4 -- how strong the weakest one that counts is
 GameFeel.SHOCK_WINDOW = 0.15 -- seconds
 GameFeel.SHOCK_TIME = 0.9 -- seconds until it is gone
-GameFeel.SHOCK_TRAUMA = 0.35 -- added to the camera's shake at full strength
-GameFeel.SHOCK_JOLT = 0.45 -- how far the cockpit jumps, of 10 to half the screen's height
+GameFeel.SHOCK_TRAUMA = 0.42 -- added to the camera's shake at full strength
+GameFeel.SHOCK_JOLT = 0.2 -- how far the cockpit rattles, of 10 to half the screen's height
+-- And how far the blow shoves it, the way the blow goes (RAccess17, 2026-12-24): one from the right throws it
+-- left, one from ahead back onto the pilot, one from behind forward. It swings back a little past its place.
+-- Forward it goes the least, or its outer edges would show.
+GameFeel.SHOCK_SHOVE = table.freeze({
+	across = 2.2,
+	back = 3.2,
+	forward = 0.6,
+	roll = math.rad(4.5),
+	pitchBack = math.rad(5.5),
+	pitchForward = math.rad(3),
+})
+GameFeel.SHOCK_RISE = 0.07 -- seconds
 GameFeel.SHOCK_ROLL = math.rad(1.6)
 GameFeel.SHOCK_SPARKS = 8 -- at full strength
 

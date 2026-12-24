@@ -20,6 +20,9 @@ export type Weapon = {
 	spin: Spin?, -- rotary weapons only
 	-- Shotguns only: rays thrown at once, spread evenly over the cone. `damage` is each one's.
 	pellets: number?,
+	-- Sniper weapons only (the Light's railgun, Phase 2): whoever they are held on sees their glint and is told
+	-- (WarningService).
+	glare: boolean?,
 }
 
 -- Turning barrels: holding the trigger takes them to speed in `up` seconds, and only then do they

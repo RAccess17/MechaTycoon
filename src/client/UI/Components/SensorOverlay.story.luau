@@ -23,6 +23,7 @@ local function Story(props: { reduced: boolean })
 			aimed = true,
 			name = "HOSTIL-03",
 			track = "TRK-003 · 40 m",
+			hostile = true,
 		},
 		{
 			x = 640,
@@ -33,10 +34,12 @@ local function Story(props: { reduced: boolean })
 			aimed = false,
 			name = "DRON",
 			track = "",
+			hostile = false,
 		},
 	}
 	SensorState.allies = { { x = 240, y = 200, name = "OPERADOR" } }
-	SensorState.smudges = { { x = 0, y = 300, turn = math.pi / 2, strength = 0.8 } }
+	SensorState.threats = { { x = 0, y = 300, turn = math.pi / 2, lit = 1 } }
+	SensorState.glints = { { x = 820, y = 200, size = 80 } }
 	SensorState.dots = {
 		{ x = 0.3, y = -0.4, kind = "Enemy" },
 		{ x = -0.5, y = 0.2, kind = "Elite" },

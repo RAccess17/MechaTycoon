@@ -324,7 +324,7 @@ El móvil de gama media es el límite que manda. Estos presupuestos son un punto
 | --- | --- | --- |
 | FPS en móvil medio | 60 en la base, 45 mínimo en combate | Probar en un teléfono real al cerrar cada fase |
 | Simulación del servidor | 59 Hz o más | El visualizador de Server Authority (Ctrl+Shift+F6) muestra la tasa real; debajo de 59 se degrada la predicción |
-| Parts por mecha | 250 visibles más 150 de cabina interior que solo ve su piloto (A6 = B); 1 o 2 colisiones | Detalle con `CanCollide`, `CanQuery` y `CanTouch` apagados; las hitboxes son simples, las fija el chasis y van separadas del modelo de Parts |
+| Parts por mecha | 265 visibles más 150 de cabina interior que solo ve su piloto (A6 = B); 1 o 2 colisiones | Detalle con `CanCollide`, `CanQuery` y `CanTouch` apagados; las hitboxes son simples, las fija el chasis y van separadas del modelo de Parts |
 | Armazones en la base | 6, uno por bahía | En la base los Armazones están anclados como vitrina; solo el que se despliega se vuelve físico |
 | Streaming | StreamingEnabled activo | Ya lo exige Server Authority; la zona de misión se descarga sola para quien está en la base, y al revés |
 | Ancho de banda | Mensajes de menú en buffers | Blink (T4) |

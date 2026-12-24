@@ -6,7 +6,7 @@
 -- three monitors are lit: the HUD draws the map, the mission and the Modules on their glass
 -- (UI/State/CockpitScreens). It sways a little with the weapon. With the hull critical its lamps, its
 -- frame's light and its monitors beat in red, and so does the big screen behind it (CriticalGlass).
--- A heavy blow (Logic/CockpitShock) makes it jump, throws sparks, lights the lamps and fills the monitors
+-- A heavy blow (Logic/CockpitShock) shoves it the way the blow goes, throws sparks, lights the lamps and fills the monitors
 -- with static; small hits do not. The camera shake setting tones it down. The player may reduce or hide it (Data/Settings); a small screen reduces it by itself.
 
 local Players = game:GetService("Players")
@@ -15,9 +15,11 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local CameraController = require(script.Parent.CameraController)
+local CameraFeel = require(ReplicatedStorage.Shared.Logic.CameraFeel)
 local CockpitScreens = require(script.Parent.Parent.UI.State.CockpitScreens)
 local CockpitShock = require(ReplicatedStorage.Shared.Logic.CockpitShock)
 local CockpitZoom = require(ReplicatedStorage.Shared.Logic.CockpitZoom)
+local DamageState = require(script.Parent.Parent.UI.State.DamageState)
 local Destruction = require(ReplicatedStorage.Shared.Data.Destruction)
 local FrameBudget = require(script.Parent.Parent.FrameBudget)
 local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
@@ -390,8 +392,9 @@ local function clearSparks()
 	table.clear(sparks)
 end
 
--- The own Frame was hit for `damage` (WeaponController, MissionController): it may be a heavy blow.
-function CockpitController.strike(damage: number, shotgun: boolean)
+-- The own Frame was hit for `damage` from `from` (WeaponController, MissionController), if it came from
+-- anywhere: it marks the way, and it may be a heavy blow.
+function CockpitController.strike(damage: number, shotgun: boolean, from: Vector3?)
 	local frame = Frames.of(player)
 	local root = frame and frame.PrimaryPart
 	local camera = Workspace.CurrentCamera
@@ -400,7 +403,11 @@ function CockpitController.strike(damage: number, shotgun: boolean)
 	end
 	local shieldMax, hullMax = FrameSimulation.integrityOf(root)
 	local whole = math.max(shieldMax + hullMax, 1)
-	local strength = CockpitShock.hurt(CockpitScreens.shock, damage / whole, os.clock(), shotgun)
+	local toward = if from then from - root.Position else Vector3.zero
+	DamageState.add(toward, damage / whole)
+	local way = toward * Vector3.new(1, 0, 1)
+	way = if way.Magnitude > 1e-3 then way.Unit else Vector3.zero
+	local strength = CockpitShock.hurt(CockpitScreens.shock, damage / whole, os.clock(), shotgun, way.X, way.Z)
 	if strength then
 		CameraController.addTrauma(GameFeel.SHOCK_TRAUMA * strength)
 		if shown then
@@ -463,16 +470,33 @@ local function update(dt: number)
 	local shock = CockpitShock.level(CockpitScreens.shock, now)
 	local shake = shock * SettingsState.get("shake")
 	local jolt = GameFeel.SHOCK_JOLT * shake * unit / AUTHORED
+	-- A blow throws it away from where it came.
+	local shove = CockpitShock.shove(CockpitScreens.shock, now) * SettingsState.get("shake")
+	local across, ahead = 0, 0
+	if shove ~= 0 and (CockpitScreens.shock.x ~= 0 or CockpitScreens.shock.z ~= 0) then
+		local fx, fz = DamageState.forward()
+		local angle = CameraFeel.screenAngle(fx, fz, CockpitScreens.shock.x, CockpitScreens.shock.z)
+		across, ahead = -math.sin(angle) * shove, -math.cos(angle) * shove
+	end
+	local far = GameFeel.SHOCK_SHOVE
+	local thrownX = across * far.across * unit / AUTHORED
+	local thrownZ = -ahead * (if ahead < 0 then far.back else far.forward) * unit / AUTHORED * deeper
 	-- In a melee blow it lags behind the view as it winds up and is thrown past with the fist.
 	local thrown = FrameSimulation.blowTurn(root) * SettingsState.get("shake")
 	local swing = thrown * GameFeel.MELEE_COCKPIT.x * unit / AUTHORED
 	local sink = math.abs(thrown) * GameFeel.MELEE_COCKPIT.y * unit / AUTHORED
 	local base = camera.CFrame
-		* CFrame.new(sway.X + swing + math.sin(now * 61) * jolt, sway.Y + sink + math.sin(now * 83 + 1) * jolt, -depth)
+		* CFrame.new(
+			sway.X + swing + thrownX + math.sin(now * 61) * jolt,
+			sway.Y + sink + math.sin(now * 83 + 1) * jolt,
+			-depth + thrownZ
+		)
 		* CFrame.Angles(
+			-ahead * (if ahead < 0 then far.pitchBack else far.pitchForward),
 			0,
-			0,
-			math.sin(now * 47 + 2) * GameFeel.SHOCK_ROLL * shake - thrown * math.rad(GameFeel.MELEE_COCKPIT.roll)
+			math.sin(now * 47 + 2) * GameFeel.SHOCK_ROLL * shake
+				- across * far.roll
+				- thrown * math.rad(GameFeel.MELEE_COCKPIT.roll)
 		)
 	moveSparks(base, unit / AUTHORED, dt)
 	current.root.CFrame = base
