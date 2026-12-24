@@ -21,8 +21,8 @@ export type Status = {
 	magazine: number,
 	reload: number, -- seconds of reload left; 0 when not reloading
 	reloadTime: number,
-	spread: number, -- degrees, radius of the weapon's cone
 	cone: boolean, -- a shotgun: its reticle draws the cone
+	atEase: boolean, -- the weapon is down for the camera: no reticle
 	charges: number,
 	chargesMax: number,
 	recharge: number, -- seconds toward the next charge
@@ -47,8 +47,8 @@ FrameStatus.status = Charm.atom(nil :: Status?)
 -- (Components/FramePanels).
 export type Outline = {
 	critical: boolean, -- the hull is about to go
-	spread: number,
 	cone: boolean,
+	atEase: boolean,
 	modules: string,
 }
 
@@ -74,8 +74,8 @@ function FrameStatus.set(status: Status?)
 	local outline: Outline? = status
 		and {
 			critical = status.integrity > 0 and status.integrity <= status.integrityMax * GameFeel.CRITICAL_SHARE,
-			spread = status.spread,
 			cone = status.cone,
+			atEase = status.atEase,
 			modules = status.modules,
 		}
 	if not same(FrameStatus.outline(), outline) then

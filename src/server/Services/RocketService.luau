@@ -14,6 +14,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Ability = require(ReplicatedStorage.Shared.Logic.Ability)
+local Blast = require(ReplicatedStorage.Shared.Logic.Blast)
 local CombatService = require(script.Parent.CombatService)
 local Destruction = require(ReplicatedStorage.Shared.Data.Destruction)
 local EnemyService = require(script.Parent.EnemyService)
@@ -26,6 +27,7 @@ local Pilots = require(ReplicatedStorage.Shared.Pilots)
 local RocketPath = require(ReplicatedStorage.Shared.Logic.RocketPath)
 local ShotGroups = require(ReplicatedStorage.Shared.Simulation.ShotGroups)
 local Teams = require(ReplicatedStorage.Shared.Teams)
+local ThermiteService = require(script.Parent.ThermiteService)
 local Weapons = require(ReplicatedStorage.Shared.Data.Weapons)
 
 type Pilot = Pilots.Pilot
@@ -71,7 +73,7 @@ local announce: { Rocket } = {}
 local steppedAt: number? = nil
 
 -- Where a rocket's target is now, or nil once there is nothing left to follow.
-local function targetPoint(target: Target, from: Vector3): Vector3?
+local function targetPoint(target: Target): Vector3?
 	if target.enemy then
 		return EnemyService.positionOf(target.enemy)
 	end
@@ -82,7 +84,7 @@ local function targetPoint(target: Target, from: Vector3): Vector3?
 	local frame = Frames.of(player)
 	local root = frame and frame.PrimaryPart
 	-- One that camouflages itself on the way is lost.
-	return if root and not FrameSimulation.hides(root, from) then Frames.chest(root) else nil
+	return if root and not FrameSimulation.cloaked(root) then Frames.chest(root) else nil
 end
 
 function RocketService.launch(
@@ -116,7 +118,7 @@ function RocketService.launch(
 		power = CombatService.shareOf(player, source == "Weapon"),
 		velocity = velocity,
 	}
-	local turn, point = projectile.turn, target and targetPoint(target, origin)
+	local turn, point = projectile.turn, target and targetPoint(target)
 	if turn and point then
 		local d = point - origin
 		local off = Ability.angleOff(direction.X, direction.Y, direction.Z, d.X, d.Y, d.Z)
@@ -176,14 +178,24 @@ local function stepCharges(dt: number)
 	end
 end
 
-local function explode(rocket: Rocket, at: Vector3)
+-- `met`: the Frame it hit itself, if any.
+local function explode(rocket: Rocket, at: Vector3, met: Pilot?)
 	local shape = rocket.projectile.rocket
-	local damage = rocket.projectile.damage * rocket.power
+	-- One turned back has flown enough to be armed, whatever its new range says.
+	local flown = if rocket.straight then math.huge else rocket.projectile.range - rocket.left
+	local damage = rocket.projectile.damage * rocket.power * Blast.armed(shape.arm, flown)
 	local struck = CombatService.blast(rocket.owner, at, damage, shape, shape.self)
 	if struck and rocket.source == "Weapon" then
 		CombatService.countHit(rocket.owner)
 	end
 	scatter(rocket, at, damage)
+	local pool = rocket.projectile.pool
+	if pool then
+		if met then
+			ThermiteService.ignite(rocket.owner, met, pool, rocket.power, shape.self)
+		end
+		ThermiteService.light(rocket.owner, at, pool, rocket.power, shape.self)
+	end
 	if rocket.shooter.Parent then
 		Net.RocketExploded.FireAll({
 			Shooter = rocket.shooter,
@@ -201,7 +213,7 @@ local function steer(rocket: Rocket, dt: number)
 	if target == nil or rocket.projectile.turn == nil then
 		return
 	end
-	local point = targetPoint(target, rocket.position)
+	local point = targetPoint(target)
 	local toward = point and point - rocket.position
 	if toward == nil or toward.Magnitude < 1e-3 then
 		rocket.target = nil -- flies on straight
@@ -251,13 +263,15 @@ local function woven(rocket: Rocket, flown: number, wander: Weapons.Wander): Vec
 	return frame * Vector3.new(right, up, 0)
 end
 
--- Moves a rocket for `dt` seconds. Returns where it explodes, if it does.
-local function fly(rocket: Rocket, dt: number, sight: RaycastParams): Vector3?
+-- Moves a rocket for `dt` seconds. Returns where it explodes, if it does, and the Frame it met: not one behind
+-- its energy shield.
+local function fly(rocket: Rocket, dt: number, sight: RaycastParams): (Vector3?, Pilot?)
 	deflect(rocket)
 	steer(rocket, dt)
 	local from, direction = rocket.position, rocket.direction
 	local arc, velocity = rocket.projectile.arc, rocket.velocity
-	local length = math.min(rocket.projectile.rocket.speed * dt, rocket.left)
+	local speed = RocketPath.speed(rocket.projectile, rocket.projectile.range - rocket.left)
+	local length = math.min(speed * dt, rocket.left)
 	if arc and velocity then
 		local step = velocity * dt - Vector3.new(0, arc.gravity * dt * dt / 2, 0)
 		rocket.velocity = velocity - Vector3.new(0, arc.gravity * dt, 0)
@@ -277,14 +291,14 @@ local function fly(rocket: Rocket, dt: number, sight: RaycastParams): Vector3?
 	if length > 0 then
 		local world = Workspace:Raycast(from, direction * length, sight)
 		local worldDistance = if world then (world.Position - from).Magnitude else math.huge
-		local victim, _, frameDistance = CombatService.castFrames(from, direction, length, rocket.owner)
+		local victim, _, frameDistance, guarded = CombatService.castFrames(from, direction, length, rocket.owner)
 		local enemy, enemyDistance = CombatService.castEnemies(from, direction, length)
 		if enemy and enemyDistance <= worldDistance and (victim == nil or enemyDistance < frameDistance) then
-			return from + direction * enemyDistance
+			return from + direction * enemyDistance, nil
 		elseif victim and frameDistance <= worldDistance then
-			return from + direction * frameDistance
+			return from + direction * frameDistance, if guarded then nil else victim
 		elseif world then
-			return from + direction * math.max(0, worldDistance - SURFACE_BACKOFF)
+			return from + direction * math.max(0, worldDistance - SURFACE_BACKOFF), nil
 		end
 	end
 	local fuse = rocket.projectile.fuse
@@ -296,13 +310,13 @@ local function fly(rocket: Rocket, dt: number, sight: RaycastParams): Vector3?
 			first = math.min(first, RocketPath.passes(way.X, way.Y, way.Z, d.X, d.Y, d.Z, fuse) or math.huge)
 		end
 		if first < 1 then
-			return from + way * first
+			return from + way * first, nil
 		end
 	end
 	rocket.position = from + direction * length
 	rocket.left -= ahead
 	-- Out of range: it bursts in the air.
-	return if rocket.left <= 0 then rocket.position else nil
+	return if rocket.left <= 0 then rocket.position else nil, nil
 end
 
 -- Moves every rocket to where it is now and explodes those that met something on the way.
@@ -336,10 +350,10 @@ local function step()
 			table.remove(rockets, i)
 			continue
 		end
-		local at = fly(rocket, dt, sight)
+		local at, met = fly(rocket, dt, sight)
 		if at then
 			table.remove(rockets, i)
-			explode(rocket, at)
+			explode(rocket, at, met)
 		end
 	end
 end
@@ -352,7 +366,10 @@ function RocketService.incoming(pilot: Pilot, at: Vector3): boolean
 		end
 		local toward = at - rocket.position
 		local along = toward:Dot(rocket.direction)
-		if along > 0 and along <= rocket.projectile.rocket.speed * INCOMING_TIME then
+		if
+			along > 0
+			and along <= RocketPath.speed(rocket.projectile, rocket.projectile.range - rocket.left) * INCOMING_TIME
+		then
 			if (toward - rocket.direction * along).Magnitude <= INCOMING_WIDTH then
 				return true
 			end

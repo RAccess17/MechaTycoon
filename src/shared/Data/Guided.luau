@@ -20,6 +20,7 @@ Guided.LOCK = table.freeze({
 	hold = math.rad(11),
 })
 
+Guided.CHARGE = 0.2 -- seconds from the press to the first one: `keep` has to outlast it
 Guided.FAN = 5 -- degrees each one leaves off the aim, all around it, to come at the target from every side
 
 Guided.PROJECTILE = table.freeze({
@@ -33,7 +34,8 @@ Guided.PROJECTILE = table.freeze({
 	arc = nil :: Weapons.Arc?,
 	wander = nil :: Weapons.Wander?,
 	fuse = nil :: number?,
-	rocket = table.freeze({ speed = 130, radius = 6, edge = 0.4, self = 0.25 }),
+	pool = nil :: Weapons.Pool?,
+	rocket = table.freeze({ speed = 130, radius = 6, edge = 0.4, self = 0.25, arm = nil :: Weapons.Arm? }),
 })
 
 return table.freeze(Guided)

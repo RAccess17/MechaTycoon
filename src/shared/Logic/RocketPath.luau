@@ -29,7 +29,7 @@ function RocketPath.scatter(seed: number, wander: Weapons.Wander): (number, numb
 	return Weapon.spreadOffset(seed, wander.spread)
 end
 
--- Studs to the right of its line and above it, `flown` studs from the start: nothing as it leaves its tube.
+-- Studs to the right of its line (a positive yaw goes left) and above it, `flown` studs from the start: nothing as it leaves its tube.
 function RocketPath.weave(seed: number, flown: number, wander: Weapons.Wander): (number, number)
 	local state = seed * 7919 % (MODULUS - 1) + 1
 	local wide, tall, long, high, start, lead
@@ -46,7 +46,21 @@ function RocketPath.weave(seed: number, flown: number, wander: Weapons.Wander): 
 	local turn = 2 * math.pi * flown / wander.wave
 	local x = math.sin(turn * (0.75 + 0.5 * long) + 2 * math.pi * start)
 	local y = math.sin(turn * (0.75 + 0.5 * high) + 2 * math.pi * lead)
-	return wander.sway * (0.5 + 0.5 * wide) * ramp * x, wander.sway * (0.5 + 0.5 * tall) * ramp * y
+	-- Its line keeps opening for good: past `gather` this takes it back.
+	local yaw, pitch = RocketPath.scatter(seed, wander)
+	local past = math.max(flown - wander.gather, 0)
+	return wander.sway * (0.5 + 0.5 * wide) * ramp * x + math.tan(yaw) * past,
+		wander.sway * (0.5 + 0.5 * tall) * ramp * y - math.tan(pitch) * past
+end
+
+-- How fast a projectile goes, studs a second, `flown` studs from the start.
+function RocketPath.speed(projectile: Weapons.Projectile, flown: number): number
+	local speed, wander = projectile.rocket.speed, projectile.wander
+	if wander == nil then
+		return speed
+	end
+	local boost = wander.boost
+	return speed + (boost.speed - speed) * math.clamp((flown - boost.from) / (boost.full - boost.from), 0, 1)
 end
 
 -- Whether a rocket that goes from (0, 0, 0) to (sx, sy, sz) on a step passes something at (x, y, z) as near

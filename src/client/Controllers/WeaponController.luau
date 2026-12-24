@@ -30,6 +30,7 @@ local HitZones = require(ReplicatedStorage.Shared.Data.HitZones)
 local Net = require(ReplicatedStorage.Shared.Net.Client)
 local Pilots = require(ReplicatedStorage.Shared.Pilots)
 local RocketController = require(script.Parent.RocketController)
+local ShieldFxController = require(script.Parent.ShieldFxController)
 local ShotGroups = require(ReplicatedStorage.Shared.Simulation.ShotGroups)
 local SoundController = require(script.Parent.SoundController)
 local Sounds = require(ReplicatedStorage.Shared.Data.Sounds)
@@ -147,7 +148,8 @@ local function fireShot(character: Model, root: BasePart, shot: number)
 		return
 	end
 	local camera = Workspace.CurrentCamera
-	local _, direction = FrameSimulation.shotRay(root, camera.CFrame, shot, Weapon.aimSpread(weapon))
+	local cone = FrameSimulation.coneOf(root, shot)
+	local _, direction = FrameSimulation.shotRay(root, camera.CFrame, shot, Weapon.aimSpread(weapon, cone))
 	local origin = camera.CFrame.Position
 	local muzzle = muzzleOf(character, origin)
 	local params = ShotGroups.params(ShotGroups.SHOT, { character })
@@ -156,14 +158,12 @@ local function fireShot(character: Model, root: BasePart, shot: number)
 	local count = weapon.pellets or 1
 	local pellets: { CombatFeedback.Pellet } = {}
 	for index = 1, count do
-		local ray = if weapon.pellets
-			then FrameSimulation.pelletRay(direction, shot, index, count, weapon.spread)
-			else direction
+		local ray = if weapon.pellets then FrameSimulation.pelletRay(direction, shot, index, count, cone) else direction
 		local result = Workspace:Raycast(origin, ray * weapon.maxRange, params)
 		tracer(muzzle, if result then result.Position else origin + ray * weapon.maxRange)
 		local strike = result and strikeOf(result)
 		if weapon.pellets then
-			local yaw, pitch = Weapon.pelletOffset(shot, index, count, weapon.spread)
+			local yaw, pitch = Weapon.pelletOffset(shot, index, count, cone)
 			-- One an energy shield stopped did no harm: it counts as a miss.
 			local hit = strike ~= nil and not strike.guard
 			local weak = strike ~= nil and (strike.zone == "Cockpit" or strike.zone == "Core")
@@ -329,6 +329,7 @@ WeaponController.HitSeen = hitSeen.Event
 
 local function onHit(value: { Shooter: Pilot, Victim: Pilot, Zone: HitZones.Zone, Damage: number, At: Vector3 })
 	hitSeen:Fire(value.Shooter, value.Victim, value.Zone, value.Damage)
+	ShieldFxController.strike(value.Victim, value.At)
 	if value.Victim == player then
 		CombatFeedback.markZone(value.Zone)
 		local held = Frames.of(value.Shooter)

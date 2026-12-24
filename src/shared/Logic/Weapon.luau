@@ -15,6 +15,7 @@ export type State = {
 	ammo: number,
 	cooldown: number, -- seconds until the next shot may fire
 	reload: number, -- seconds of reload left; 0 when not reloading
+	bloom: number?, -- degrees firing has opened its cone (Weapons.Bloom)
 	spin: number?, -- 0 to 1: how fast a rotary weapon's barrels turn (Weapons.Spin)
 }
 
@@ -23,6 +24,27 @@ export type State = {
 -- Shoulder ability acts (RAccess17, 2026-12-21). A normal dash keeps it up.
 function Weapon.lowered(running: boolean, runDashing: boolean, stabilize: number, acting: boolean?): boolean
 	return running or runDashing or stabilize > 0 or acting == true
+end
+
+-- Standing at ease (WeaponPoses.EASE_HOLD). `held`: seconds Reload has been down with nothing to reload; `held`
+-- seconds of it change it once, until it is let go. `busy`: something needs the weapon up. Returns whether the
+-- Frame is at ease now and the new `held`.
+function Weapon.ease(
+	atEase: boolean,
+	held: number,
+	reloadDown: boolean,
+	full: boolean,
+	busy: boolean,
+	hold: number,
+	dt: number
+): (boolean, number)
+	if busy then
+		return false, 0
+	elseif not reloadDown or not full then
+		return atEase, 0
+	end
+	local now = math.min(held + dt, hold)
+	return if held < hold and now >= hold then not atEase else atEase, now
 end
 
 -- Seconds left before the weapon is aimed again: held at `readyTime` while it is lowered,
@@ -42,11 +64,13 @@ function Weapon.step(
 	weapon: Weapons.Weapon,
 	triggerHeld: boolean,
 	reloadPressed: boolean,
-	dt: number
+	dt: number,
+	busy: boolean? -- in a melee blow: a reload waits, or its blows would fill it for free
 ): (State, boolean)
 	local ammo, cooldown, reload = state.ammo, math.max(0, state.cooldown - dt), state.reload
 	local fired = false
 	local spin, ready = state.spin, true
+	local bloom = state.bloom or 0
 	local rotary = weapon.spin
 	if rotary then
 		local turning = triggerHeld and ammo > 0 and reload <= 0
@@ -56,7 +80,7 @@ function Weapon.step(
 		spin = if ready then 1 else now
 	end
 	if reload > 0 then
-		reload = math.max(0, reload - dt)
+		reload = if busy then reload else math.max(0, reload - dt)
 		if reload <= EPSILON then
 			reload = 0
 			ammo = weapon.magazine
@@ -67,11 +91,15 @@ function Weapon.step(
 		fired = true
 		ammo -= 1
 		cooldown += 1 / weapon.fireRate
+		bloom = math.min(bloom + weapon.bloom.step, weapon.bloom.most)
 		if ammo == 0 then
 			reload = weapon.reloadTime
 		end
 	end
-	return { ammo = ammo, cooldown = cooldown, reload = reload, spin = spin }, fired
+	if not fired and cooldown <= EPSILON then
+		bloom = math.max(0, bloom - weapon.bloom.recover * dt)
+	end
+	return { ammo = ammo, cooldown = cooldown, reload = reload, bloom = bloom, spin = spin }, fired
 end
 
 -- Damage of one hit at `distance` studs on a zone with `multiplier`, rounded to a whole
@@ -119,9 +147,15 @@ function Weapon.spreadOffset(shot: number, spread: number): (number, number)
 	return radius * math.cos(angle), radius * math.sin(angle)
 end
 
--- The spread of the shot's one ray: a shotgun's leaves straight, its pellets spread around it.
-function Weapon.aimSpread(weapon: Weapons.Weapon): number
-	return if weapon.pellets then 0 else weapon.spread
+-- The radius of the cone now, degrees: the weapon's own and what firing has opened it.
+function Weapon.cone(weapon: Weapons.Weapon, bloom: number): number
+	return weapon.spread + bloom
+end
+
+-- The spread of a shot's one ray in a cone of `cone` degrees: a shotgun's leaves straight, its pellets spread
+-- around it.
+function Weapon.aimSpread(weapon: Weapons.Weapon, cone: number): number
+	return if weapon.pellets then 0 else cone
 end
 
 -- Where pellet `index` of `count` leaves off the shot's ray, (yaw, pitch) in radians: evenly over the

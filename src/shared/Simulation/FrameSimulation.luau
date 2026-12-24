@@ -49,7 +49,7 @@ FrameSimulation.NO_COOLDOWN = "DevNoCooldown" -- on the pilot, development room 
 local MIN_SPEED = 0.05
 local SHOT_ID_RANGE = 65536 -- shot ids travel as u16
 
-export type ShotListener = (player: Pilot, shot: number, origin: Vector3, direction: Vector3) -> ()
+export type ShotListener = (player: Pilot, shot: number, origin: Vector3, direction: Vector3, cone: number) -> ()
 -- Server only: told of every shot the simulation fires, on the frame it fires.
 local shotListener: ShotListener? = nil
 export type AbilitySlot = "Tactical" | "Shoulder"
@@ -109,10 +109,8 @@ local function number(root: BasePart, name: string): number
 	return if type(value) == "number" then value else 0
 end
 
--- Whether a Frame's weapon is down, from its attributes (Weapon.lowered): for the pose drawn
--- on every client and the server's hitboxes. The simulation decides it from the same values.
-function FrameSimulation.weaponLowered(root: BasePart): boolean
-	return FrameSimulation.weaponCarried(root) or Weapon.lowered(false, false, 0, FrameSimulation.acting(root))
+function FrameSimulation.atEase(root: BasePart): boolean
+	return root:GetAttribute(Attr.Ease) == true
 end
 
 -- Whether the left arm is up for the Tactical now, and whether the Shoulder's launcher is out.
@@ -120,8 +118,8 @@ function FrameSimulation.tacticalBusy(root: BasePart): boolean
 	return number(root, Attr.TacLeft) > 0
 end
 
--- The camouflage this Frame carries, whether it is up now, risen, and whether it hides the Frame from
--- `from`: up close it hides nothing.
+-- The camouflage this Frame carries, and whether it hides the Frame now, risen: from any distance (RAccess17,
+-- 2026-12-24; up close it used to hide nothing, which only helped the bots, since a person sees the glass).
 function FrameSimulation.cloakOf(root: BasePart): Abilities.Cloak?
 	local ability = Abilities[root:GetAttribute(Attr.Tactical) :: string]
 	return ability and ability.cloak
@@ -131,11 +129,6 @@ function FrameSimulation.cloaked(root: BasePart): boolean
 	local left = number(root, Attr.Cloak)
 	local cloak = FrameSimulation.cloakOf(root)
 	return cloak ~= nil and left > 0 and left <= cloak.time
-end
-
-function FrameSimulation.hides(root: BasePart, from: Vector3): boolean
-	local cloak = FrameSimulation.cloakOf(root)
-	return cloak ~= nil and FrameSimulation.cloaked(root) and (root.Position - from).Magnitude > cloak.reach
 end
 
 -- The energy shield this Frame carries, whether it is up now, and where it stands when it is.
@@ -206,8 +199,8 @@ function FrameSimulation.acting(root: BasePart): boolean
 	return FrameSimulation.tacticalBusy(root) or FrameSimulation.shoulderBusy(root) or FrameSimulation.striking(root)
 end
 
--- Whether it is down because of how the Frame moves: running, a run-dash or its stabilization. From
--- its own cockpit it then hangs in Rest; for an ability it leaves the view instead (MechaFx).
+-- Whether the weapon hangs in Rest, on every screen and for the server's hitboxes: running, a run-dash or its
+-- stabilization, or at ease. For an ability it stays up, and leaves its own pilot's view (MechaFx).
 function FrameSimulation.weaponCarried(root: BasePart): boolean
 	local dashLeft = root:GetAttribute(Attr.DashLeft)
 	local stabilize = root:GetAttribute(Attr.Stabilize)
@@ -215,7 +208,7 @@ function FrameSimulation.weaponCarried(root: BasePart): boolean
 		root:GetAttribute(Attr.Running) == true,
 		type(dashLeft) == "number" and dashLeft > 0 and root:GetAttribute(Attr.RunDash) == true,
 		if type(stabilize) == "number" then stabilize else 0
-	)
+	) or FrameSimulation.atEase(root)
 end
 
 -- What a Frame's System and its mission Modules change, together.
@@ -331,6 +324,24 @@ function FrameSimulation.pelletRay(direction: Vector3, shot: number, index: numb
 	return (CFrame.lookAlong(Vector3.zero, direction) * CFrame.Angles(pitch, yaw, 0)).LookVector
 end
 
+-- The cone each of a Frame's last shots left in, degrees, by shot id: the screen that draws a shot needs the one
+-- it had, and the attribute has moved on by then.
+local CONES = 32
+local cones: { [BasePart]: { [number]: number } } = setmetatable({}, { __mode = "k" }) :: any
+
+-- The cone of shot `shot` of this Frame, which this machine simulated.
+function FrameSimulation.coneOf(root: BasePart, shot: number): number
+	local weapon = FrameSimulation.weaponOf(root)
+	local fired = cones[root]
+	return fired and fired[shot % CONES] or (if weapon then weapon.spread else 0)
+end
+
+-- And the one the next shot would have now.
+function FrameSimulation.coneNow(root: BasePart): number
+	local weapon = FrameSimulation.weaponOf(root)
+	return if weapon then Weapon.cone(weapon, number(root, Attr.Bloom)) else 0
+end
+
 local function stepWeapon(
 	player: Pilot,
 	frame: FrameParts,
@@ -348,29 +359,54 @@ local function stepWeapon(
 	local reloadDown = not down and CombatInputs.isDown(context, "Reload")
 	local reloadPressed = reloadDown and root:GetAttribute(Attr.ReloadWas) ~= true
 	root:SetAttribute(Attr.ReloadWas, reloadDown)
+	local atEase, held = Weapon.ease(
+		FrameSimulation.atEase(root),
+		number(root, Attr.EaseHeld),
+		reloadDown,
+		number(root, Attr.Ammo) >= weapon.magazine and number(root, Attr.Reload) <= 0,
+		down or CombatInputs.isDown(context, "Fire") or FrameSimulation.acting(root) or FrameSimulation.dashing(root),
+		WeaponPoses.EASE_HOLD,
+		dt
+	)
+	root:SetAttribute(Attr.Ease, atEase)
+	root:SetAttribute(Attr.EaseHeld, held)
+	lowered = lowered or atEase
 
 	-- Running, a run-dash and its stabilization lower the weapon: the trigger does nothing until
 	-- it is aimed again. Reloading still works.
+	local cone = Weapon.cone(weapon, number(root, Attr.Bloom))
 	local aimIn = Weapon.aimIn(number(root, Attr.AimIn), lowered, WeaponPoses.READY_TIME, dt)
 	root:SetAttribute(Attr.AimIn, aimIn)
-	local state, fired = Weapon.step({
-		ammo = number(root, Attr.Ammo),
-		cooldown = number(root, Attr.FireCd),
-		reload = number(root, Attr.Reload),
-		spin = if weapon.spin then number(root, Attr.Spin) else nil,
-	}, weapon, not down and aimIn <= 0 and CombatInputs.isDown(context, "Fire"), reloadPressed, dt)
+	local state, fired = Weapon.step(
+		{
+			ammo = number(root, Attr.Ammo),
+			cooldown = number(root, Attr.FireCd),
+			reload = number(root, Attr.Reload),
+			bloom = number(root, Attr.Bloom),
+			spin = if weapon.spin then number(root, Attr.Spin) else nil,
+		},
+		weapon,
+		not down and aimIn <= 0 and CombatInputs.isDown(context, "Fire"),
+		reloadPressed,
+		dt,
+		FrameSimulation.striking(root)
+	)
 	root:SetAttribute(Attr.Ammo, state.ammo)
 	root:SetAttribute(Attr.FireCd, state.cooldown)
 	root:SetAttribute(Attr.Reload, state.reload)
+	root:SetAttribute(Attr.Bloom, state.bloom)
 	if state.spin then
 		root:SetAttribute(Attr.Spin, state.spin)
 	end
 	if fired then
 		local shot = (number(root, Attr.Shots) + 1) % SHOT_ID_RANGE
 		root:SetAttribute(Attr.Shots, shot)
+		local last = cones[root] or {}
+		cones[root] = last
+		last[shot % CONES] = cone
 		if shotListener then
-			local origin, direction = FrameSimulation.shotRay(root, look, shot, Weapon.aimSpread(weapon))
-			shotListener(player, shot, origin, direction)
+			local origin, direction = FrameSimulation.shotRay(root, look, shot, Weapon.aimSpread(weapon, cone))
+			shotListener(player, shot, origin, direction, cone)
 		end
 	end
 end

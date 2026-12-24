@@ -20,10 +20,11 @@ export type Blow = {
 
 local Melee = {}
 
+-- Slower since 2026-12-24 (RAccess17), the Light's most of all: it left no time to answer from on top.
 Melee.BLOWS = table.freeze({
-	Light = table.freeze({ damage = 480, windup = 0.26, swing = 0.13, recover = 0.4, lunge = 20, push = 18 }),
-	Medium = table.freeze({ damage = 620, windup = 0.36, swing = 0.14, recover = 0.5, lunge = 18, push = 24 }),
-	Heavy = table.freeze({ damage = 820, windup = 0.5, swing = 0.17, recover = 0.65, lunge = 16, push = 32 }),
+	Light = table.freeze({ damage = 480, windup = 0.34, swing = 0.13, recover = 0.48, lunge = 20, push = 18 }),
+	Medium = table.freeze({ damage = 620, windup = 0.42, swing = 0.14, recover = 0.54, lunge = 18, push = 24 }),
+	Heavy = table.freeze({ damage = 820, windup = 0.56, swing = 0.17, recover = 0.69, lunge = 16, push = 32 }),
 }) :: { [Locomotion.ChassisClass]: Blow }
 
 -- Meanwhile: the share of its pace it keeps, and radians per second it can still turn.

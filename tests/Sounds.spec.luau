@@ -16,9 +16,8 @@ test("every weapon and launcher has its sound", function()
 	end
 end)
 
-test("camouflage is not heard beyond its reach", function()
-	local cloak = assert(Abilities.tac_cloak.cloak)
-	equal(Sounds.CLOAK_ROLL_OFF.max, cloak.reach)
+test("camouflage is heard less far than a Frame's steps: it is a flanker's", function()
+	equal(Sounds.CLOAK_ROLL_OFF.max, 60)
 end)
 
 TestKit.finish()

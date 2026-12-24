@@ -7,7 +7,8 @@
 local Shield = {}
 
 Shield.SHARE = 0.3 -- of the chassis's Integrity, unless it says its own
-Shield.DELAY = 5 -- seconds without damage before it regenerates
-Shield.REGEN_TIME = 4 -- seconds from empty to full once it regenerates
+-- Both faster since 2026-12-24 (RAccess17); they were 5 and 4, then 2.2.
+Shield.DELAY = 4.5 -- seconds without damage before it regenerates
+Shield.REGEN_TIME = 1 -- seconds from empty to full once it regenerates
 
 return table.freeze(Shield)

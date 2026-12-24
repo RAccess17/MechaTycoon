@@ -48,6 +48,38 @@ test("a charged ability acts once, after its charge, without holding", function(
 	equal(state.charge, 0)
 end)
 
+test("a Shoulder weapon is up before its charge ends and folds back after", function()
+	for id, ability in Abilities do
+		if string.sub(id, 1, 3) ~= "sh_" then
+			continue
+		end
+		local out, seconds = 0, 0
+		while out < 1 do
+			out = Ability.unfold(out, true, ability, DT)
+			seconds += DT
+		end
+		equal(seconds <= ability.charge, true, `{id} is still turning as it fires`)
+		while out > 0 do
+			out = Ability.unfold(out, false, ability, DT)
+			seconds += DT
+		end
+		equal(seconds < ability.cooldown, true)
+	end
+end)
+
+test("the Mortar's lights tell the shells left, then the recharge", function()
+	local salvo = assert(Abilities.sh_mortar.salvo)
+	local function lit(since: number, readiness: number): number
+		return Ability.lamps(3, salvo.count, salvo.interval, since, readiness)
+	end
+	equal(lit(math.huge, 1), 3, "ready")
+	equal(lit(0, 0), 2, "the first one leaves")
+	equal(lit(salvo.interval, 0.04), 1)
+	equal(lit(salvo.interval * 2, 0.08), 0)
+	equal(lit(5, 0.4), 1)
+	equal(lit(9, 0.7), 2)
+end)
+
 test("shutting down loses the charge", function()
 	local state = Ability.step({ cooldown = 0, charge = 0 }, PULSE, true, false, DT)
 	local acted
@@ -146,7 +178,7 @@ test("a full lock stays on for a while with the aim off the target, then is lost
 	equal(progress, 0)
 	equal(kept, 0)
 	-- A flick right after the press still guides the salvo, which leaves a charge later.
-	equal(lock.keep > Abilities.sh_microrockets.charge, true)
+	equal(lock.keep > Guided.CHARGE, true)
 	local _, again = Ability.lockStep(1, 0.2, true, lock, DT)
 	equal(again, lock.keep, "looking back renews it")
 end)

@@ -58,6 +58,7 @@ type Arm = {
 	lastSwing: number?,
 	lastTurn: number?,
 	lastAt: number, -- os.clock() of it
+	reach: number?, -- its swing while a reload moves it (ArmPose.bones, `carry`)
 }
 
 type Box = { frame: CFrame, half: Vector3, reach: number } -- reach: center to a corner
@@ -113,6 +114,7 @@ local PITCH_STEP = math.rad(1)
 local PITCH_SPAN = 200 -- steps either way that fit in a key
 local RESEARCH = 0.5 -- a choice this much worse than its neighbor's is searched from scratch
 local CHOICE_EASE = 14 -- 1/s: how fast a drawn arm eases to a new choice
+local REACH_EASE = 24 -- and one that reaches for something
 local NEAR_SLIDE_REFINE = 4 -- golden-section steps for the turn, within half a coarse step
 local GOLDEN = (math.sqrt(5) - 1) / 2
 local REACH_SLACK = 1e-3 -- keeps the elbow a hair off fully straight or fully bent
@@ -679,6 +681,8 @@ end
 -- Logic/RunPose.ease), carries the lowered weapon across the chest into the Run grip. `twist`
 -- is the chassis's turn into the bladed stance (ArmPose.twist, as the Waist has it): the
 -- weapon turns back by it around the hip, so it keeps pointing where the legs face.
+-- A client drawing a reload also moves the weapon by `carry` from its grip, and sends the left hand to `hand`, a
+-- place for its Apoyo as seen from the grip, instead of the foregrip.
 function ArmPose.bones(
 	rig: Rig,
 	name: ArmName,
@@ -686,10 +690,28 @@ function ArmPose.bones(
 	weaponPitch: number,
 	fire: CFrame?,
 	run: number?,
-	twist: number?
+	twist: number?,
+	carry: CFrame?,
+	hand: CFrame?
 ): Bones
 	local arm = rig.arms[name]
-	local grip = gripAt(rig, alpha, weaponPitch, fire, run or 0, twist or 0)
+	local grip = gripAt(rig, alpha, weaponPitch, fire, run or 0, twist or 0) * (carry or CFrame.identity)
+	if carry then
+		-- Off the grips its choices were searched for: the elbow is found again as it goes, and glides there.
+		local target = if hand and name == "ArmL"
+			then grip * hand * arm.hold
+			else handAt(arm, grip, if arm.slides then arm.lastTurn or 0 else 0)
+		local now = os.clock()
+		local from = arm.reach or arm.lastSwing
+		local _, _, found = solveArm(arm, target, if from then "Near" else "Full", from)
+		if from then
+			found = from + wrap(found - from) * (1 - math.exp(-REACH_EASE * math.min(now - arm.lastAt, 0.1)))
+		end
+		arm.reach, arm.lastSwing, arm.lastAt = found, wrap(found), now
+		local _, reached = solveArm(arm, target, "At", found)
+		return reached :: Bones
+	end
+	arm.reach = nil
 	local choice = choiceFor(rig, name, alpha, weaponPitch, fire, run or 0, (twist or 0) ~= 0)
 	local swing, turn = choice.swing, choice.turn
 	if rig.remembers then
@@ -705,6 +727,16 @@ function ArmPose.bones(
 	end
 	local _, bones = solveArm(arm, handAt(arm, grip, turn), "At", swing)
 	return bones :: Bones
+end
+
+-- Where the left hand holds the weapon, from its grip, as last drawn.
+function ArmPose.foregrip(rig: Rig): CFrame
+	local arm = rig.arms.ArmL
+	local turn = arm.lastTurn or 0
+	if arm.across then
+		return arm.socket * CFrame.Angles(0, turn, 0)
+	end
+	return CFrame.new(arm.socket.Position) * CFrame.Angles(0, 0, -turn) * arm.socket.Rotation
 end
 
 -- Makes `rig`'s arms ease from one choice of elbow to the next (the client, which draws them frame after

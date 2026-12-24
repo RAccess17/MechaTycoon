@@ -38,10 +38,13 @@ local function Loop(props: { weakSpot: boolean?, rest: boolean?, shotgun: boolea
 	return e(Reticle, {
 		clock = clock,
 		hit = hit,
-		spread = if props.shotgun then 5 else 0.6,
 		cone = props.shotgun == true,
 		pellets = if props.shotgun and hit then { at = hit.at, list = PELLETS } else nil,
-		perTangent = 640,
+		-- Opens as in a burst and closes again.
+		radius = function(degrees: number?): number
+			local burst = if props.rest then 0 else 1.2 * math.max(1 - os.clock() % 1 / 0.6, 0)
+			return math.tan(math.rad(degrees or (if props.shotgun then 5 else 0.6) + burst)) * 640
+		end,
 	})
 end
 

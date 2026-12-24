@@ -32,6 +32,7 @@ local RocketService = require(script.Parent.RocketService)
 local ShotGroups = require(ReplicatedStorage.Shared.Simulation.ShotGroups)
 local Steering = require(ReplicatedStorage.Shared.Logic.Steering)
 local Teams = require(ReplicatedStorage.Shared.Teams)
+local ThermiteService = require(script.Parent.ThermiteService)
 local Weapons = require(ReplicatedStorage.Shared.Data.Weapons)
 
 type Pilot = Pilots.Pilot
@@ -324,7 +325,7 @@ local function chooseRival(bot: Bot, eye: Vector3): (Player?, boolean)
 	local best: Player?, bestSeen, bestDistance = nil, false, math.huge
 	for _, player in if bot.hunt then bot.hunt.players else Players:GetPlayers() do
 		local root = if Teams.allies(bot.pilot, player) then nil else rivalRoot(player)
-		if root == nil or FrameSimulation.hides(root, eye) then
+		if root == nil or FrameSimulation.cloaked(root) then
 			continue
 		end
 		local toward = root.Position - eye
@@ -458,7 +459,7 @@ local function think(bot: Bot, root: BasePart)
 			shoulderReady = number(root, Attr.ShoCd) <= 0 and not FrameSimulation.shoulderBusy(root),
 			shoulderLocks = shoulder ~= nil and shoulder.salvo ~= nil and shoulder.salvo.lock ~= nil,
 			lock = if rival then AbilityService.lockOn(bot.pilot, rival) else 0,
-			incoming = RocketService.incoming(bot.pilot, root.Position),
+			incoming = RocketService.incoming(bot.pilot, root.Position) or ThermiteService.under(bot.pilot, root),
 		},
 		Bots.THINK,
 		function()

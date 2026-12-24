@@ -1,4 +1,6 @@
 --!strict
+local Abilities = require("../src/shared/Data/Abilities")
+local Locomotion = require("../src/shared/Data/Locomotion")
 local Melee = require("../src/shared/Logic/Melee")
 local MeleeData = require("../src/shared/Data/Melee")
 local TestKit = require("./TestKit")
@@ -131,6 +133,17 @@ test("the body winds up, is thrown past and comes home without a jump", function
 		equal(still < 1e-6 and unwinding < 0.7, true, class)
 		local away, out, thrown = Melee.pose(blow.recover - 1e-6, blow, false)
 		equal(away > 0.999 and out == 1 and thrown < -0.999, true, class)
+	end
+end)
+
+test("a blow alone does not bring back whom a Repulsor sent away", function()
+	local wave = assert(Abilities.tac_repulsor.repulse)
+	local touching = 18 -- studs between two Frames that meet
+	local apart = touching + wave.push.distance + wave.recoil.distance
+	for class, blow in MeleeData.BLOWS do
+		local walks = Locomotion.Chassis[class].walkSpeed * MeleeData.WINDUP.pace * blow.windup
+		local back = walks + blow.lunge + MeleeData.REACH + MeleeData.REPORT.slack
+		equal(apart - back >= 5, true, `{class}: {apart} apart, {back} back`)
 	end
 end)
 

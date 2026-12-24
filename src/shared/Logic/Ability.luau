@@ -5,6 +5,7 @@
 -- Tested with Lune (tests/Ability.spec.luau).
 
 local Abilities = require("../Data/Abilities")
+local ShoulderStow = require("../Data/ShoulderStow")
 local Weapons = require("../Data/Weapons")
 
 export type State = {
@@ -53,6 +54,28 @@ end
 -- arm's hitboxes and every client for what it draws. Ease it to draw it (WeaponPose.ease).
 function Ability.reach(current: number, busy: boolean, dt: number): number
 	return math.clamp(current + (if busy then dt / Ability.RAISE_TIME else -dt / Ability.LOWER_TIME), 0, 1)
+end
+
+-- How far a Shoulder weapon has unfolded from the back, 0 to 1, `dt` seconds later (Data/ShoulderStow): up just
+-- before its charge ends, whatever that lasts, and back down slower. Ease it to draw it.
+function Ability.unfold(current: number, busy: boolean, ability: Abilities.Ability?, dt: number): number
+	if not busy then
+		return math.max(current - dt / ShoulderStow.DOWN, 0)
+	end
+	local charge = if ability then ability.charge else 0
+	local up = math.min(charge * ShoulderStow.UP_SHARE, ShoulderStow.UP)
+	return if up > 0 then math.min(current + dt / up, 1) else 1
+end
+
+-- How many of the `lamps` on a launcher are lit: one for each share of the salvo still to leave, `since` seconds
+-- after its first, and then one by one as it recharges.
+function Ability.lamps(lamps: number, count: number, interval: number, since: number, readiness: number): number
+	if readiness >= 1 then
+		return lamps
+	end
+	local gone = if interval > 0 then math.floor(since / interval + 1e-6) + 1 else count
+	local left = math.max(count - gone, 0) / math.max(count, 1)
+	return math.max(math.ceil(left * lamps - 1e-6), math.floor(readiness * lamps + 1e-6))
 end
 
 -- How ready it is, 0 just used to 1 ready. `scale` is what the Frame's System does to its cooldown.

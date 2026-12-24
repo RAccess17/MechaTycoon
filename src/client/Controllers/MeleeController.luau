@@ -91,7 +91,7 @@ end
 
 local function holds(target: Target, from: Vector3): boolean
 	local root = target.root
-	if root and (FrameSimulation.dashing(root) or FrameSimulation.hides(root, from)) then
+	if root and (FrameSimulation.dashing(root) or FrameSimulation.cloaked(root)) then
 		return false
 	end
 	return clear(from, target.at)

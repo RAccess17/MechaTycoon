@@ -26,10 +26,12 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local ArmPose = require(ReplicatedStorage.Shared.Simulation.ArmPose)
+local Designator = require(script.Parent.Parent.Designator)
 local Destruction = require(ReplicatedStorage.Shared.Data.Destruction)
 local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
 local Frames = require(ReplicatedStorage.Shared.Frames)
 local HandJoints = require(ReplicatedStorage.Shared.Simulation.HandJoints)
+local ShoulderStow = require(ReplicatedStorage.Shared.Data.ShoulderStow)
 local WeaponPoses = require(ReplicatedStorage.Shared.Data.WeaponPoses)
 
 local ViewmodelController = {}
@@ -40,6 +42,8 @@ local DROPPED = { "Legs" }
 local HIDDEN = { "Chassis", "Shoulder" }
 -- Arm shells the copy hides: what the moved shoulders would show out of place.
 local HIDDEN_SHELLS = { "UpperArmShell", "ShoulderShell" }
+local ON_SHOULDER = { Mast = true, Turntable = true }
+
 -- The launcher's arm, in the steel of the art palette (docs/direccion-arte.md, "Paleta base").
 local ARM_STEEL = Color3.fromHex("4A4F55")
 local ARM_JOINT = Color3.fromHex("1E2124")
@@ -70,6 +74,8 @@ type Launcher = {
 	tubes: { [string]: Vector3 }, -- the mouth of each of its tubes, by name
 	scale: number, -- the body's (MechaParts' armScale): it is drawn that much nearer, so it looks the same
 	shown: boolean,
+	lamps: { BasePart }, -- Logic/Ability.lamps
+	lens: Vector3?, -- it is a Designator, in place of a weapon that fires from the back
 }
 
 type View = {
@@ -220,9 +226,23 @@ local function buildLauncher(character: Model, scale: number): Launcher?
 	model.Name = "ViewLauncher"
 	local parts: { BasePart }, offsets: { CFrame } = {}, {}
 	local tubes: { [string]: Vector3 } = {}
-	for _, part in source:GetDescendants() do
-		-- Not the mast on the shoulder: here the arm below holds it.
-		if part:IsA("BasePart") and part.Transparency < 1 and part.Name ~= "Mast" then
+	local lamps: { BasePart } = {}
+	local shoulderId = character.PrimaryPart and character.PrimaryPart:GetAttribute(FrameSimulation.Attr.Shoulder)
+	local fold = if type(shoulderId) == "string" then ShoulderStow.FOLDS[shoulderId] else nil
+	local pointer = fold ~= nil and fold.fixed == true
+	if pointer then
+		parts, offsets = Designator.build(scale)
+		for _, part in parts do
+			part.Parent = model
+			local lamp = tonumber(string.match(part.Name, "^Lamp(%d+)$"))
+			if lamp then
+				lamps[lamp] = part
+			end
+		end
+	end
+	for _, part in if pointer then {} else source:GetDescendants() do
+		-- Not what stands on the shoulder: here the arm below holds it.
+		if part:IsA("BasePart") and part.Transparency < 1 and not ON_SHOULDER[part.Name] then
 			local archivable = part.Archivable
 			part.Archivable = true
 			local copy = part:Clone()
@@ -235,7 +255,10 @@ local function buildLauncher(character: Model, scale: number): Launcher?
 			table.insert(parts, copy)
 			local offset: CFrame = sourceRoot.CFrame:ToObjectSpace(part.CFrame)
 			table.insert(offsets, offset)
-			if string.match(part.Name, "^Tube%d+$") then
+			local lamp = tonumber(string.match(part.Name, "^Lamp(%d+)$"))
+			if lamp then
+				lamps[lamp] = copy
+			elseif string.match(part.Name, "^Tube%d+$") then
 				tubes[part.Name] = offset * Vector3.new(0, 0, -part.Size.Z / 2)
 			end
 		end
@@ -245,7 +268,7 @@ local function buildLauncher(character: Model, scale: number): Launcher?
 	local function point(p: { x: number, y: number, z: number }): Vector3
 		return Vector3.new(p.x, p.y, p.z) * scale
 	end
-	local from, elbow, to = point(arm.from), point(arm.elbow), point(arm.to)
+	local from, elbow, to = point(if pointer then Designator.HOLD else arm.from), point(arm.elbow), point(arm.to)
 	local thick = arm.width * scale
 	local aside = Vector3.new(0, 0, thick)
 	local function strut(a: Vector3, b: Vector3, width: number, color: Color3)
@@ -275,6 +298,8 @@ local function buildLauncher(character: Model, scale: number): Launcher?
 		tubes = tubes,
 		scale = scale,
 		shown = false,
+		lamps = lamps,
+		lens = if pointer then Designator.LENS * scale else nil,
 	}
 end
 
@@ -453,16 +478,31 @@ function ViewmodelController.placeLauncher(out: number, kick: number)
 	local depth = view.depth * launcher.scale
 	local half = depth * math.tan(math.rad(camera.FieldOfView) / 2)
 	local size = camera.ViewportSize
-	local at = Vector3.new(half * size.X / math.max(size.Y, 1) * view.right, half * view.up, -depth)
+	local at = Vector3.new(half * (2 * view.aside - size.X / math.max(size.Y, 1)), half * view.up, -depth)
 	local away = Vector3.new(view.hidden.x, view.hidden.y, view.hidden.z) * (launcher.scale * (1 - out))
 	launcherAt = camera.CFrame
 		* CFrame.lookAt(at, Vector3.new(0, 0, -view.converge))
-		* CFrame.new(away + Vector3.new(0, 0, kick))
+		* CFrame.new(away)
+		* CFrame.Angles(math.rad(ShoulderStow.VIEW_PITCH) * (1 - out), 0, 0)
+		* CFrame.new(0, 0, if launcher.lens then 0 else kick)
 	local cframes: { CFrame } = {}
 	for i, offset in launcher.offsets do
 		cframes[i] = launcherAt * offset
 	end
 	Workspace:BulkMoveTo(launcher.parts, cframes, Enum.BulkMoveMode.FireCFrameChanged)
+end
+
+-- Where the pointer's light leaves, in the world, while the pilot sees one.
+function ViewmodelController.designatorLens(): Vector3?
+	local launcher = current and current.launcher
+	local lens = launcher and launcher.shown and launcher.lens
+	return if lens then launcherAt * lens else nil
+end
+
+-- The lights on the launcher the pilot sees (ShoulderMount.light).
+function ViewmodelController.launcherLamps(): { BasePart }
+	local launcher = current and current.launcher
+	return if launcher then launcher.lamps else {}
 end
 
 -- A melee blow reaches so far that the left upper arm comes into the view (ArmPose.punchInView).
@@ -478,7 +518,7 @@ end
 -- The launcher's muzzle in the world while the pilot sees it, or nil: tube `index`'s if it has one.
 function ViewmodelController.launcherMuzzle(index: number?): Vector3?
 	local launcher = current and current.launcher
-	if launcher == nil or not launcher.shown then
+	if launcher == nil or launcher.lens or not launcher.shown then
 		return nil
 	end
 	local at = (if index then launcher.tubes[`Tube{index}`] else nil) or launcher.boca

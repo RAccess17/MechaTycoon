@@ -55,6 +55,20 @@ test("empty magazine reloads on its own in 2 s", function()
 	equal(more, 1, "fires again once the reload ends")
 end)
 
+test("a reload waits while its pilot strikes a blow, and goes on where it was", function()
+	local state: Weapon.State = { ammo = 0, cooldown = 0, reload = 1 }
+	for _ = 1, 60 do
+		state = Weapon.step(state, rifle, false, false, DT, true)
+	end
+	equal(state.reload, 1)
+	equal(state.ammo, 0)
+	for _ = 1, 61 do
+		state = Weapon.step(state, rifle, false, false, DT, false)
+	end
+	equal(state.reload, 0)
+	equal(state.ammo, rifle.magazine)
+end)
+
 test("reload key reloads a partial magazine, not a full one", function()
 	local _, state = hold(full(), 0.5)
 	local after = Weapon.step(state, rifle, false, true, DT)
@@ -186,7 +200,7 @@ end)
 test("its pellets are the same everywhere, inside the cone and spread over it", function()
 	local count = shotgun.pellets :: number
 	local limit = math.rad(shotgun.spread) + 1e-9
-	equal(Weapon.aimSpread(shotgun), 0, "the shot itself goes straight")
+	equal(Weapon.aimSpread(shotgun, shotgun.spread), 0, "the shot itself goes straight")
 	for shot = 1, 50 do
 		local x, y = 0, 0
 		for index = 1, count do
@@ -198,6 +212,52 @@ test("its pellets are the same everywhere, inside the cone and spread over it", 
 		end
 		equal(math.sqrt(x * x + y * y) < limit * 0.25, true, "centered on the aim")
 	end
+end)
+
+test("at ease: a long hold with a full magazine lowers the weapon once, and again raises it", function()
+	local ease, held = false, 0
+	local function hold(seconds: number, down: boolean, isFull: boolean, busy: boolean)
+		for _ = 1, math.floor(seconds / DT + 0.5) do
+			ease, held = Weapon.ease(ease, held, down, isFull, busy, 2, DT)
+		end
+	end
+	hold(1.9, true, true, false)
+	equal(ease, false, "a short hold is nothing")
+	hold(3, true, true, false)
+	equal(ease, true, "and it does not flicker while held")
+	hold(1, false, true, false)
+	equal(ease, true, "it stays")
+	hold(2.1, true, true, false)
+	equal(ease, false)
+	hold(0.1, false, true, false)
+	hold(5, true, false, false)
+	equal(ease, false, "with rounds to put back it is a reload")
+	hold(0.1, false, true, false)
+	hold(2.1, true, true, false)
+	hold(DT, false, true, true)
+	equal(ease, false, "the trigger brings it up")
+end)
+
+test("firing opens the cone up to its most, and a pause closes it", function()
+	local state = full()
+	for _ = 1, 60 * 3 do
+		state = Weapon.step(state, rifle, true, false, DT)
+	end
+	equal(math.abs((state.bloom or 0) - rifle.bloom.most) < 1e-6, true, `{state.bloom}`)
+	for _ = 1, 60 do
+		state = Weapon.step(state, rifle, false, false, DT)
+	end
+	equal(state.bloom, 0)
+end)
+
+test("a first shot is as good as the weapon gets, and shots with the full wait between them stay so", function()
+	local state, fired = Weapon.step(full(), rifle, true, false, DT)
+	equal(fired, true)
+	equal(state.bloom, rifle.bloom.step, "the ones after it pay for it")
+	for _ = 1, 60 do
+		state = Weapon.step(state, rifle, false, false, DT)
+	end
+	equal(state.bloom, 0)
 end)
 
 TestKit.finish()

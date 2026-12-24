@@ -126,6 +126,32 @@ event RocketExploded {
 	},
 }
 
+-- Thermite lit on the ground (ThermiteService), to everyone: draw it burning for `Life` seconds.
+event ThermiteLit {
+	From: Server,
+	Type: Reliable,
+	Call: SingleSync,
+	Data: struct {
+		Owner: Instance,
+		At: vector,
+		Radius: f32,
+		Life: f32,
+	},
+}
+
+-- Thermite hurt a Frame: its pilot's silhouette and the owner's hit marker. Not a Hit: a fire has no
+-- direction to warn of, and it burns twice a second.
+event Burned {
+	From: Server,
+	Type: Unreliable,
+	Call: SingleSync,
+	Data: struct {
+		Shooter: Instance,
+		Victim: Instance,
+		At: vector,
+	},
+}
+
 -- What a melee blow's own pilot saw it strike (MeleeController), so a hit on their screen is a hit: the
 -- server strikes by itself what its own blow meets, and with this what it met on theirs, if it was there
 -- a moment ago (MeleeService).

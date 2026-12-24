@@ -1,7 +1,7 @@
 --!strict
 -- Visual effects on every deployed Frame. For now: the body's aim pose
--- (docs/direccion-arte.md, "Armas a dos manos"). A Frame holds its weapon in Rest, raises it
--- to Fire on its first shot and lowers it again WeaponPoses.HOLD seconds after the last one.
+-- (docs/direccion-arte.md, "Armas a dos manos"). A Frame keeps its weapon up, in Fire, and lowers it to Rest only
+-- to run or at ease.
 -- Its chassis tilts at the hip toward the pilot's vertical aim (AimPitch, from the
 -- simulation), and in Fire the weapon turns the rest of the way.
 --
@@ -32,6 +32,7 @@ local Abilities = require(ReplicatedStorage.Shared.Data.Abilities)
 local Ability = require(ReplicatedStorage.Shared.Logic.Ability)
 local ArmPose = require(ReplicatedStorage.Shared.Simulation.ArmPose)
 local CameraController = require(script.Parent.CameraController)
+local FallingPieces = require(script.Parent.Parent.FallingPieces)
 local FrameBudget = require(script.Parent.Parent.FrameBudget)
 local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
 local Frames = require(ReplicatedStorage.Shared.Frames)
@@ -40,6 +41,11 @@ local HandJoints = require(ReplicatedStorage.Shared.Simulation.HandJoints)
 local LegsController = require(script.Parent.LegsController)
 local Pilots = require(ReplicatedStorage.Shared.Pilots)
 local Recoil = require(ReplicatedStorage.Shared.Logic.Recoil)
+local ReloadFx = require(script.Parent.Parent.ReloadFx)
+local Reloads = require(ReplicatedStorage.Shared.Data.Reloads)
+local ShoulderMount = require(ReplicatedStorage.Shared.Simulation.ShoulderMount)
+local SoundController = require(script.Parent.SoundController)
+local Sounds = require(ReplicatedStorage.Shared.Data.Sounds)
 local ViewmodelController = require(script.Parent.ViewmodelController)
 local WeaponPose = require(ReplicatedStorage.Shared.Logic.WeaponPose)
 local WeaponPoses = require(ReplicatedStorage.Shared.Data.WeaponPoses)
@@ -73,12 +79,20 @@ type Tracked = {
 	solvedTwist: number?,
 	solvedAt: number,
 	leftHand: HandJoints.Hand?,
+	reload: ReloadFx.State?,
+	open: number, -- how open a reload has the left hand
+	motor: number, -- how fast a reload turns its barrels, 0 to 1
+	reloading: boolean, -- drawn on the last frame
+	own: boolean, -- this player's Frame, itself or its cockpit copy
 	bones: { [ArmPose.ArmName]: ArmPose.Bones }, -- as last solved, before the ability's move
 	raise: number, -- 0 to 1, the left arm up (Ability.reach)
-	launcher: number, -- 0 to 1, the launcher out
+	launcher: number, -- 0 to 1, the weapon away for the launcher
+	unfolded: number, -- 0 to 1, the launcher from the back to over the shoulder (Ability.unfold)
 	punch: number, -- 0 to 1, the left arm in a melee blow, and how far stretched (Logic/Melee.pose)
 	reach: number,
 	pod: Motor6D?, -- the launcher's joint on the chassis
+	lamps: { BasePart }, -- on the launcher, one for each shot left
+	lit: number?, -- how many are on
 	barrels: Motor6D?, -- a rotary weapon's turning barrels
 	turned: number, -- radians they have turned
 	launches: number?, -- last ShoUses seen
@@ -145,6 +159,19 @@ local function launcherKick(entry: Tracked, now: number): number
 	return if kick > 0.01 then kick else 0
 end
 
+-- How many of the launcher's lights are on now (Logic/Ability.lamps).
+local function lampsLit(entry: Tracked, now: number, lamps: number): number
+	local ability = Abilities[entry.source:GetAttribute(Attr.Shoulder) :: string]
+	local salvo = ability and ability.salvo
+	local cooldown = entry.source:GetAttribute(Attr.ShoCd)
+	if ability == nil or salvo == nil or type(cooldown) ~= "number" then
+		return lamps
+	end
+	local system = FrameSimulation.systemOf(entry.source)
+	local ready = Ability.readiness(cooldown, ability, system.cooldown)
+	return Ability.lamps(lamps, salvo.count + system.salvo, salvo.interval, now - entry.launchedAt, ready)
+end
+
 -- Puts the arms where the ability wants them, on top of the pose they were solved for.
 local function moveArms(entry: Tracked, raise: number, away: number)
 	local offset = WeaponPoses.AWAY
@@ -178,8 +205,50 @@ local function moveArms(entry: Tracked, raise: number, away: number)
 	end
 	-- Off the foregrip, for a blow or the Tactical, the left hand is a fist.
 	if entry.leftHand then
-		HandJoints.pose(entry.leftHand, "Fist", math.max(raise, entry.punch))
+		local fist = math.max(raise, entry.punch)
+		if fist > 0 then
+			HandJoints.pose(entry.leftHand, "Fist", fist)
+		else
+			HandJoints.pose(entry.leftHand, "Open", entry.open)
+		end
 	end
+end
+
+-- Where the left hand takes a new magazine from: beside the left hip, the arm hanging, its palm to the thigh.
+local HIP = Vector3.new(-8, -9, -0.5) -- studs from the chassis's Root, for arms of size 1
+local HIP_TURN = CFrame.fromMatrix(Vector3.zero, Vector3.xAxis, Vector3.new(0, 0.15, -1).Unit)
+
+-- The weapon's reload as it goes on this Frame, and its sounds.
+local function stepReload(entry: Tracked, seconds: number): ReloadFx.Pose?
+	local state = entry.reload
+	if state == nil then
+		return nil
+	end
+	local left = entry.source:GetAttribute(Attr.Reload)
+	local t = if type(left) == "number" and left > 0 and seconds > 0 then math.clamp(1 - left / seconds, 0, 1) else nil
+	if t == nil and state.t == nil then
+		return nil
+	end
+	local weapon = (entry.root.Parent :: Model):FindFirstChild("Weapon")
+	local grip = weapon and weapon:FindFirstChild("Montaje", true)
+	local at = if grip and grip:IsA("Attachment") then grip.WorldCFrame else entry.root.CFrame
+	local inside = entry.eye ~= nil
+	local hip = if inside
+		then nil
+		else at:Inverse() * entry.rig.chassisRoot.CFrame * CFrame.new(HIP * entry.rig.scale) * HIP_TURN
+	local pose =
+		ReloadFx.step(state, t, seconds, ArmPose.foregrip(entry.rig), at, inside, entry.own and not inside, hip)
+	entry.open = if pose then pose.open else 0
+	entry.motor = if pose then pose.motor else 0
+	if pose and pose.knocked then
+		if inside then
+			CameraController.addTrauma(Reloads.KNOCK.trauma)
+			SoundController.play(Sounds.RELOAD_KNOCK, Sounds.OWN_VOLUME)
+		elseif not entry.own then
+			SoundController.playAt(Sounds.RELOAD_KNOCK, entry.root.Position, Sounds.NEAR)
+		end
+	end
+	return pose
 end
 
 local function step(entry: Tracked, now: number)
@@ -194,19 +263,33 @@ local function step(entry: Tracked, now: number)
 	entry.punch, entry.reach = punch, reach
 	local away = math.max(raise, launcher, punch)
 	local podKick = launcherKick(entry, now)
+	local shoulderId = entry.source:GetAttribute(Attr.Shoulder) :: string
+	entry.unfolded =
+		Ability.unfold(entry.unfolded, FrameSimulation.shoulderBusy(entry.source), Abilities[shoulderId], dt)
+	local unfolded = WeaponPose.ease(entry.unfolded)
 	if entry.eye then
-		ViewmodelController.placeLauncher(launcher, podKick)
+		ViewmodelController.placeLauncher(unfolded, podKick)
 		ViewmodelController.showUpperArm(punch > 0)
 	elseif entry.pod then
-		local at = CFrame.new(0, WeaponPoses.LAUNCHER_LIFT * entry.rig.scale * launcher, podKick)
+		local chassisId = entry.source:GetAttribute(Attr.Chassis) :: string
+		local at = ShoulderMount.at(chassisId, shoulderId, entry.rig.scale, unfolded, podKick)
 		if entry.appliedPod ~= at then
 			entry.appliedPod = at
 			entry.pod.Transform = at
 		end
 	end
+	local lamps = if entry.eye then ViewmodelController.launcherLamps() else entry.lamps
+	if #lamps > 0 then
+		local lit = lampsLit(entry, now, #lamps)
+		if lit ~= entry.lit then
+			entry.lit = lit
+			ShoulderMount.light(lamps, lit)
+		end
+	end
 	local rotary = Weapons[entry.source:GetAttribute(Attr.Weapon) :: string]
-	local spin = entry.source:GetAttribute(Attr.Spin)
-	if entry.barrels and rotary and rotary.spin and type(spin) == "number" and spin > 0 then
+	local trigger = entry.source:GetAttribute(Attr.Spin)
+	local spin = math.max(if type(trigger) == "number" then trigger else 0, entry.motor)
+	if entry.barrels and rotary and rotary.spin and spin > 0 then
 		-- One barrel per shot at full speed.
 		entry.turned = (entry.turned + dt * spin * rotary.fireRate * 2 * math.pi / rotary.spin.barrels) % (2 * math.pi)
 		entry.barrels.Transform = CFrame.Angles(0, 0, entry.turned)
@@ -226,10 +309,8 @@ local function step(entry: Tracked, now: number)
 		then Recoil.amount(entry.recoil, now, GameFeel.RECOIL_RISE, weapon.recoil.recover, GameFeel.RECOIL_MAX)
 		else 0
 	local shudder = if weapon then Recoil.side(entry.recoil, now, GameFeel.RECOIL_RISE, weapon.recoil.recover, 1) else 0
-	-- From the cockpit only moving lowers it to Rest: an ability takes it out of the view.
-	local alpha = if entry.eye
-		then WeaponPose.stepCockpit(entry.pose, FrameSimulation.weaponCarried(entry.source), now)
-		else WeaponPose.step(entry.pose, count, now, FrameSimulation.weaponLowered(entry.source))
+	-- An ability takes it out of its own pilot's view instead of lowering it.
+	local alpha = WeaponPose.step(entry.pose, FrameSimulation.weaponCarried(entry.source), now)
 	local aim = entry.source:GetAttribute(Attr.AimPitch)
 	-- The viewmodel rides the camera, which already turns with the aim.
 	local pitch = if entry.eye == nil and type(aim) == "number" then aim else 0
@@ -245,6 +326,10 @@ local function step(entry: Tracked, now: number)
 	if body and turn ~= 0 then
 		body *= ArmPose.blow(entry.rig, turn) -- all its weight goes behind the fist
 	end
+	local held = FrameSimulation.weaponOf(entry.source)
+	local reload = stepReload(entry, if held then held.reloadTime else 0)
+	local reloading = reload ~= nil or entry.reloading -- once more after it ends, to put all in its place
+	entry.reloading = reload ~= nil
 	-- Running they lean into the run's stance, as the server tilts their hitboxes.
 	local stance = if entry.eye then nil else LegsController.stance(entry.root.Parent :: Model)
 	-- and carry the weapon across the chest (WeaponPoses Run); the own cockpit keeps its view.
@@ -254,6 +339,7 @@ local function step(entry: Tracked, now: number)
 	if
 		entry.eye == nil
 		and not moved
+		and not reloading
 		and entry.applied == alpha
 		and entry.appliedPitch == pitch
 		and entry.appliedKick == kick
@@ -293,7 +379,8 @@ local function step(entry: Tracked, now: number)
 	-- The arms keep their joints until solved again: only when their pose changed, and for a
 	-- Frame far from the camera at most ARM_SOLVE_FAR_RATE times a second.
 	if
-		entry.solvedAlpha == alpha
+		not reloading
+		and entry.solvedAlpha == alpha
 		and entry.solvedPitch == weaponPitch
 		and entry.solvedFire == fire
 		and entry.solvedRun == run
@@ -317,13 +404,26 @@ local function step(entry: Tracked, now: number)
 	entry.solvedAlpha, entry.solvedPitch, entry.solvedFire = alpha, weaponPitch, fire
 	entry.solvedRun, entry.solvedTwist, entry.solvedAt = run, twist, now
 	for _, name in ArmPose.ARMS do
-		entry.bones[name] = ArmPose.bones(entry.rig, name, alpha, weaponPitch, fire, run, twist)
+		entry.bones[name] = ArmPose.bones(
+			entry.rig,
+			name,
+			alpha,
+			weaponPitch,
+			fire,
+			run,
+			twist,
+			reload and reload.carry,
+			reload and reload.hand
+		)
 	end
 	moveArms(entry, raise, away)
 end
 
+local updatedAt = 0
 local function update()
 	local now = os.clock()
+	FallingPieces.step(now - updatedAt)
+	updatedAt = now
 	local seen: { [Model]: boolean } = {}
 	local frames: { Model } = {}
 	for _, player in Pilots.all() do
@@ -337,6 +437,8 @@ local function update()
 			table.insert(frames, dummy)
 		end
 	end
+	local ownFrame = Frames.of(Players.LocalPlayer)
+	local ownRoot = ownFrame and ownFrame.PrimaryPart
 	local function track(character: Model, source: BasePart, eye: Vector3?)
 		local root = character.PrimaryPart
 		if root == nil or source:GetAttribute(Attr.Weapon) == nil then
@@ -358,6 +460,8 @@ local function update()
 			end
 			local pod = character:FindFirstChild("ShoulderMount", true)
 			local barrels = character:FindFirstChild("BarrelSpin", true)
+			local weaponModel = character:FindFirstChild("Weapon")
+			local shoulder = character:FindFirstChild("Shoulder")
 			entry = {
 				root = root,
 				source = source,
@@ -379,12 +483,22 @@ local function update()
 					"ArmL",
 					source:GetAttribute(Attr.Weapon) :: string
 				),
+				reload = if weaponModel and weaponModel:IsA("Model")
+					then ReloadFx.new(weaponModel, source:GetAttribute(Attr.Weapon) :: string, rig.scale)
+					else nil,
+				open = 0,
+				motor = 0,
+				reloading = false,
+				own = source == ownRoot,
 				bones = {},
 				raise = 0,
 				launcher = 0,
+				unfolded = 0,
 				punch = 0,
 				reach = 0,
 				pod = if pod and pod:IsA("Motor6D") then pod else nil,
+				lamps = if shoulder then ShoulderMount.lamps(shoulder) else {},
+				lit = nil,
 				barrels = if barrels and barrels:IsA("Motor6D") then barrels else nil,
 				turned = 0,
 				launches = nil,

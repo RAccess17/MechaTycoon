@@ -245,7 +245,7 @@ local function perceive(drone: Drone, current: Encounter, here: Vector3, range: 
 	local now = time()
 	for _, player in current.players do
 		local root = frameRoot(player)
-		if root and sees(here, root.Position, range) and not FrameSimulation.hides(root, here) then
+		if root and sees(here, root.Position, range) and not FrameSimulation.cloaked(root) then
 			local distance = (root.Position - here).Magnitude
 			if drone.seenSince[player] == nil then
 				drone.seenSince[player] = now
@@ -253,7 +253,7 @@ local function perceive(drone: Drone, current: Encounter, here: Vector3, range: 
 			if distance < bestDistance then
 				best, bestDistance = player, distance
 			end
-		elseif root == nil or FrameSimulation.hides(root, here) then
+		elseif root == nil or FrameSimulation.cloaked(root) then
 			drone.seenSince[player] = nil
 		end
 	end
@@ -379,7 +379,7 @@ local function stepCharge(drone: Drone, dt: number, current: Encounter)
 	if
 		at == nil
 		or (victim and root == nil)
-		or (root and (FrameSimulation.hides(root, here) or not sees(here, root.Position, SIGHT_RANGE)))
+		or (root and (FrameSimulation.cloaked(root) or not sees(here, root.Position, SIGHT_RANGE)))
 	then
 		drone.state = "Circle"
 		drone.victim = nil
@@ -548,7 +548,7 @@ local function moveTurret(drone: Drone, turret: Turret, dt: number, current: Enc
 	drone.headCFrame = CFrame.new(eye) * turret.look
 	if laser then
 		-- One that camouflages itself, dies or hides takes its laser away.
-		if at == nil or (root and (FrameSimulation.hides(root, eye) or not sees(eye, root.Position, data.range))) then
+		if at == nil or (root and (FrameSimulation.cloaked(root) or not sees(eye, root.Position, data.range))) then
 			turret.laser = nil
 			drone.victim = nil
 			turret.cooldown = data.cooldown / 2

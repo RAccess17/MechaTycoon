@@ -145,15 +145,14 @@ function FramePanels.Touch(props: any)
 end
 
 -- The reticle with this pilot's last hits, which come several a second.
-function FramePanels.Reticle(props: { clock: any, spread: number, cone: boolean, perTangent: number })
+function FramePanels.Reticle(props: { clock: any, cone: boolean, radius: (degrees: number?) -> number })
 	return e(Reticle, {
 		clock = props.clock,
 		hit = useAtom(CombatFeedback.hitConfirm),
 		kill = useAtom(CombatFeedback.killConfirm),
 		pellets = useAtom(CombatFeedback.pellets),
-		spread = props.spread,
 		cone = props.cone,
-		perTangent = props.perTangent,
+		radius = props.radius,
 	})
 end
 

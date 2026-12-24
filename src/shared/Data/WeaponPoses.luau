@@ -4,9 +4,8 @@
 -- chassis Root: position in studs, then rotation in degrees applied as CFrame.fromEulerAnglesYXZ.
 -- The arms reach the grip and the foregrip (Agarre_Apoyo) with two-bone IK.
 --
--- The part models are saved in the Rest pose. The Frame raises the weapon to Fire while it
--- shoots and lowers it back to Rest after a pause (MechaFxController, visual only: shots
--- always leave from the chassis Vista).
+-- The part models are saved in the Rest pose. In combat the weapon is up, in Fire; it only goes down to run or at
+-- ease (Logic/WeaponPose). Shots always leave from the chassis Vista.
 
 local ViewmodelFraming = require("../Logic/ViewmodelFraming")
 
@@ -56,9 +55,10 @@ WeaponPoses.GRIP = table.freeze({
 
 -- A weapon's own grips, by weapon id, in place of GRIP and FIRE_TWIST: one that is not held as a
 -- rifle. The minigun hangs at the hip, held as a chainsaw (RAccess17, 2026-12-22 and 24): the right hand
--- behind it on a spade grip, the left over the bar that crosses its front, palm down, never at the shoulder.
--- Placed for the Heavy's arms by a search in Studio: the left elbow out and its forearm coming over the weapon,
--- its hand within 0.3 studs and 10 degrees of the bar in every pose, no arm part in the torso.
+-- behind it on a spade grip, the left on the bar that crosses its near side, never at the shoulder. The bar
+-- goes around the upper left corner of the weapon, so the left elbow stays low and its forearm off the chest
+-- (RAccess17 found it odd with the elbow up and over the top, 2026-12-24). Placed for the Heavy's arms by a search
+-- in Studio: both hands exactly on their grips in every pose, no arm part in the torso, the weapon clear of the legs.
 -- Where a shoulder of the cockpit viewmodel sits: `out` from the middle, whatever the chassis's width,
 -- then how far down and ahead of the real one, studs (VIEW_SHOULDERS).
 export type ViewShoulder = { read out: number, read y: number, read z: number }
@@ -78,32 +78,32 @@ WeaponPoses.HOLDS = table.freeze({
 	minigun_heavy_vardek = table.freeze({
 		grip = table.freeze({
 			Rest = table.freeze({
-				position = table.freeze({ x = 1.6, y = -7.5, z = -6 }),
-				pitch = -14,
-				yaw = 30.7,
+				position = table.freeze({ x = 2.4, y = -7.4, z = -7 }),
+				pitch = -15,
+				yaw = 30,
 				roll = 0,
 			}),
 			Fire = table.freeze({
-				position = table.freeze({ x = 6.2, y = -6.6, z = -3.8 }),
+				position = table.freeze({ x = 6.1, y = -6.1, z = -5.8 }),
 				pitch = 0,
 				yaw = 0,
 				roll = 0,
 			}),
 			Run = table.freeze({
-				position = table.freeze({ x = 1.5, y = -3.5, z = -9.5 }),
-				pitch = 4,
-				yaw = 25,
+				position = table.freeze({ x = 3.7, y = -5.9, z = -6.8 }),
+				pitch = 2,
+				yaw = 20,
 				roll = 0,
 			}),
 		} :: { [Pose]: GripPlacement }),
-		twist = 26,
+		twist = 29,
 		across = true,
-		turn = -72,
-		viewTurn = -14,
+		turn = -69,
+		viewTurn = -10,
 		-- Low, both hands on their grips and the left elbow out of sight under the view (searched in Studio).
 		viewShoulders = table.freeze({
-			right = table.freeze({ out = 8.7, y = -9.6, z = -9.1 }),
-			left = table.freeze({ out = -2, y = -5.6, z = -8 }),
+			right = table.freeze({ out = 6.9, y = -6, z = -7.8 }),
+			left = table.freeze({ out = -1, y = -13, z = -6.5 }),
 		}),
 	}),
 } :: { [string]: Hold })
@@ -119,7 +119,7 @@ WeaponPoses.BLEND_ARC = table.freeze({ x = 0, y = 1, z = -0.75 })
 -- muzzle at the edge of the aiming zone, low on the right, the weapon in the lower-right safe
 -- zone and its bore leading to the crosshair. From the cockpit the weapon stays here and drops
 -- to Rest only while it cannot fire: running, a run-dash and its stabilization
--- (WeaponPose.stepCockpit). Every other client and the server's hitboxes keep Fire.
+-- (WeaponPose.step). Every other client and the server's hitboxes keep Fire.
 WeaponPoses.VIEWMODEL = table.freeze({
 	right = 12,
 	down = 10,
@@ -135,7 +135,7 @@ WeaponPoses.AIMING_ZONE = 10
 -- "Armas pensadas para la primera persona"), for a weapon VIEWMODEL does not show well. The minigun
 -- sits lower and nearer the middle, held at the hip.
 WeaponPoses.COCKPIT = table.freeze({
-	minigun_heavy_vardek = table.freeze({ right = 12, down = 20, depth = 26, converge = 100, cant = 0 }),
+	minigun_heavy_vardek = table.freeze({ right = 12, down = 18, depth = 26, converge = 100, cant = 0 }),
 } :: { [string]: ViewmodelFraming.Framing })
 
 -- The cockpit viewmodel's shoulders (ViewmodelController): its upper arms are hidden, so its
@@ -240,13 +240,14 @@ WeaponPoses.PUNCH_VIEW = table.freeze({
 WeaponPoses.AWAY = table.freeze({ x = 2, y = -15, z = 3 })
 
 -- The Shoulder's launcher comes into the cockpit's view at its upper left corner while it is used
--- (RAccess17, 2026-12-21): `right` and `up` are shares of half the view at `depth` studs, so it sits
+-- (RAccess17, 2026-12-21): `up` is a share of half the view at `depth` studs, so it sits
 -- there on any screen; from `hidden` studs away, up and out. It points at the crosshair `converge`
 -- studs ahead.
 WeaponPoses.LAUNCHER_VIEW = table.freeze({
 	depth = 12,
-	right = -0.6,
-	up = 0.56,
+	-- From the left edge, in view heights: just past the cockpit's left monitor, which is as wide on any screen.
+	aside = 0.48,
+	up = 0.5,
 	hidden = { x = -5, y = 9, z = 2 },
 	converge = 90,
 	-- The folding arm that holds it, so it never floats: from its left side to an elbow and on out of
@@ -269,11 +270,8 @@ WeaponPoses.LAUNCHER_LIFT = 1.3
 -- hitboxes alike; the own cockpit (CockpitFire) never turns.
 WeaponPoses.FIRE_TWIST = WeaponPoses.DEFAULT_HOLD.twist
 
--- Rest -> Fire on the first shot, Fire -> Rest HOLD seconds after the last one, with a Quad
--- ease (docs/ui-ux.md: 90 to 240 ms).
-WeaponPoses.RAISE_TIME = 0.12
+-- Seconds from Fire down to Rest, with a Quad ease; back up it takes READY_TIME.
 WeaponPoses.LOWER_TIME = 0.24
-WeaponPoses.HOLD = 0.6
 -- Weapon down (docs/combate-controles.md, "Correr" and C7): while running, during a run-dash
 -- and its stabilization the weapon is lowered and cannot fire; once allowed up it takes
 -- READY_TIME seconds to aim again ("volver a apuntar tarda 0,3 s"). From the cockpit the weapon
@@ -289,5 +287,9 @@ WeaponPoses.AIM_WEAPON_PITCH = 40
 -- Arm lengths are not data: ArmPose.read measures them from each arm's Rig (shoulder to
 -- elbow, elbow to wrist pivot), so any arm model brings its own. Their joint limits are in
 -- Data/ArmLimits.
+
+-- At ease, an easter egg for whoever films the game, after Halo's (RAccess17, 2026-12-24): with a full magazine,
+-- Reload held this many seconds lowers the weapon, and held again raises it. So does anything that needs it up.
+WeaponPoses.EASE_HOLD = 2
 
 return WeaponPoses

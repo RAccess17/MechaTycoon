@@ -14,6 +14,7 @@ local HitZones = require(ReplicatedStorage.Shared.Data.HitZones)
 local MissionStatus = require(script.Parent.Parent.UI.State.MissionStatus)
 local Net = require(ReplicatedStorage.Shared.Net.Client)
 local RocketController = require(script.Parent.RocketController)
+local ShieldFxController = require(script.Parent.ShieldFxController)
 
 local MissionController = {}
 
@@ -53,6 +54,7 @@ end
 local function onStrike(value: { Zone: HitZones.Zone, Damage: number, From: Vector3 })
 	CombatFeedback.markZone(value.Zone)
 	CockpitController.strike(value.Damage, false, value.From)
+	ShieldFxController.strike(player, value.From)
 end
 
 function MissionController.Init() end
