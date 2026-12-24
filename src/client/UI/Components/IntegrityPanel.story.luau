@@ -8,13 +8,11 @@ local HitZones = require(ReplicatedStorage.Shared.Data.HitZones)
 local IntegrityPanel = require(script.Parent.IntegrityPanel)
 local React = require(ReplicatedStorage.Packages.React)
 local ReactRoblox = require(ReplicatedStorage.Packages.ReactRoblox)
-local useClock = require(script.Parent.Parent.Hooks.useClock)
 
 local e = React.createElement
 local MAX = 4000
 
 local function Hits()
-	local clock = useClock()
 	local integrity, setIntegrity = React.useState(MAX)
 	local hit, setHit = React.useState(nil :: IntegrityPanel.ZoneHit?)
 	React.useEffect(function()
@@ -33,13 +31,17 @@ local function Hits()
 			running = false
 		end
 	end, {})
-	return e(IntegrityPanel, { clock = clock, integrity = integrity, max = MAX, hit = hit })
+	return e(IntegrityPanel, {
+		integrity = integrity,
+		max = MAX,
+		hit = function()
+			return hit
+		end,
+	})
 end
 
 local function Still(props: { integrity: number })
-	local clock = useClock()
 	return e(IntegrityPanel, {
-		clock = clock,
 		integrity = props.integrity,
 		max = MAX,
 		shield = if props.integrity >= MAX then 1200 else 500,

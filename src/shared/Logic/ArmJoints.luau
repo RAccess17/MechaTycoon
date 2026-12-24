@@ -1,4 +1,5 @@
 --!strict
+--!native
 -- The arm's joint limits as rules (Data/ArmLimits; docs/direccion-arte.md, "Armas a dos
 -- manos"): how far past its limits a shoulder or a wrist is, where a wrist stops, and how near
 -- or far the hinged elbow lets the wrist come to the shoulder. Plain numbers in radians, no

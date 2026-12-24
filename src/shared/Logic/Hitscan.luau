@@ -1,4 +1,5 @@
 --!strict
+--!native
 -- Pure geometry for hit validation. Works in a box's local space so it needs no Roblox
 -- types: the caller turns the ray into the box's space with CFrame:PointToObjectSpace and
 -- CFrame:VectorToObjectSpace.
@@ -18,32 +19,34 @@ function Hitscan.rayBox(
 	hy: number,
 	hz: number
 ): number?
-	local near, far = -math.huge, math.huge
-	local origins = { ox, oy, oz }
-	local directions = { dx, dy, dz }
-	local halves = { hx, hy, hz }
-	for axis = 1, 3 do
-		local o, d, h = origins[axis], directions[axis], halves[axis]
-		if math.abs(d) < 1e-9 then
-			if o < -h or o > h then
-				return nil
-			end
-		else
-			local t1, t2 = (-h - o) / d, (h - o) / d
-			if t1 > t2 then
-				t1, t2 = t2, t1
-			end
-			near = math.max(near, t1)
-			far = math.min(far, t2)
-			if near > far then
-				return nil
-			end
-		end
-	end
-	if far < 0 then
+	-- One axis after another, written out: this runs for every box of every Frame a shot passes near.
+	local near = -math.huge
+	local far = math.huge
+	if math.abs(dx) >= 1e-9 then
+		local t1: number, t2: number = (-hx - ox) / dx, (hx - ox) / dx
+		near, far = math.max(near :: number, math.min(t1, t2)), math.min(far :: number, math.max(t1, t2))
+	elseif ox < -hx or ox > hx then
 		return nil
 	end
-	return math.max(near, 0)
+	if math.abs(dy) >= 1e-9 then
+		local t1: number, t2: number = (-hy - oy) / dy, (hy - oy) / dy
+		near, far = math.max(near :: number, math.min(t1, t2)), math.min(far :: number, math.max(t1, t2))
+	elseif oy < -hy or oy > hy then
+		return nil
+	end
+	if math.abs(dz) >= 1e-9 then
+		local t1: number, t2: number = (-hz - oz) / dz, (hz - oz) / dz
+		near, far = math.max(near :: number, math.min(t1, t2)), math.min(far :: number, math.max(t1, t2))
+	elseif oz < -hz or oz > hz then
+		return nil
+	end
+	if (near :: number) > (far :: number) then
+		return nil
+	end
+	if (far :: number) < 0 then
+		return nil
+	end
+	return math.max(near :: number, 0)
 end
 
 -- Whether every number is finite. NaN makes any comparison false, so a client's numbers must pass

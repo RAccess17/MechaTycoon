@@ -32,4 +32,5 @@ local function ScreenShade()
 	return e("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 0 }, children)
 end
 
-return ScreenShade
+-- It moves by the clock alone: the HUD redrawing around it does not touch it.
+return React.memo(ScreenShade :: any) :: any

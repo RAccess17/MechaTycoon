@@ -12,7 +12,9 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local GameFeel = require(ReplicatedStorage.Shared.Data.GameFeel)
 local HitZones = require(ReplicatedStorage.Shared.Data.HitZones)
 local React = require(ReplicatedStorage.Packages.React)
+local Segment = require(script.Parent.Segment)
 local Tokens = require(script.Parent.Parent.Styles.Tokens)
+local usePainter = require(script.Parent.Parent.Hooks.usePainter)
 
 local e = React.createElement
 local color = Tokens.color
@@ -20,12 +22,11 @@ local color = Tokens.color
 export type ZoneHit = { zone: HitZones.Zone, at: number }
 
 export type Props = {
-	clock: any, -- binding of os.clock() (Hooks/useClock)
 	integrity: number, -- the hull
 	max: number,
 	shield: number?,
 	shieldMax: number?,
-	hit: ZoneHit?,
+	hit: (() -> ZoneHit?)?, -- the last one; asked on every frame, so a hit draws nothing again but its flash
 	critical: boolean?, -- the hull is: what is left of it beats in red
 }
 
@@ -111,11 +112,6 @@ local function trailValue(trail: Trail, now: number): number
 	return trail.from + (trail.last - trail.from) * t
 end
 
--- A soft dark edge so the floating meters read over any background.
-local function shadow()
-	return e("UIStroke", { Color = color.acero900, Transparency = 0.5, Thickness = 1 })
-end
-
 -- The first `share` of the contour's line.
 local function contour(share: number): { [string]: any }
 	local sides: { [string]: any } = {}
@@ -162,27 +158,40 @@ local function IntegrityPanel(props: Props)
 	local fraction = if max > 0 then math.clamp(integrity / max, 0, 1) else 0
 	local filled = math.ceil(fraction * SEGMENTS - 1e-6)
 
+	local ref = usePainter(function(set, now)
+		local lit = hull(now)
+		local mark = if max > 0 then trailValue(trail, now) / max else 0
+		local marked = math.ceil(mark * SEGMENTS - 1e-6)
+		for i = 1, SEGMENTS do
+			local tone = if i <= filled then lit elseif i <= marked then color.hudDanoReciente else color.hudVacio
+			set("Segment" .. i, "BackgroundColor3", tone)
+		end
+		local hit = if props.hit then props.hit() else nil
+		local gone = if hit then math.clamp((now - hit.at) / GameFeel.ZONE_FLASH_TIME, 0, 1) else 1
+		for _, piece in PIECES do
+			set(piece.name, "BackgroundColor3", lit)
+			local flash = hit ~= nil and gone < 1 and table.find(piece.zones, hit.zone) ~= nil
+			set(piece.name .. "Hit", "Visible", flash)
+			if flash then
+				set(piece.name .. "Hit", "BackgroundTransparency", 0.3 + 0.7 * gone)
+				set(piece.name .. "HitOutline", "Transparency", gone)
+			end
+		end
+	end)
 	local bar: { [string]: any } = {}
 	for i = 1, SEGMENTS do
-		bar["Segment" .. i] = e("Frame", {
-			Position = UDim2.fromOffset((i - 1) * (SEGMENT_WIDTH + GAP), 0),
-			Size = UDim2.fromOffset(SEGMENT_WIDTH, SEGMENT_HEIGHT),
-			BorderSizePixel = 0,
-			BackgroundColor3 = props.clock:map(function(now: number)
-				if i <= filled then
-					return hull(now)
-				end
-				local mark = if max > 0 then trailValue(trail, now) / max else 0
-				return if i <= math.ceil(mark * SEGMENTS - 1e-6) then color.hudDanoReciente else color.hudVacio
-			end),
-		}, { Shadow = shadow() })
+		bar["Segment" .. i] = e(Segment, {
+			x = (i - 1) * (SEGMENT_WIDTH + GAP),
+			y = 0,
+			w = SEGMENT_WIDTH,
+			h = SEGMENT_HEIGHT,
+			paint = ref("Segment" .. i),
+		})
 	end
 
-	local hit = props.hit
 	local silhouette: { [string]: any } = {}
 	local fill: { [string]: any } = {}
 	for _, piece in PIECES do
-		local struck = hit ~= nil and table.find(piece.zones, hit.zone) ~= nil
 		local inset = INSET[piece.name] == true
 		silhouette[piece.name] = e("Frame", {
 			Position = UDim2.fromOffset(piece.x, piece.y),
@@ -206,32 +215,23 @@ local function IntegrityPanel(props: Props)
 		end
 		-- Placed from the bottom, so they stay put while the clipping frame shrinks.
 		fill[piece.name] = e("Frame", {
+			ref = ref(piece.name),
 			Position = UDim2.new(0, piece.x, 1, piece.y - SILHOUETTE_HEIGHT),
 			Size = UDim2.fromOffset(piece.w, piece.h),
-			BackgroundColor3 = if props.critical then props.clock:map(hull) else color.luzCabina,
 			BorderSizePixel = 0,
 			ZIndex = 3,
 		})
-		if struck and hit then
-			silhouette[piece.name .. "Hit"] = e("Frame", {
-				Position = UDim2.fromOffset(piece.x, piece.y),
-				Size = UDim2.fromOffset(piece.w, piece.h),
-				BackgroundColor3 = color.alarma,
-				BorderSizePixel = 0,
-				ZIndex = if inset then 5 else 4,
-				BackgroundTransparency = props.clock:map(function(now: number)
-					return 0.3 + 0.7 * math.clamp((now - hit.at) / GameFeel.ZONE_FLASH_TIME, 0, 1)
-				end),
-			}, {
-				Outline = e("UIStroke", {
-					Color = color.alarma,
-					Thickness = 2,
-					Transparency = props.clock:map(function(now: number)
-						return math.clamp((now - hit.at) / GameFeel.ZONE_FLASH_TIME, 0, 1)
-					end),
-				}),
-			})
-		end
+		silhouette[piece.name .. "Hit"] = e("Frame", {
+			ref = ref(piece.name .. "Hit"),
+			Position = UDim2.fromOffset(piece.x, piece.y),
+			Size = UDim2.fromOffset(piece.w, piece.h),
+			BackgroundColor3 = color.alarma,
+			BorderSizePixel = 0,
+			ZIndex = if inset then 5 else 4,
+			Visible = false,
+		}, {
+			Outline = e("UIStroke", { ref = ref(piece.name .. "HitOutline"), Color = color.alarma, Thickness = 2 }),
+		})
 	end
 	local fillHeight = math.floor(SILHOUETTE_HEIGHT * fraction + 0.5)
 	silhouette.Fill = e("Frame", {
@@ -261,12 +261,13 @@ local function IntegrityPanel(props: Props)
 		local shieldLit = math.ceil(shieldShare * SHIELD_SEGMENTS - 1e-6)
 		local segments: { [string]: any } = {}
 		for i = 1, SHIELD_SEGMENTS do
-			segments["Segment" .. i] = e("Frame", {
-				Position = UDim2.fromOffset((i - 1) * (SHIELD_SEGMENT_WIDTH + GAP), 0),
-				Size = UDim2.fromOffset(SHIELD_SEGMENT_WIDTH, SHIELD_HEIGHT),
-				BorderSizePixel = 0,
-				BackgroundColor3 = if i <= shieldLit then color.hudEscudo else color.hudEscudoVacio,
-			}, { Shadow = shadow() })
+			segments["Segment" .. i] = e(Segment, {
+				x = (i - 1) * (SHIELD_SEGMENT_WIDTH + GAP),
+				y = 0,
+				w = SHIELD_SEGMENT_WIDTH,
+				h = SHIELD_HEIGHT,
+				tone = if i <= shieldLit then color.hudEscudo else color.hudEscudoVacio,
+			})
 		end
 		shieldBar = segments
 	end
@@ -285,13 +286,14 @@ local function IntegrityPanel(props: Props)
 			Size = UDim2.fromOffset(BAR_WIDTH - SHIELD_BLOCK - GAP, SHIELD_HEIGHT),
 			BackgroundTransparency = 1,
 		}, shieldBar),
-		ShieldFull = shieldBar and e("Frame", {
-			Position = UDim2.fromOffset(barsLeft + BAR_WIDTH - SHIELD_BLOCK, barsTop),
-			Size = UDim2.fromOffset(SHIELD_BLOCK, SHIELD_HEIGHT + GAP + SEGMENT_HEIGHT),
-			BackgroundColor3 = if full then color.hudEscudo else color.hudEscudoVacio,
-			BorderSizePixel = 0,
-			ZIndex = 2,
-		}, { Shadow = shadow() }),
+		ShieldFull = shieldBar and e(Segment, {
+			x = barsLeft + BAR_WIDTH - SHIELD_BLOCK,
+			y = barsTop,
+			w = SHIELD_BLOCK,
+			h = SHIELD_HEIGHT + GAP + SEGMENT_HEIGHT,
+			tone = if full then color.hudEscudo else color.hudEscudoVacio,
+			z = 2,
+		}),
 		Contour = shieldLine and e("Frame", {
 			Position = UDim2.fromOffset(left, top),
 			Size = UDim2.fromOffset(SILHOUETTE_WIDTH, SILHOUETTE_HEIGHT),

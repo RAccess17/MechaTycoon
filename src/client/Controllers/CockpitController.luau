@@ -52,6 +52,7 @@ local COLD = "chassis_light_kestrel" -- whose light is blue
 
 type Piece = {
 	part: BasePart,
+	weld: Weld, -- holds it to the cockpit's Root
 	offset: CFrame, -- from the point DEPTH ahead of the camera, without zoom
 	size: Vector3,
 	round: boolean,
@@ -63,9 +64,9 @@ type Shown = {
 	full: boolean,
 	aspect: number,
 	grow: number,
-	parts: { BasePart },
-	pieces: { Piece }, -- the same, as the zoom needs to place them again
-	offsets: { CFrame }, -- of each, from the point `deeper` times DEPTH ahead of the camera
+	root: BasePart, -- the only part that is moved each frame, to the point `deeper` times DEPTH ahead of the camera: the
+	-- rest hangs from it, four times cheaper than moving them all (2026-12-24)
+	pieces: { Piece },
 	deeper: number,
 	lamps: { BasePart },
 	lights: { { part: BasePart, color: Color3 } }, -- the light along the screen's frame, and its own color
@@ -233,14 +234,14 @@ end
 -- 2026-12-23).
 local function arrange(current: Shown, deeper: number)
 	current.deeper = deeper
-	for index, piece in current.pieces do
+	for _, piece in current.pieces do
 		local offset, size = piece.offset, piece.size
 		if deeper > 1 then
 			local at, stretched = deepen(offset, size, piece.round, deeper)
 			offset, size = at, stretched
 		end
-		current.offsets[index] = offset
 		piece.part.Size = size
+		piece.weld.C0 = offset
 	end
 end
 
@@ -253,7 +254,16 @@ local function build(chassis: string, full: boolean, unit: number, aspect: numbe
 	end
 	local model = source:Clone()
 	model.Name = "Cockpit"
-	local parts: { BasePart } = {}
+	local root = Instance.new("Part")
+	root.Name = "Root"
+	root.Size = Vector3.one * 0.05
+	root.Transparency = 1
+	root.Anchored = true
+	root.CanCollide = false
+	root.CanQuery = false
+	root.CanTouch = false
+	root.CastShadow = false
+	root.Parent = model
 	local pieces: { Piece } = {}
 	local out = if full then 0 else REDUCED_OUT * POST / AUTHORED * unit
 	local lamps: { BasePart } = {}
@@ -286,13 +296,20 @@ local function build(chassis: string, full: boolean, unit: number, aspect: numbe
 			local place = offset + Vector3.new(x, y, 0)
 			for index, built in shell(place, whole, round, unit) do
 				local one = if index == 1 then part else part:Clone()
+				local copied = one:FindFirstChildOfClass("Weld")
+				if copied then
+					copied:Destroy() -- the first panel's, cloned with it
+				end
 				one.Size = built.size
 				one.Parent = group
-				table.insert(parts, one)
-				table.insert(
-					pieces,
-					{ part = one, offset = place * CFrame.new(built.at), size = built.size, round = round }
-				)
+				local hung = place * CFrame.new(built.at)
+				local weld = Instance.new("Weld")
+				weld.Part0, weld.Part1 = root, one
+				weld.C0 = hung
+				weld.Parent = one
+				one.Anchored = false
+				one.Massless = true
+				table.insert(pieces, { part = one, weld = weld, offset = hung, size = built.size, round = round })
 				if part:GetAttribute("Lamp") == true then
 					table.insert(lamps, one)
 				elseif part.Material == Enum.Material.Neon and part:GetAttribute("Extra") ~= true then
@@ -309,9 +326,8 @@ local function build(chassis: string, full: boolean, unit: number, aspect: numbe
 		full = full,
 		aspect = aspect,
 		grow = grow,
-		parts = parts,
+		root = root,
 		pieces = pieces,
-		offsets = {},
 		deeper = 0,
 		lamps = lamps,
 		lights = lights,
@@ -459,11 +475,7 @@ local function update(dt: number)
 			math.sin(now * 47 + 2) * GameFeel.SHOCK_ROLL * shake - thrown * math.rad(GameFeel.MELEE_COCKPIT.roll)
 		)
 	moveSparks(base, unit / AUTHORED, dt)
-	local places: { CFrame } = {}
-	for index, offset in current.offsets do
-		places[index] = base * offset
-	end
-	Workspace:BulkMoveTo(current.parts, places, Enum.BulkMoveMode.FireCFrameChanged)
+	current.root.CFrame = base
 	local critical = lowHull(root)
 	local beat = if critical then GameFeel.criticalBeat(now) else 0
 	local lit = shock > 0.1 or beat > 0.35

@@ -10,26 +10,20 @@ local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
-local AbilityBoxes = require(script.Parent.Components.AbilityBoxes)
-local ArmamentPanel = require(script.Parent.Components.ArmamentPanel)
 local BaseHud = require(script.Parent.Components.BaseHud)
 local BaseStatus = require(script.Parent.State.BaseStatus)
 local CockpitScreens = require(script.Parent.State.CockpitScreens)
 local CombatFeedback = require(script.Parent.State.CombatFeedback)
 local CriticalGlass = require(script.Parent.Components.CriticalGlass)
 local DamageDirection = require(script.Parent.Components.DamageDirection)
-local DashCharges = require(script.Parent.Components.DashCharges)
+local FramePanels = require(script.Parent.Components.FramePanels)
 local FrameStatus = require(script.Parent.State.FrameStatus)
 local Frames = require(ReplicatedStorage.Shared.Frames)
-local GameFeel = require(ReplicatedStorage.Shared.Data.GameFeel)
 local HintPanel = require(script.Parent.Components.HintPanel)
-local IntegrityPanel = require(script.Parent.Components.IntegrityPanel)
-local LockMark = require(script.Parent.Components.LockMark)
 local LockState = require(script.Parent.State.LockState)
 local MenuState = require(script.Parent.State.MenuState)
 local MenuTag = require(script.Parent.Components.MenuTag)
 local Minimap = require(script.Parent.Components.Minimap)
-local MissionPanel = require(script.Parent.Components.MissionPanel)
 local MissionStatus = require(script.Parent.State.MissionStatus)
 local ModuleList = require(script.Parent.Components.ModuleList)
 local ModuleOffer = require(script.Parent.Components.ModuleOffer)
@@ -37,16 +31,13 @@ local ModuleState = require(script.Parent.State.ModuleState)
 local Modules = require(ReplicatedStorage.Shared.Logic.Modules)
 local React = require(ReplicatedStorage.Packages.React)
 local ReactRoblox = require(ReplicatedStorage.Packages.ReactRoblox)
-local Reticle = require(script.Parent.Components.Reticle)
 local ScreenGlass = require(script.Parent.Components.ScreenGlass)
 local ScreenShade = require(script.Parent.Components.ScreenShade)
 local ScreenStatic = require(script.Parent.Components.ScreenStatic)
 local SensorOverlay = require(script.Parent.Components.SensorOverlay)
 local SettingsState = require(script.Parent.State.SettingsState)
 local StationPrompt = require(script.Parent.Components.StationPrompt)
-local SystemLog = require(script.Parent.Components.SystemLog)
 local Tokens = require(script.Parent.Styles.Tokens)
-local TouchControls = require(script.Parent.Components.TouchControls)
 local TutorialState = require(script.Parent.State.TutorialState)
 local ZoneState = require(script.Parent.State.ZoneState)
 local ZoneTag = require(script.Parent.Components.ZoneTag)
@@ -58,6 +49,8 @@ local useViewport = require(script.Parent.Hooks.useViewport)
 
 -- What the touch controls report to (HudController passes InputController and CameraController).
 export type Props = {
+	moving: ScreenGui, -- under the HUD's own: what moves on every frame. One element that moves makes Roblox
+	-- draw all of its ScreenGui again, so the panels stay out of it (2026-12-24)
 	bindButton: (action: string, button: GuiButton?) -> (),
 	onStick: (direction: Vector2) -> (),
 	onLook: (delta: Vector2) -> (),
@@ -146,28 +139,30 @@ local function perTangent(scale: number): number
 	return camera.ViewportSize.Y / (2 * math.tan(math.rad(camera.FieldOfView) / 2)) / scale
 end
 
+-- All the HUD's layout needs of the mission: its panel reads the rest (FramePanels.Mission).
+local function missionThreat(): number?
+	local mission = MissionStatus.status()
+	return mission and mission.threat
+end
+local function missionOut(): boolean
+	local mission = MissionStatus.status()
+	return mission ~= nil and mission.out
+end
+
 local function Hud(props: Props)
 	local clock = useClock()
 	local input = usePreferredInput()
-	local hit = useAtom(CombatFeedback.hitConfirm)
-	local pellets = useAtom(CombatFeedback.pellets)
-	local marks = useAtom(CombatFeedback.damageMarks)
-	local zoneHit = useAtom(CombatFeedback.zoneHit)
-	local kill = useAtom(CombatFeedback.killConfirm)
-	local lines = useAtom(CombatFeedback.systemLines)
 	local down = useAtom(CombatFeedback.down)
 	-- While destroyed the camera is outside (CameraController): only the system lines stay.
-	local frameStatus = useAtom(FrameStatus.status)
-	local status = if down then nil else frameStatus
-	local critical = status ~= nil
-		and status.integrity > 0
-		and status.integrity <= status.integrityMax * GameFeel.CRITICAL_SHARE
+	local outline = useAtom(FrameStatus.outline)
+	local status = if down then nil else outline
+	local critical = status ~= nil and status.critical
 	local viewGlass = useAtom(CockpitScreens.view)
-	local lock = useAtom(LockState.lock)
 	local onFoot = useAtom(BaseStatus.onFoot)
 	local wallet = useAtom(BaseStatus.wallet)
 	local prompt = useAtom(BaseStatus.prompt)
-	local mission = useAtom(MissionStatus.status)
+	local threat = useAtom(missionThreat)
+	local out = useAtom(missionOut)
 	local offer = useAtom(ModuleState.offer)
 	local menu = useAtom(MenuState.open)
 	local options = useAtom(SettingsState.values)
@@ -185,20 +180,8 @@ local function Hud(props: Props)
 	local touch = input == Enum.PreferredInput.Touch
 	local side = if screens == nil then EDGE elseif touch then SCREEN_EDGE_TOUCH else SCREEN_EDGE
 	local bottom = if touch then TOUCH_LIFT else EDGE
-	local missionPanel = mission
-		and e(MissionPanel, {
-			clock = clock,
-			state = mission.state,
-			wave = mission.wave,
-			waves = mission.waves,
-			relay = mission.relay,
-			relayMax = mission.relayMax,
-			deadline = mission.deadline,
-			respawns = mission.respawns,
-			linkLost = mission.linkLost,
-			result = mission.result,
-			threat = mission.threat,
-		})
+	local missionPanel = threat and e(FramePanels.Mission, { clock = clock })
+
 	-- What a monitor shows, in the middle of its glass.
 	local function glass(id: number, content: any): any
 		return e(ScreenGlass, {
@@ -224,23 +207,37 @@ local function Hud(props: Props)
 		BackgroundTransparency = 1,
 	}, {
 		Scale = e("UIScale", { Scale = scale }),
-		Sensors = if down or onFoot
-			then nil
-			else e(SensorOverlay, { clock = clock, scale = scale, reduced = options.hudDensity == 2 }),
-		Shade = if screens then e(ScreenShade) else nil,
+		Moving = ReactRoblox.createPortal(
+			e("Frame", {
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(0.5, 0.5),
+				Size = UDim2.fromOffset(viewport.X / scale, Tokens.REFERENCE_HEIGHT),
+				BackgroundTransparency = 1,
+			}, {
+				Scale = e("UIScale", { Scale = scale }),
+				Shade = if screens then e(ScreenShade) else nil,
+				Sensors = if down or onFoot
+					then nil
+					else e(SensorOverlay, { scale = scale, reduced = options.hudDensity == 2 }),
+				Damage = if down or onFoot
+					then nil
+					else e(DamageDirection, {
+						marks = CombatFeedback.damageMarks,
+						forward = cameraForward,
+						clear = if screens then UNDER_MONITOR else 0,
+					}),
+			}),
+			props.moving
+		),
 		Critical = if critical and viewGlass
 			then ReactRoblox.createPortal(
 				e(CriticalGlass, { clock = clock, height = CockpitScreens.VIEW_HEIGHT }),
 				viewGlass
 			)
 			else nil,
-		Static = if status
-			then e(ScreenStatic, { clock = clock, shock = CockpitScreens.shock, bands = STATIC_BANDS })
-			else nil,
-		MapGlass = screens and ReactRoblox.createPortal(
-			glass(1, { Map = centered(e(Minimap, { clock = clock, bare = true })) }),
-			screens.map
-		),
+		Static = if status then e(ScreenStatic, { shock = CockpitScreens.shock, bands = STATIC_BANDS }) else nil,
+		MapGlass = screens
+			and ReactRoblox.createPortal(glass(1, { Map = centered(e(Minimap, { bare = true })) }), screens.map),
 		MissionGlass = screens and ReactRoblox.createPortal(
 			glass(2, { Mission = missionPanel and centered(missionPanel) }),
 			screens.mission
@@ -249,7 +246,7 @@ local function Hud(props: Props)
 			glass(3, {
 				List = e(ModuleList, {
 					ids = Modules.parse(status and status.modules),
-					most = if mission then Modules.most(mission.threat) else nil,
+					most = if threat then Modules.most(threat) else nil,
 				}),
 			}),
 			screens.modules
@@ -261,7 +258,7 @@ local function Hud(props: Props)
 				Position = UDim2.fromOffset(EDGE, top),
 				AutomaticSize = Enum.AutomaticSize.XY,
 				BackgroundTransparency = 1,
-			}, { Map = e(Minimap, { clock = clock }) })
+			}, { Map = e(Minimap, {}) })
 			else nil,
 		Menu = if menu == nil and (onFoot or input == Enum.PreferredInput.Touch)
 			then e("Frame", {
@@ -287,42 +284,22 @@ local function Hud(props: Props)
 				}),
 			})
 			else nil,
-		DamageDirection = if down or onFoot
-			then nil
-			else e(
-				DamageDirection,
-				{ clock = clock, marks = marks, forward = cameraForward, clear = if screens then UNDER_MONITOR else 0 }
-			),
 		Reticle = if down or onFoot
 			then nil
-			else e(Reticle, {
+			else e(FramePanels.Reticle, {
 				clock = clock,
-				hit = hit,
-				kill = kill,
 				spread = if status then status.spread else 0,
 				cone = status ~= nil and status.cone,
-				pellets = pellets,
 				perTangent = perTangent(scale),
 			}),
-		SystemLog = e(
-			SystemLog,
-			{ clock = clock, scale = scale, lines = lines, down = down, out = mission ~= nil and mission.out }
-		),
+		SystemLog = e(FramePanels.Log, { clock = clock, scale = scale, down = down, out = out }),
 		Integrity = status and e("Frame", {
 			AnchorPoint = Vector2.new(0, 1),
 			Position = UDim2.new(0, side, 1, -bottom),
 			AutomaticSize = Enum.AutomaticSize.XY,
 			BackgroundTransparency = 1,
 		}, {
-			Panel = e(IntegrityPanel, {
-				clock = clock,
-				integrity = status.integrity,
-				max = status.integrityMax,
-				shield = status.shield,
-				shieldMax = status.shieldMax,
-				hit = zoneHit,
-				critical = critical,
-			}),
+			Panel = e(FramePanels.Integrity, { critical = critical }),
 		}),
 		Dash = status and e("Frame", {
 			AnchorPoint = Vector2.new(0.5, 1),
@@ -330,12 +307,7 @@ local function Hud(props: Props)
 			AutomaticSize = Enum.AutomaticSize.XY,
 			BackgroundTransparency = 1,
 		}, {
-			Charges = e(DashCharges, {
-				charges = status.charges,
-				max = status.chargesMax,
-				recharge = status.recharge,
-				rechargeTime = status.rechargeTime,
-			}),
+			Charges = e(FramePanels.Dash),
 		}),
 		-- Over the dash charges. With touch the buttons themselves show it.
 		Abilities = status and input ~= Enum.PreferredInput.Touch and e("Frame", {
@@ -344,50 +316,18 @@ local function Hud(props: Props)
 			AutomaticSize = Enum.AutomaticSize.XY,
 			BackgroundTransparency = 1,
 		}, {
-			Boxes = e(AbilityBoxes, {
-				tactical = {
-					partId = status.tacticalId,
-					ready = status.tacticalReady,
-					active = status.tacticalActive,
-					charging = false,
-					blocked = status.tacticalBlocked,
-				},
-				shoulder = {
-					partId = status.shoulderId,
-					ready = status.shoulderReady,
-					active = false,
-					charging = status.shoulderCharging,
-					blocked = false,
-				},
-			}),
+			Boxes = e(FramePanels.Abilities),
 		}),
-		Lock = if status and lock
-			then e(LockMark, {
-				clock = clock,
-				scale = scale,
-				progress = lock.progress,
-				kept = lock.kept,
-				at = function()
-					return lockPoint(lock, scale)
-				end,
-			})
-			else nil,
+		Lock = if status then e(FramePanels.Lock, { clock = clock, scale = scale, point = lockPoint }) else nil,
 		Armament = status and e("Frame", {
 			AnchorPoint = Vector2.new(1, 1),
 			Position = UDim2.new(1, -side, 1, -bottom),
 			AutomaticSize = Enum.AutomaticSize.XY,
 			BackgroundTransparency = 1,
 		}, {
-			Panel = e(ArmamentPanel, {
-				scale = scale,
-				name = status.weaponName,
-				ammo = status.ammo,
-				magazine = status.magazine,
-				reload = status.reload,
-				reloadTime = status.reloadTime,
-			}),
+			Panel = e(FramePanels.Armament, { scale = scale }),
 		}),
-		Mission = if mission and screens == nil
+		Mission = if threat and screens == nil
 			then e("Frame", {
 				AnchorPoint = Vector2.new(0.5, 0),
 				Position = UDim2.new(0.5, 0, 0, EDGE),
@@ -399,7 +339,7 @@ local function Hud(props: Props)
 			})
 			else nil,
 		Modules = if offer
-				and mission
+				and threat
 				and menu == nil
 			then e("Frame", {
 				AnchorPoint = Vector2.new(0, 0.5),
@@ -492,15 +432,11 @@ local function Hud(props: Props)
 				and not down
 				and not onFoot
 				and menu == nil
-			then e(TouchControls, {
+			then e(FramePanels.Touch, {
 				scale = scale,
 				bindButton = props.bindButton,
 				onStick = props.onStick,
 				onLook = props.onLook,
-				ready = status and {
-					Tactical = if status.tacticalBlocked then 0 else status.tacticalReady,
-					Shoulder = if status.shoulderCharging then 0 else status.shoulderReady,
-				},
 			})
 			else nil,
 	})

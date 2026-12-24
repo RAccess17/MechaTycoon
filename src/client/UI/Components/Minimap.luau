@@ -1,19 +1,19 @@
 --!strict
 -- The map around the Frame (docs/ui-ux.md, "AUX-1"), top left: north up, the pilot in the middle with
 -- the cone they look through (on the cockpit's first monitor, or flat on the view), the Relay, the repair stations, the squad and the enemies detected. It
--- reads UI/State/SensorState through the clock.
+-- reads UI/State/SensorState on every frame (Hooks/usePainter).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local React = require(ReplicatedStorage.Packages.React)
 local SensorState = require(script.Parent.Parent.State.SensorState)
 local Tokens = require(script.Parent.Parent.Styles.Tokens)
+local usePainter = require(script.Parent.Parent.Hooks.usePainter)
 
 local e = React.createElement
 local color = Tokens.color
 
 export type Props = {
-	clock: any, -- binding of os.clock()
 	bare: boolean?, -- on a monitor's glass: no ground nor border of its own
 }
 
@@ -29,34 +29,32 @@ local LOOKS: { [string]: { tone: Color3, size: number, turned: boolean } } = {
 	Station = { tone = color.estable, size = 8, turned = false },
 }
 
-local function dot(clock: any, index: number)
-	return e("Frame", {
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		BorderSizePixel = 0,
-		Visible = clock:map(function()
-			return SensorState.dots[index] ~= nil
-		end),
-		Position = clock:map(function()
-			local it = SensorState.dots[index]
-			return if it then UDim2.fromScale(0.5 + it.x / 2, 0.5 + it.y / 2) else UDim2.new()
-		end),
-		Size = clock:map(function()
-			local it = SensorState.dots[index]
-			local size = if it then LOOKS[it.kind].size else 0
-			return UDim2.fromOffset(size, size)
-		end),
-		Rotation = clock:map(function()
-			local it = SensorState.dots[index]
-			return if it and LOOKS[it.kind].turned then 45 else 0
-		end),
-		BackgroundColor3 = clock:map(function()
-			local it = SensorState.dots[index]
-			return if it then LOOKS[it.kind].tone else color.luzCabina
-		end),
-	})
+-- Written on the dots and the cone themselves as the sensors see.
+local DOTS: { string } = {}
+for index = 1, SensorState.MAX_DOTS do
+	DOTS[index] = "Dot" .. index
+end
+
+local function paint(set: usePainter.Set)
+	for index, name in DOTS do
+		local it = SensorState.dots[index]
+		set(name, "Visible", it ~= nil)
+		if it then
+			local look = LOOKS[it.kind]
+			set(name, "Position", UDim2.fromScale(0.5 + it.x / 2, 0.5 + it.y / 2))
+			set(name, "Size", UDim2.fromOffset(look.size, look.size))
+			set(name, "Rotation", if look.turned then 45 else 0)
+			set(name, "BackgroundColor3", look.tone)
+		end
+	end
+	-- In half degrees: finer than its thin lines show.
+	local heading = math.round(math.deg(SensorState.heading) * 2) / 2
+	set("ConeLeft", "Rotation", heading - CONE_HALF)
+	set("ConeRight", "Rotation", heading + CONE_HALF)
 end
 
 local function Minimap(props: Props)
+	local ref = usePainter(paint)
 	local children: { [string]: any } = {
 		Stroke = if props.bare then nil else e("UIStroke", { Color = color.luzCabinaTenue, Thickness = 1 }),
 		North = e("Frame", {
@@ -74,16 +72,14 @@ local function Minimap(props: Props)
 			BorderSizePixel = 0,
 		}),
 	}
-	for name, side in { Left = -1, Right = 1 } :: { [string]: number } do
+	for _, name in { "ConeLeft", "ConeRight" } do
 		-- Each side turns around the middle: a holder twice as long, with its upper half drawn.
-		children["Cone" .. name] = e("Frame", {
+		children[name] = e("Frame", {
+			ref = ref(name),
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromScale(0.5, 0.5),
 			Size = UDim2.fromOffset(1, CONE * 2),
 			BackgroundTransparency = 1,
-			Rotation = props.clock:map(function()
-				return math.deg(SensorState.heading) + side * CONE_HALF
-			end),
 		}, {
 			Line = e("Frame", {
 				Size = UDim2.fromScale(1, 0.5),
@@ -92,8 +88,13 @@ local function Minimap(props: Props)
 			}),
 		})
 	end
-	for index = 1, SensorState.MAX_DOTS do
-		children["Dot" .. index] = dot(props.clock, index)
+	for _, name in DOTS do
+		children[name] = e("Frame", {
+			ref = ref(name),
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			BorderSizePixel = 0,
+			Visible = false,
+		})
 	end
 	return e("Frame", {
 		Size = UDim2.fromOffset(SIZE, SIZE),
@@ -104,4 +105,5 @@ local function Minimap(props: Props)
 	}, children)
 end
 
-return Minimap
+-- It moves by itself: the HUD redrawing around it does not touch it.
+return React.memo(Minimap :: any) :: any

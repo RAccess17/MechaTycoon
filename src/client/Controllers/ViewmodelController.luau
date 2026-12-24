@@ -11,8 +11,9 @@
 -- Frame in Fire; its shadow is the only part of it the pilot sees.
 --
 -- The copy is local: never replicated, never simulated, and it neither casts shadows nor takes
--- hits or rays. All of it is anchored: its Root moves onto the camera each frame before MechaFx
--- poses it, and `place` then puts every other part where its joints say. Left to the joints,
+-- hits or rays. Its Root moves onto the camera each frame before MechaFx poses it, and `place` then puts
+-- every other piece where its joints say. A piece is one anchored part with all that never moves apart
+-- from it welded on, so a dozen parts are placed and not a hundred: four times cheaper (2026-12-24). Left to the joints,
 -- Roblox moved the parts only about 60 times a second, so at 240 FPS the arms and weapon held
 -- still for three frames and jumped on the fourth: the cockpit jitter of RAccess17's 2PT on
 -- 2026-12-17 (measured: the Transforms changed every frame, the drawn parts every ~4th).
@@ -56,6 +57,9 @@ type Link = {
 	offset: CFrame,
 }
 
+-- A piece placed from another each frame: `before` * the joint's Transform * `after`, from the other's part.
+type Move = { from: BasePart, joint: Motor6D, before: CFrame, after: CFrame, reverse: boolean }
+
 -- The Shoulder part as the pilot sees it while it is used.
 type Launcher = {
 	model: Model,
@@ -73,8 +77,8 @@ type View = {
 	model: Model,
 	root: BasePart,
 	eye: Vector3, -- the Vista in the copy Root's space
-	links: { Link }, -- every part but the Root, each after the part it hangs from
-	parts: { BasePart }, -- the links' `to`, for BulkMoveTo
+	moves: { Move }, -- every piece but the Root's, each after the one it hangs from
+	parts: { BasePart }, -- the anchored part of each, for BulkMoveTo
 	cframes: { CFrame },
 	launcher: Launcher?,
 	upperArm: { [BasePart]: number }, -- the left one's shell, and how clear each part really is
@@ -130,6 +134,62 @@ local function linksOf(model: Model, root: BasePart): { Link }
 		end
 	end
 	return ordered
+end
+
+-- Welds each part to the one it never moves apart from and drops what is never seen nor needed. Returns the
+-- moves between what is left, and the part each one places.
+local function weld(root: BasePart, links: { Link }, keep: { [BasePart]: any }): ({ Move }, { BasePart })
+	local moves: { Move }, parts: { BasePart } = {}, {}
+	local heads: { [BasePart]: BasePart } = { [root] = root } -- the anchored part of each part's piece
+	local offsets: { [BasePart]: CFrame } = { [root] = CFrame.identity } -- and where it is on it
+	local jointed: { [BasePart]: boolean } = {}
+	for _, link in links do
+		local joint = link.joint
+		local head, offset = heads[link.from], offsets[link.from]
+		if joint and joint:IsA("Motor6D") then
+			heads[link.to], offsets[link.to] = link.to, CFrame.identity
+			table.insert(parts, link.to)
+			table.insert(moves, {
+				from = head,
+				joint = joint,
+				before = offset * (if link.reverse then joint.C1 else joint.C0),
+				after = (if link.reverse then joint.C0 else joint.C1):Inverse(),
+				reverse = link.reverse,
+			})
+			jointed[link.from] = true
+		else
+			local step = link.offset
+			if joint then
+				step = joint.C0 * joint.C1:Inverse()
+				step = if link.reverse then step:Inverse() else step
+			end
+			heads[link.to], offsets[link.to] = head, offset * step
+		end
+	end
+	for _, link in links do
+		local part = link.to
+		local head = heads[part]
+		if head == part then
+			continue
+		end
+		local model = part:FindFirstAncestorOfClass("Model")
+		if
+			part.Transparency >= 1
+			and keep[part] == nil
+			and not jointed[part]
+			and part:FindFirstChildWhichIsA("Attachment") == nil
+			and (model == nil or model.PrimaryPart ~= part)
+		then
+			part:Destroy()
+			continue
+		end
+		local hold = Instance.new("Weld")
+		hold.Part0, hold.Part1 = head, part
+		hold.C0 = offsets[part]
+		hold.Parent = part
+		part.Anchored = false
+	end
+	return moves, parts
 end
 
 local function clear()
@@ -285,11 +345,12 @@ local function build(character: Model): View?
 		end
 	end
 	local links = linksOf(copy, root)
-	local parts, cframes = {}, {}
-	for i, link in links do
-		parts[i] = link.to
-		cframes[i] = link.to.CFrame
+	for _, descendant in copy:GetDescendants() do
+		if descendant:IsA("WeldConstraint") or (descendant:IsA("JointInstance") and not descendant:IsA("Motor6D")) then
+			descendant:Destroy() -- `weld` makes its own
+		end
 	end
+	local moves, parts = weld(root, links, upperArm)
 	copy.Parent = Workspace.CurrentCamera
 	return {
 		source = character,
@@ -297,9 +358,9 @@ local function build(character: Model): View?
 		model = copy,
 		root = root,
 		eye = vista.Position,
-		links = links,
+		moves = moves,
 		parts = parts,
-		cframes = cframes,
+		cframes = {},
 		launcher = buildLauncher(character, rig.scale),
 		upperArm = upperArm,
 	}
@@ -344,19 +405,13 @@ function ViewmodelController.place()
 		return
 	end
 	local at: { [BasePart]: CFrame } = { [view.root] = view.root.CFrame }
-	for i, link in view.links do
-		local base = at[link.from]
-		local joint = link.joint
-		local step = link.offset
-		if joint then
-			local transform = if joint:IsA("Motor6D") then joint.Transform else CFrame.identity
-			step = joint.C0 * transform * joint.C1:Inverse()
-			if link.reverse then
-				step = step:Inverse()
-			end
-		end
-		local cframe = base * step
-		at[link.to] = cframe
+	for i, move in view.moves do
+		local transform = move.joint.Transform
+		local cframe = at[move.from]
+			* move.before
+			* (if move.reverse then transform:Inverse() else transform)
+			* move.after
+		at[view.parts[i]] = cframe
 		view.cframes[i] = cframe
 	end
 	Workspace:BulkMoveTo(view.parts, view.cframes, Enum.BulkMoveMode.FireCFrameChanged)
