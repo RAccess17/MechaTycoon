@@ -77,6 +77,9 @@ test("each threat offers what its pilots can carry", function()
 		total[threat] = offers
 	end
 	equal(table.concat(total, ","), "5,7,10,10")
+	for threat, offers in total do
+		equal(Modules.most(threat), offers)
+	end
 	equal(Modules.offeredAfter(9, 9), true, "above the last, as the last")
 end)
 

@@ -124,6 +124,12 @@ function Modules.offeredAfter(threat: number, wave: number): boolean
 	return table.find(waves[math.clamp(threat, 1, #waves)], wave) ~= nil
 end
 
+-- How many a mission at `threat` offers, the one on dropping in included.
+function Modules.most(threat: number): number
+	local waves = ModuleData.WAVES
+	return #waves[math.clamp(threat, 1, #waves)] + 1
+end
+
 -- What `hits` in a row add to a weapon's damage, with `count` of Sobrepresión.
 function Modules.pressure(hits: number, count: number): number
 	local data = ModuleData.PRESSURE

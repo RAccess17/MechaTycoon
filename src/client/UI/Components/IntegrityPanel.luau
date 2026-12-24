@@ -4,8 +4,8 @@
 -- Frame's silhouette, which empties from the bottom up with Integrity and flashes red where the
 -- last hit struck, and to its right the hull bar in segments with a recent-damage mark that
 -- drains late. Above it, the shield's thinner bar (Data/Shield), whose last segment is a tall
--- block at the end of both bars that lights only with the shield full. The silhouette's blue
--- shield contour is still to come.
+-- block at the end of both bars that lights only with the shield full. Around the
+-- silhouette, the blue contour is the shield too: it empties along its line.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -69,6 +69,31 @@ local PIECES: { Piece } = {
 	{ name = "FootL", zones = { "Legs" }, x = 18, y = 99, w = 12, h = 5 },
 	{ name = "FootR", zones = { "Legs" }, x = 50, y = 99, w = 12, h = 5 },
 }
+-- The shield's contour, once around the silhouette from its top left corner: only straight sides, a few
+-- pixels off the pieces.
+local CONTOUR_THICKNESS = 3
+local CONTOUR_MARGIN = Tokens.space.s8 -- what it takes on every side
+local CONTOUR: { { x: number, y: number } } = {
+	{ x = -6, y = -5 },
+	{ x = 86, y = -5 },
+	{ x = 86, y = 61 },
+	{ x = 68, y = 61 },
+	{ x = 68, y = 110 },
+	{ x = 44, y = 110 },
+	{ x = 44, y = 60 },
+	{ x = 36, y = 60 },
+	{ x = 36, y = 110 },
+	{ x = 12, y = 110 },
+	{ x = 12, y = 61 },
+	{ x = -6, y = 61 },
+	{ x = -6, y = -5 },
+}
+local CONTOUR_LENGTH = 0
+for index = 2, #CONTOUR do
+	local a, b = CONTOUR[index - 1], CONTOUR[index]
+	CONTOUR_LENGTH += math.abs(b.x - a.x) + math.abs(b.y - a.y)
+end
+
 -- Pieces drawn over the others (the Cockpit inside the torso). Layers: pieces 1, insets 2, fill
 -- and level 3, flash 4 (inset 5), inset edge 6; never 0, which a Global ScreenGui puts behind.
 local INSET = table.freeze({ Cockpit = true } :: { [string]: boolean })
@@ -88,6 +113,30 @@ end
 -- A soft dark edge so the floating meters read over any background.
 local function shadow()
 	return e("UIStroke", { Color = color.acero900, Transparency = 0.5, Thickness = 1 })
+end
+
+-- The first `share` of the contour's line.
+local function contour(share: number): { [string]: any }
+	local sides: { [string]: any } = {}
+	local left = CONTOUR_LENGTH * share
+	for index = 2, #CONTOUR do
+		if left <= 0 then
+			break
+		end
+		local a, b = CONTOUR[index - 1], CONTOUR[index]
+		local length = math.abs(b.x - a.x) + math.abs(b.y - a.y)
+		local reach = math.min(left, length) / length
+		left -= length
+		local ex, ey = a.x + (b.x - a.x) * reach, a.y + (b.y - a.y) * reach
+		local half = CONTOUR_THICKNESS / 2
+		sides["Side" .. index] = e("Frame", {
+			Position = UDim2.fromOffset(math.min(a.x, ex) - half, math.min(a.y, ey) - half),
+			Size = UDim2.fromOffset(math.abs(ex - a.x) + CONTOUR_THICKNESS, math.abs(ey - a.y) + CONTOUR_THICKNESS),
+			BackgroundColor3 = color.hudEscudo,
+			BorderSizePixel = 0,
+		})
+	end
+	return sides
 end
 
 local function IntegrityPanel(props: Props)
@@ -198,9 +247,11 @@ local function IntegrityPanel(props: Props)
 	end
 
 	local shieldBar: { [string]: any }? = nil
+	local shieldLine: { [string]: any }? = nil
 	local shieldMax = props.shieldMax or 0
 	if shieldMax > 0 then
 		local shieldShare = math.clamp((props.shield or 0) / shieldMax, 0, 1)
+		shieldLine = contour(shieldShare)
 		local shieldLit = math.ceil(shieldShare * SHIELD_SEGMENTS - 1e-6)
 		local segments: { [string]: any } = {}
 		for i = 1, SHIELD_SEGMENTS do
@@ -214,11 +265,13 @@ local function IntegrityPanel(props: Props)
 		shieldBar = segments
 	end
 	local full = shieldMax > 0 and (props.shield or 0) >= shieldMax
-	local barsLeft = SILHOUETTE_WIDTH + Tokens.space.s8
-	local barsTop = SILHOUETTE_HEIGHT - SEGMENT_HEIGHT - GAP - SHIELD_HEIGHT
+	local left, top = CONTOUR_MARGIN, CONTOUR_MARGIN
+	local barsLeft = left + SILHOUETTE_WIDTH + CONTOUR_MARGIN + Tokens.space.s8
+	local bottom = top + SILHOUETTE_HEIGHT + CONTOUR_MARGIN
+	local barsTop = bottom - SEGMENT_HEIGHT - GAP - SHIELD_HEIGHT
 
 	return e("Frame", {
-		Size = UDim2.fromOffset(SILHOUETTE_WIDTH + Tokens.space.s8 + BAR_WIDTH, SILHOUETTE_HEIGHT),
+		Size = UDim2.fromOffset(barsLeft + BAR_WIDTH, bottom),
 		BackgroundTransparency = 1,
 	}, {
 		Shield = shieldBar and e("Frame", {
@@ -233,12 +286,18 @@ local function IntegrityPanel(props: Props)
 			BorderSizePixel = 0,
 			ZIndex = 2,
 		}, { Shadow = shadow() }),
+		Contour = shieldLine and e("Frame", {
+			Position = UDim2.fromOffset(left, top),
+			Size = UDim2.fromOffset(SILHOUETTE_WIDTH, SILHOUETTE_HEIGHT),
+			BackgroundTransparency = 1,
+		}, shieldLine),
 		Silhouette = e("Frame", {
+			Position = UDim2.fromOffset(left, top),
 			Size = UDim2.fromOffset(SILHOUETTE_WIDTH, SILHOUETTE_HEIGHT),
 			BackgroundTransparency = 1,
 		}, silhouette),
 		Hull = e("Frame", {
-			Position = UDim2.fromOffset(SILHOUETTE_WIDTH + Tokens.space.s8, SILHOUETTE_HEIGHT - SEGMENT_HEIGHT),
+			Position = UDim2.fromOffset(barsLeft, bottom - SEGMENT_HEIGHT),
 			Size = UDim2.fromOffset(BAR_WIDTH, SEGMENT_HEIGHT),
 			BackgroundTransparency = 1,
 		}, bar),

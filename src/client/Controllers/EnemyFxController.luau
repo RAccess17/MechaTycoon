@@ -33,6 +33,7 @@ local PLASMA_SIZE = Vector3.new(1.7, 1.7, 4.2)
 local GLOW = 3.2 -- studs across when the shot leaves
 local GLOW_AHEAD = 3.5 -- studs from the drone's center
 local SPARK, SPARK_TIME = 5, 0.12 -- studs across, seconds
+local OWN_HIT = 16 -- studs: a spark this near the camera is a hit on the own cockpit, and would cover the view
 
 type Bolt = { part: Part, at: Vector3, direction: Vector3, left: number }
 local bolts: { [number]: Bolt } = {}
@@ -100,7 +101,7 @@ local function endBolt(id: number, at: Vector3?)
 		return
 	end
 	bolts[id] = nil
-	if at == nil then
+	if at == nil or (at - Workspace.CurrentCamera.CFrame.Position).Magnitude < OWN_HIT then
 		bolt.part:Destroy()
 		return
 	end
