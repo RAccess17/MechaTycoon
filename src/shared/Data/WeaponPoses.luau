@@ -195,19 +195,39 @@ WeaponPoses.GUARD_VIEW = table.freeze({
 -- The left arm in a melee blow (Logic/Melee.arm): drawn back, and shot out ahead. On the Frame itself the
 -- ways its upper arm and forearm point; from its own cockpit, as RAISED_VIEW.
 WeaponPoses.PUNCH = table.freeze({
-	back = table.freeze({ upper = { x = -0.45, y = -0.55, z = 0.7 }, fore = { x = 0.1, y = 0.15, z = -1 } }),
-	ahead = table.freeze({ upper = { x = 0.2, y = -0.12, z = -1 }, fore = { x = 0.22, y = 0.02, z = -1 } }),
+	-- Turned with the chassis (PUNCH_BODY): these ways are the chassis's own.
+	-- `protract`: degrees its shoulder goes ahead on the girdle.
+	back = table.freeze({
+		protract = -14,
+		upper = { x = -0.8, y = 0.22, z = 0.6 },
+		fore = { x = -0.12, y = 0.2, z = -1 },
+	}),
+	ahead = table.freeze({
+		protract = 26,
+		upper = { x = -0.5, y = 0.3, z = -0.86 },
+		fore = { x = -0.52, y = 0.25, z = -0.85 },
+	}),
+})
+-- The body behind that arm (ArmPose.blow): how far the torso turns, leans and sinks at the hip, wound up
+-- (`turn` 1) and thrown past (-1). Degrees, right-handed: positive turns the left shoulder back and leans
+-- back; studs of the poses' own size.
+WeaponPoses.PUNCH_BODY = table.freeze({
+	back = table.freeze({ yaw = 50, lean = 6, drop = 0.7 }),
+	ahead = table.freeze({ yaw = -42, lean = -13, drop = 0.5 }),
 })
 WeaponPoses.PUNCH_VIEW = table.freeze({
 	back = table.freeze({
-		elbow = { x = -6.8, y = -6.6, z = -3 },
-		fore = { x = 0.3, y = 0.45, z = -0.85 },
-		outer = { x = -1, y = 0, z = -0.3 },
+		elbow = { x = -8.5, y = -5.5, z = -1 },
+		fore = { x = 0.1, y = 0.42, z = -0.9 },
+		outer = { x = -1, y = 0, z = -0.15 },
+		upper = { x = -0.3, y = -0.4, z = -0.85 },
 	}),
 	ahead = table.freeze({
-		elbow = { x = -4.4, y = -6.4, z = -5.8 }, -- out of the view: the arm comes in from its edge
-		fore = { x = 0.24, y = 0.3, z = -1 },
-		outer = { x = -1, y = 0, z = -0.16 },
+		-- The whole arm, from its shoulder at the edge of the view to the fist far ahead.
+		elbow = { x = -3.4, y = -3.5, z = -9 },
+		fore = { x = 0.2, y = 0.16, z = -1 },
+		outer = { x = -1, y = 0, z = -0.2 },
+		upper = { x = 0.24, y = 0.26, z = -0.93 },
 	}),
 })
 

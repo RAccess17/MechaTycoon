@@ -359,13 +359,6 @@ local function Hud(props: Props)
 					charging = status.shoulderCharging,
 					blocked = false,
 				},
-				melee = {
-					partId = "melee",
-					ready = status.meleeReady,
-					active = false,
-					charging = false,
-					blocked = status.tacticalBlocked,
-				},
 			}),
 		}),
 		Lock = if status and lock
@@ -507,7 +500,6 @@ local function Hud(props: Props)
 				ready = status and {
 					Tactical = if status.tacticalBlocked then 0 else status.tacticalReady,
 					Shoulder = if status.shoulderCharging then 0 else status.shoulderReady,
-					Melee = if status.tacticalBlocked then 0 else status.meleeReady,
 				},
 			})
 			else nil,

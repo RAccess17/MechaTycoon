@@ -1,32 +1,53 @@
 --!strict
 -- The blow with the left fist (docs/combate-controles.md, "Cuerpo a cuerpo"; asked by RAccess17 on
--- 2026-12-23): a good deal of damage and a shove back, by chassis class. The Light's is quick, the
--- Heavy's slow and brutal. Every chassis has it: it takes no slot and no Reactor Capacity. Starting
--- values for playtests.
+-- 2026-12-23), by chassis class: the whole weight of the Frame behind one arm. It winds up in plain
+-- sight, so a rival can dash away or push it back, sweeps all it meets while the fist is out, and leaves
+-- the Frame open while it recovers.
+-- It has no cooldown: from the press to the end its pilot can do nothing else, and that is the wait
+-- between two blows. Every chassis has it: it takes no slot and no Reactor Capacity. Starting values
+-- for playtests.
 
 local Locomotion = require("./Locomotion")
 
 export type Blow = {
 	read damage: number, -- to a Frame, an enemy or, less, an energy shield in the way
-	read windup: number, -- seconds from the press to the hit: what the rival sees coming
-	read time: number, -- seconds in all with the weapon away
-	read cooldown: number, -- seconds from one press to the next
-	read lunge: number, -- studs the Frame throws itself ahead
+	read windup: number, -- seconds the arm draws back: what the rival sees coming
+	read swing: number, -- seconds more until it hits
+	read recover: number, -- seconds more before the pilot has the Frame back
+	read lunge: number, -- studs the Frame throws itself ahead with the swing
 	read push: number, -- studs the struck one goes back
 }
 
 local Melee = {}
 
 Melee.BLOWS = table.freeze({
-	Light = table.freeze({ damage = 380, windup = 0.14, time = 0.5, cooldown = 1.4, lunge = 14, push = 18 }),
-	Medium = table.freeze({ damage = 480, windup = 0.18, time = 0.6, cooldown = 1.8, lunge = 11, push = 24 }),
-	Heavy = table.freeze({ damage = 620, windup = 0.26, time = 0.8, cooldown = 2.4, lunge = 8, push = 32 }),
+	Light = table.freeze({ damage = 480, windup = 0.26, swing = 0.13, recover = 0.4, lunge = 20, push = 18 }),
+	Medium = table.freeze({ damage = 620, windup = 0.36, swing = 0.14, recover = 0.5, lunge = 18, push = 24 }),
+	Heavy = table.freeze({ damage = 820, windup = 0.5, swing = 0.17, recover = 0.65, lunge = 16, push = 32 }),
 }) :: { [Locomotion.ChassisClass]: Blow }
 
-Melee.LUNGE_TIME = 0.22 -- seconds
+-- Meanwhile: the share of its pace it keeps, and radians per second it can still turn.
+Melee.WINDUP = table.freeze({ pace = 0.7, turn = math.rad(110) })
+Melee.AFTER = table.freeze({ pace = 0.3, turn = math.rad(40) }) -- swinging and recovering
+
+-- The fist strikes whatever it meets while it is out, each thing once: from this share of the swing on,
+-- and as long as it stays stretched, this share of the recovery.
+Melee.OPENS = 0.35
+Melee.HOLD = 0.45
+
+-- The lock (MeleeController): as a blow begins, whatever is nearest the aim, this close and in sight, draws
+-- its pilot's view, never faster than the Frame may turn. A dash or a camouflage breaks it.
+Melee.LOCK = table.freeze({ range = 48, angle = math.rad(32), keep = 60, turn = math.rad(110) })
+
+-- What its pilot saw it strike counts if the server had it there at most CombatService's rewind ago; such
+-- a report may come this many seconds after the fist was out, and be this many studs off.
+Melee.REPORT = table.freeze({ grace = 0.2, slack = 3 })
+
+Melee.LUNGE_TIME = 0.28 -- seconds
 Melee.PUSH_TIME = 0.4
-Melee.REACH = 30 -- studs between the two Frames' middles: two of them stop 18 apart
-Melee.ANGLE = math.rad(50) -- half the cone, along the ground
+-- The room the fist sweeps, from the Frame's middle to the other's.
+Melee.REACH = 25 -- studs ahead: two Frames stop 18 apart
+Melee.WIDTH = 10 -- to each side
 Melee.HEIGHT = 16 -- studs up or down
 Melee.GUARDED_PUSH = 0.5 -- of it, through an energy shield
 

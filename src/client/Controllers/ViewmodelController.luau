@@ -77,6 +77,7 @@ type View = {
 	parts: { BasePart }, -- the links' `to`, for BulkMoveTo
 	cframes: { CFrame },
 	launcher: Launcher?,
+	upperArm: { [BasePart]: number }, -- the left one's shell, and how clear each part really is
 }
 
 local current: View? = nil
@@ -260,12 +261,21 @@ local function build(character: Model): View?
 		hide(copy:FindFirstChild(name))
 	end
 	local shoulders = rig.hold.viewShoulders
+	local upperArm: { [BasePart]: number } = {}
 	for _, side in { "R", "L" } do
 		local shift = if side == "R" then shoulders.right else shoulders.left
 		local arm = copy:FindFirstChild(`Arm{side}`)
 		local visual = arm and arm:FindFirstChild("Visual")
-		for _, shell in HIDDEN_SHELLS do
-			hide(visual and visual:FindFirstChild(shell))
+		for _, name in HIDDEN_SHELLS do
+			local shell = visual and visual:FindFirstChild(name)
+			if side == "L" and name == "UpperArmShell" and shell then
+				for _, part in shell:GetDescendants() do
+					if part:IsA("BasePart") then
+						upperArm[part] = part.Transparency
+					end
+				end
+			end
+			hide(shell)
 		end
 		local joint = copy:FindFirstChild(`Shoulder{side}`, true)
 		if joint and joint:IsA("Motor6D") then
@@ -291,6 +301,7 @@ local function build(character: Model): View?
 		parts = parts,
 		cframes = cframes,
 		launcher = buildLauncher(character, rig.scale),
+		upperArm = upperArm,
 	}
 end
 
@@ -391,6 +402,16 @@ function ViewmodelController.placeLauncher(out: number, kick: number)
 		cframes[i] = launcherAt * offset
 	end
 	Workspace:BulkMoveTo(launcher.parts, cframes, Enum.BulkMoveMode.FireCFrameChanged)
+end
+
+-- A melee blow reaches so far that the left upper arm comes into the view (ArmPose.punchInView).
+function ViewmodelController.showUpperArm(shown: boolean)
+	local view = current
+	if view then
+		for part, transparency in view.upperArm do
+			part.Transparency = if shown then transparency else 1
+		end
+	end
 end
 
 -- The launcher's muzzle in the world while the pilot sees it, or nil: tube `index`'s if it has one.

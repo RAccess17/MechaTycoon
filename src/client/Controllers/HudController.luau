@@ -63,12 +63,6 @@ local function ready(root: BasePart, slot: string, cooldown: string): number
 	return math.floor(share * FrameStatus.READY_STEPS) / FrameStatus.READY_STEPS
 end
 
-local function meleeReady(root: BasePart): number
-	local blow = FrameSimulation.blowOf(root)
-	local share = if blow then 1 - math.clamp(number(root, Attr.MeleeCd) / blow.cooldown, 0, 1) else 1
-	return math.floor(share * FrameStatus.READY_STEPS) / FrameStatus.READY_STEPS
-end
-
 -- What is left of the camouflage while it is on; nil without it.
 local function cloakLeft(root: BasePart): number?
 	local cloak = FrameSimulation.cloakOf(root)
@@ -136,7 +130,6 @@ local function read(): FrameStatus.Status?
 		shoulderId = text(root, Attr.Shoulder),
 		shoulderReady = ready(root, Attr.Shoulder, Attr.ShoCd),
 		shoulderCharging = number(root, Attr.ShoCharge) > 0,
-		meleeReady = meleeReady(root),
 		modules = text(root, Attr.Modules),
 	}
 end

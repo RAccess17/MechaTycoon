@@ -73,6 +73,7 @@ Locomotion.RUN_DASH_MAX_ANGLE = 45 -- degrees from forward: forward or diagonal 
 Locomotion.JUMP_MAX_VERTICAL_SPEED = 5 -- studs/s, up or down
 Locomotion.JUMP_MAX_CLEARANCE = 1 -- studs above the standing height
 Locomotion.STABILIZE_DURATION = 0.6 -- after a run-dash: no firing, no Tactical, camera at 50 %
+Locomotion.BLOW_BUFFER = 0.3 -- the same, pressed before the end of a melee blow
 Locomotion.INPUT_BUFFER = 0.15 -- a dash pressed this close to the end of another still fires
 Locomotion.MAX_STEP_HEIGHT = 4 -- studs climbed without jumping
 Locomotion.OVERWEIGHT_PENALTY_PER_POINT = 0.01

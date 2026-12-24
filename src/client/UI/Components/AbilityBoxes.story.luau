@@ -35,7 +35,6 @@ return {
 				Boxes = e(AbilityBoxes, {
 					tactical = tactical,
 					shoulder = shoulder,
-					melee = state("melee", { ready = shoulder.ready }),
 					input = input,
 				}),
 			})

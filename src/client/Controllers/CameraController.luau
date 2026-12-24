@@ -39,6 +39,8 @@ local InputController = require(script.Parent.InputController)
 local InputTuning = require(ReplicatedStorage.Shared.Data.InputTuning)
 local LookSway = require(ReplicatedStorage.Shared.Logic.LookSway)
 local MechaParts = require(ReplicatedStorage.Shared.Data.MechaParts)
+local Melee = require(ReplicatedStorage.Shared.Logic.Melee)
+local MeleeData = require(ReplicatedStorage.Shared.Data.Melee)
 local Recoil = require(ReplicatedStorage.Shared.Logic.Recoil)
 local SettingsState = require(script.Parent.Parent.UI.State.SettingsState)
 local ShotGroups = require(ReplicatedStorage.Shared.Simulation.ShotGroups)
@@ -56,6 +58,7 @@ local STABILIZE_FACTOR = 0.5 -- camera turn rate during stabilization (C7)
 local ON_FOOT_FIELD_OF_VIEW = 70 -- Roblox's default, for the avatar's own camera in the base
 local player = Players.LocalPlayer
 local yaw, pitch = 0, 0
+local blowTarget: Vector3? = nil
 local smoothEye: Vector3? = nil -- the eye the camera draws from (CockpitCamera.EYE_FOLLOW)
 local lastTarget: Vector3? = nil -- where the Root put the eye last frame
 local eyeVelocity = Vector3.zero -- the Root's measured velocity, studs/s
@@ -317,6 +320,11 @@ local function update(dt: number)
 	-- Zoom: held with the mouse, toggled on gamepad and touch (docs/combate-controles.md).
 	local toggle = UserInputService.PreferredInput ~= Enum.PreferredInput.KeyboardAndMouse
 	local zoomed = CockpitZoom.step(zoom, CombatInputs.isDown(context, "Zoom"), toggle, dt)
+	-- A melee blow comes first: it takes the zoom away and holds the view to how fast the body turns.
+	local blow, blowLeft = FrameSimulation.blowOf(root), root:GetAttribute(FrameSimulation.Attr.Melee)
+	local phase = if blow and type(blowLeft) == "number" then Melee.phase(blowLeft, blow) else nil
+	local drawn, _, blowTurn = FrameSimulation.blowPose(root)
+	zoomed *= 1 - drawn
 	camera.CameraType = Enum.CameraType.Scriptable
 	camera.FieldOfView = CockpitZoom.fieldOfView(zoomed)
 
@@ -329,7 +337,19 @@ local function update(dt: number)
 	touchLook = Vector2.zero
 	local mouseRate = MOUSE_SENSITIVITY * SettingsState.get("sensitivity")
 	local stickRate = STICK_RATE * SettingsState.get("stick") * dt
-	yaw -= (mouse.X * mouseRate + stick.X * stickRate + touch.X) * factor
+	local eye0 = root.Position
+	local turned = (mouse.X * mouseRate + stick.X * stickRate + touch.X) * factor
+	if phase then
+		local target = blowTarget
+		if target then
+			-- Drawn to what the blow is locked on (MeleeController): the look goes there, and with it the Frame.
+			local off = (math.atan2(eye0.X - target.X, eye0.Z - target.Z) - yaw + math.pi) % (2 * math.pi) - math.pi
+			turned -= math.clamp(off, -MeleeData.LOCK.turn * dt, MeleeData.LOCK.turn * dt)
+		end
+		local most = (if phase == "Windup" then MeleeData.WINDUP.turn else MeleeData.AFTER.turn) * dt
+		turned = math.clamp(turned, -most, most)
+	end
+	yaw -= turned
 	pitch -= (mouse.Y * mouseRate - stick.Y * stickRate + touch.Y) * factor
 	pitch = math.clamp(pitch, -PITCH_LIMIT, PITCH_LIMIT)
 
@@ -352,12 +372,24 @@ local function update(dt: number)
 	local eye = FrameSimulation.eye(root, eased)
 	local offset, roll, sway = feel(character :: Model, root, dt)
 	local look = CFrame.new(eye + Vector3.new(0, sway, 0)) * CFrame.fromOrientation(pitch, yaw, 0)
-	camera.CFrame = look * CFrame.new(offset) * CFrame.Angles(0, 0, roll)
+	-- The whole body goes behind the fist, and the view with it. In its own axes: the look's yaw stays.
+	local lean = if blowTurn > 0 then GameFeel.MELEE_VIEW.back else GameFeel.MELEE_VIEW.ahead
+	local share = math.abs(blowTurn) * SettingsState.get("shake")
+	offset += Vector3.new(lean.x, lean.y, lean.z) * share
+	camera.CFrame = look
+		* CFrame.new(offset)
+		* CFrame.Angles(math.rad(lean.pitch) * share, 0, 0)
+		* CFrame.Angles(0, 0, roll + math.rad(lean.roll) * share)
 end
 
 -- Finger travel in HUD pixels at the reference height, consumed on the next frame.
 function CameraController.addTouchLook(delta: Vector2)
 	touchLook += delta
+end
+
+-- What the own melee blow is locked on, in the world, or nil (MeleeController, each frame).
+function CameraController.setBlowTarget(at: Vector3?)
+	blowTarget = at
 end
 
 -- Shakes the cockpit camera (a nearby blast, RocketController). Only moves the eye along its

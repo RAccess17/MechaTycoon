@@ -215,7 +215,14 @@ Sounds.TURRET_FIRE = table.freeze({
 	pitch = table.freeze({ min = 0.8, max = 0.86 }),
 }) :: Sound
 
--- A melee blow: the arm's rush, and the metal it meets.
+-- A melee blow: the servos winding the arm up, its rush, and the metal it meets.
+Sounds.MELEE_WINDUP = table.freeze({
+	ids = table.freeze({ "rbxassetid://9117406326" }),
+	volume = 0.9,
+	start = 0,
+	length = 0.7,
+	pitch = table.freeze({ min = 0.5, max = 0.55 }),
+}) :: Sound
 Sounds.MELEE_SWING = table.freeze({
 	ids = table.freeze({ "rbxassetid://9120711172" }),
 	volume = 0.5,

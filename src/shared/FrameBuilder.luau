@@ -23,6 +23,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local ArmPose = require(ReplicatedStorage.Shared.Simulation.ArmPose)
 local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
+local FrameState = require(ReplicatedStorage.Shared.Data.FrameState)
 local Frames = require(ReplicatedStorage.Shared.Frames)
 local HitZones = require(ReplicatedStorage.Shared.Data.HitZones)
 local LegPose = require(ReplicatedStorage.Shared.Simulation.LegPose)
@@ -391,18 +392,20 @@ function FrameBuilder.build(spec: Spec): (Model?, string?)
 	manager.ActiveController = ground
 	manager.Parent = frame
 
+	-- All of it from the start: its size never changes in play, and nothing is born on one side only.
+	for _, name in Attr :: { [string]: string } do
+		if not FrameState.TEXTS[name] then
+			root:SetAttribute(name, if FrameState.FLAGS[name] then false else 0)
+		end
+	end
 	root:SetAttribute(Attr.System, spec.slots.System)
 	root:SetAttribute(Attr.Chassis, spec.slots.Chassis)
 	root:SetAttribute(Attr.Weight, spec.weight)
 	root:SetAttribute(Attr.Weapon, spec.slots.Weapon)
 	root:SetAttribute(Attr.Tactical, spec.slots.Tactical)
 	root:SetAttribute(Attr.Shoulder, spec.slots.Shoulder)
-	root:SetAttribute(Attr.TacUses, 0)
-	root:SetAttribute(Attr.ShoUses, 0)
-	root:SetAttribute(Attr.MeleeUses, 0)
 	local weaponStats = Weapons[spec.slots.Weapon]
 	root:SetAttribute(Attr.Ammo, if weaponStats then weaponStats.magazine else 0)
-	root:SetAttribute(Attr.Shots, 0)
 	local stats = FrameSimulation.statsFor(root)
 	root:SetAttribute(Attr.Charges, if stats then stats.dashCharges else 0)
 	root:SetAttribute(Attr.Arriving, spec.arriving == true)
