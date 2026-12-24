@@ -8,12 +8,12 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local CockpitShock = require(ReplicatedStorage.Shared.Logic.CockpitShock)
 local React = require(ReplicatedStorage.Packages.React)
 local Tokens = require(script.Parent.Parent.Styles.Tokens)
+local usePainter = require(script.Parent.Parent.Hooks.usePainter)
 
 local e = React.createElement
 local color = Tokens.color
 
 export type Props = {
-	clock: any, -- binding of os.clock()
 	shock: CockpitShock.State,
 	bands: number,
 	fine: boolean?, -- on a monitor's glass: thicker to its size, and over all of it
@@ -29,43 +29,54 @@ local function noise(index: number, step: number, salt: number): number
 end
 
 local function ScreenStatic(props: Props)
-	local children: { [string]: any } = {}
+	local fine = props.fine
+	local names: { string } = {}
 	for index = 1, props.bands do
-		local function at(now: number): number
-			return math.floor(now / STEP + index * 0.37)
+		names[index] = "Band" .. index
+	end
+	local ref = usePainter(function(set, now)
+		local level = CockpitShock.level(props.shock, now)
+		-- Nothing to draw, nor to work out, all the time between two heavy blows.
+		set("Bands", "Visible", level > 0.02)
+		if level <= 0.02 then
+			return
 		end
-		children["Band" .. index] = e("Frame", {
+		for index, name in names do
+			local step = math.floor(now / STEP + index * 0.37)
+			local shown = noise(index, step, 5) <= 0.35 + level
+			set(name, "Visible", shown)
+			if not shown then
+				continue
+			end
+			local y = noise(index, step, 1)
+			if not fine then
+				-- Above or below the middle, never on it.
+				y = if y < 0.5 then y * 2 * CLEAR_FROM else CLEAR_TO + (y - 0.5) * 2 * (1 - CLEAR_TO)
+			end
+			local thick = if fine then 2 + noise(index, step, 3) * 9 else 1 + noise(index, step, 3) * 5
+			set(name, "Position", UDim2.fromScale(noise(index, step, 2) * 0.7 - 0.1, y))
+			set(name, "Size", UDim2.new(0.15 + noise(index, step, 4) * 0.6, 0, 0, thick))
+			set(name, "BackgroundTransparency", 1 - (if fine then 0.75 else 0.32) * math.min(level * 1.6, 1))
+		end
+	end)
+	local children: { [string]: any } = {}
+	for index, name in names do
+		children[name] = e("Frame", {
+			ref = ref(name),
 			BorderSizePixel = 0,
 			BackgroundColor3 = if index % 3 == 0 then color.cristalSombra else color.hudDanoReciente,
-			Position = props.clock:map(function(now: number)
-				local step = at(now)
-				local y = noise(index, step, 1)
-				if not props.fine then
-					-- Above or below the middle, never on it.
-					y = if y < 0.5 then y * 2 * CLEAR_FROM else CLEAR_TO + (y - 0.5) * 2 * (1 - CLEAR_TO)
-				end
-				return UDim2.fromScale(noise(index, step, 2) * 0.7 - 0.1, y)
-			end),
-			Size = props.clock:map(function(now: number)
-				local step = at(now)
-				local thick = if props.fine then 2 + noise(index, step, 3) * 9 else 1 + noise(index, step, 3) * 5
-				return UDim2.new(0.15 + noise(index, step, 4) * 0.6, 0, 0, thick)
-			end),
-			BackgroundTransparency = props.clock:map(function(now: number)
-				local level = CockpitShock.level(props.shock, now)
-				if level <= 0.02 or noise(index, at(now), 5) > 0.35 + level then
-					return 1
-				end
-				return 1 - (if props.fine then 0.75 else 0.32) * math.min(level * 1.6, 1)
-			end),
+			Visible = false,
 		})
 	end
 	return e("Frame", {
+		ref = ref("Bands"),
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
 		ClipsDescendants = true,
-		ZIndex = if props.fine then 4 else 0,
+		Visible = false,
+		ZIndex = if fine then 4 else 0,
 	}, children)
 end
 
-return ScreenStatic
+-- It moves by itself: the HUD redrawing around it does not touch it.
+return React.memo(ScreenStatic :: any) :: any

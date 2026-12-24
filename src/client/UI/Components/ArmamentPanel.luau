@@ -10,6 +10,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Format = require(ReplicatedStorage.Shared.Logic.Format)
 local React = require(ReplicatedStorage.Packages.React)
+local Segment = require(script.Parent.Segment)
 local Tokens = require(script.Parent.Parent.Styles.Tokens)
 
 local e = React.createElement
@@ -34,10 +35,6 @@ local COUNT_WIDTH = 64
 local DIGIT_WIDTH = 27 -- of the count's type: three digits need more room
 local NAME_HEIGHT = Tokens.space.s16
 
-local function shadow()
-	return e("UIStroke", { Color = color.acero900, Transparency = 0.5, Thickness = 1 })
-end
-
 local function ArmamentPanel(props: Props)
 	local magazine = math.max(props.magazine, 1)
 	local reloading = props.reload > 0
@@ -48,12 +45,13 @@ local function ArmamentPanel(props: Props)
 	local tone = if reloading then color.luzCabinaTenue else color.luzCabina
 
 	local meter: { [string]: any } = {
-		Last = e("Frame", {
-			Position = UDim2.fromOffset(0, 0),
-			Size = UDim2.fromOffset(LAST_WIDTH, LAST_HEIGHT),
-			BackgroundColor3 = if lit >= 1 then tone else color.hudVacio,
-			BorderSizePixel = 0,
-		}, { Shadow = shadow() }),
+		Last = e(Segment, {
+			x = 0,
+			y = 0,
+			w = LAST_WIDTH,
+			h = LAST_HEIGHT,
+			tone = if lit >= 1 then tone else color.hudVacio,
+		}),
 	}
 	local perSegment = math.max(1, magazine / MAX_SEGMENTS)
 	local rest = math.ceil(magazine / perSegment - 1e-6) - 1
@@ -61,12 +59,13 @@ local function ArmamentPanel(props: Props)
 	if rest > 0 then
 		local width = (METER_WIDTH - LAST_WIDTH - rest * GAP) / rest
 		for i = 1, rest do
-			meter["Round" .. i] = e("Frame", {
-				Position = UDim2.fromOffset(LAST_WIDTH + GAP + (i - 1) * (width + GAP), LAST_HEIGHT - SEGMENT_HEIGHT),
-				Size = UDim2.fromOffset(width, SEGMENT_HEIGHT),
-				BackgroundColor3 = if lit > i * perSegment then tone else color.hudVacio,
-				BorderSizePixel = 0,
-			}, { Shadow = shadow() })
+			meter["Round" .. i] = e(Segment, {
+				x = LAST_WIDTH + GAP + (i - 1) * (width + GAP),
+				y = LAST_HEIGHT - SEGMENT_HEIGHT,
+				w = width,
+				h = SEGMENT_HEIGHT,
+				tone = if lit > i * perSegment then tone else color.hudVacio,
+			})
 		end
 	end
 

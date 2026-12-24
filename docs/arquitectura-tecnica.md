@@ -331,6 +331,29 @@ El móvil de gama media es el límite que manda. Estos presupuestos son un punto
 
 Para consola y móvil: todo control nace como `InputAction`, así teclado, táctil y mando comparten el mismo código. La UI se diseña para la pantalla más chica (teléfono en horizontal) y para leerse a 3 metros en TV; los detalles van en el thread de UI/UX.
 
+### Peleas grandes (medido el 24 de diciembre de 2026)
+
+En la laptop de RAccess17 (Radeon 680M integrada, modo silencioso, ventana de 2090×1104, gráficos al máximo), en Play de Studio, con bots Medios y Pesados en modo combate:
+
+| Escenario | Antes: FPS · peor 1 % | Después: FPS · peor 1 % |
+| --- | --- | --- |
+| Sin bots | 95 · 12 ms | 105 · 13 ms |
+| 2 bots | 67 · 81 ms | 98 · 12 ms |
+| 6 bots | 27 · 394 ms | 82 · 14 ms |
+| Relé, amenaza IV, oleada 8, 24 enemigos | sin medir | 88 · 14 ms |
+
+Studio dibujando solo cielo, sin nada del juego, da 132 FPS en esa laptop: es el techo ahí dentro, porque el servidor y el editor corren en la misma máquina. Los FPS de un jugador se miden en el juego publicado.
+
+Lo que costaba y cómo quedó:
+
+- **Hitboxes en el servidor:** cada proyectil y cada bala de bot volvía a resolver los brazos de todos los Armazones. Ahora `CombatService` descarta los que quedan a más de 40 studs de la trayectoria y calcula las cajas de cada momento una sola vez (`boxesAt`).
+- **IK de los brazos:** ver [dirección de arte](direccion-arte.md). De unos 0,8 ms por Armazón y frame a 0,03.
+- **HUD:** un número que cambia redibuja solo su panel (`Components/FramePanels`). Lo que se mueve en cada frame se escribe directo en sus instancias, y solo si cambió (`Hooks/usePainter`), en un ScreenGui aparte (`CockpitMoving`): un elemento que se mueve obliga a Roblox a dibujar de nuevo todo su ScreenGui.
+- **Bordes de los medidores:** `Components/Segment` los hace con un Frame detrás; cada `UIStroke` es una llamada de dibujo.
+- **Cabina y viewmodel:** se mueve una sola pieza anclada y el resto va soldado a ella, cuatro veces más barato que `BulkMoveTo` con todas.
+
+Regla: nada que cueste por Armazón se multiplica por proyectil, y ningún componente grande del HUD se suscribe a un dato que cambia en cada frame.
+
 ## Fuentes
 
 Consultadas el 14 de diciembre de 2026.

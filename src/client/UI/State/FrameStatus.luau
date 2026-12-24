@@ -7,6 +7,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Charm = require(ReplicatedStorage.Packages.Charm)
+local GameFeel = require(ReplicatedStorage.Shared.Data.GameFeel)
 
 local FrameStatus = {}
 
@@ -41,12 +42,24 @@ FrameStatus.READY_STEPS = 24
 
 FrameStatus.status = Charm.atom(nil :: Status?)
 
-local function same(a: Status?, b: Status?): boolean
+-- What the HUD's layout needs of it, which changes a few times in a whole fight. The HUD's root reads only
+-- this one: `status` moves on almost every frame of combat, and each panel that draws it reads it by itself
+-- (Components/FramePanels).
+export type Outline = {
+	critical: boolean, -- the hull is about to go
+	spread: number,
+	cone: boolean,
+	modules: string,
+}
+
+FrameStatus.outline = Charm.atom(nil :: Outline?)
+
+local function same(a: any, b: any): boolean
 	if a == nil or b == nil then
 		return a == b
 	end
-	for key, value in a :: any do
-		if (b :: any)[key] ~= value then
+	for key, value in a do
+		if b[key] ~= value then
 			return false
 		end
 	end
@@ -57,6 +70,16 @@ end
 function FrameStatus.set(status: Status?)
 	if not same(FrameStatus.status(), status) then
 		FrameStatus.status(status)
+	end
+	local outline: Outline? = status
+		and {
+			critical = status.integrity > 0 and status.integrity <= status.integrityMax * GameFeel.CRITICAL_SHARE,
+			spread = status.spread,
+			cone = status.cone,
+			modules = status.modules,
+		}
+	if not same(FrameStatus.outline(), outline) then
+		FrameStatus.outline(outline)
 	end
 end
 

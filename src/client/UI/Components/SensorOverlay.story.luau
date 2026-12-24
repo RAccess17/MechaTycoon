@@ -9,12 +9,10 @@ local React = require(ReplicatedStorage.Packages.React)
 local ReactRoblox = require(ReplicatedStorage.Packages.ReactRoblox)
 local SensorOverlay = require(script.Parent.SensorOverlay)
 local SensorState = require(script.Parent.Parent.State.SensorState)
-local useClock = require(script.Parent.Parent.Hooks.useClock)
 
 local e = React.createElement
 
 local function Story(props: { reduced: boolean })
-	local clock = useClock()
 	SensorState.boxes = {
 		{
 			x = 420,
@@ -47,8 +45,8 @@ local function Story(props: { reduced: boolean })
 		{ x = -0.2, y = -0.2, kind = "Ally" },
 	}
 	return e("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 }, {
-		Overlay = e(SensorOverlay, { clock = clock, scale = 1, reduced = props.reduced }),
-		Map = e(Minimap, { clock = clock }),
+		Overlay = e(SensorOverlay, { scale = 1, reduced = props.reduced }),
+		Map = e(Minimap, {}),
 	})
 end
 

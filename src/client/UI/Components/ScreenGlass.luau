@@ -27,9 +27,8 @@ local LINE_CLEAR = 0.8
 local BANDS = 9 -- of static
 local SLIP = 14 -- pixels the picture slips aside at the strongest blow
 
-local function ScreenGlass(props: Props)
-	local shock = props.shock
-	local ground = if props.cold then color.cristalFrio else color.cristalCalido
+-- The scan lines, which never change: drawn once, whatever the monitor shows.
+local Lines: any = React.memo(function(props: { height: number }): any
 	local lines: { [string]: any } = {}
 	for index = 0, math.floor(props.height / LINE_STEP) do
 		lines["Line" .. index] = e("Frame", {
@@ -40,6 +39,16 @@ local function ScreenGlass(props: Props)
 			BorderSizePixel = 0,
 		})
 	end
+	return e("Frame", {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		ZIndex = 3,
+	}, lines)
+end :: any)
+
+local function ScreenGlass(props: Props)
+	local shock = props.shock
+	local ground = if props.cold then color.cristalFrio else color.cristalCalido
 	return e("Frame", {
 		Size = UDim2.fromScale(1, 1),
 		BackgroundColor3 = if props.clock and props.critical
@@ -74,14 +83,8 @@ local function ScreenGlass(props: Props)
 			BackgroundTransparency = 1,
 			ZIndex = 2,
 		}, props.children),
-		Lines = e("Frame", {
-			Size = UDim2.fromScale(1, 1),
-			BackgroundTransparency = 1,
-			ZIndex = 3,
-		}, lines),
-		Static = if props.clock and shock
-			then e(ScreenStatic, { clock = props.clock, shock = shock, bands = BANDS, fine = true })
-			else nil,
+		Lines = e(Lines, { height = props.height }),
+		Static = if props.clock and shock then e(ScreenStatic, { shock = shock, bands = BANDS, fine = true }) else nil,
 	})
 end
 

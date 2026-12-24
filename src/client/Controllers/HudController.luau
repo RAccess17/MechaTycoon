@@ -155,12 +155,19 @@ end
 function HudController.Init() end
 
 function HudController.Start()
-	local gui = Instance.new("ScreenGui")
-	gui.Name = "CockpitHud"
-	gui.IgnoreGuiInset = true
-	gui.ResetOnSpawn = false
-	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+	local holder = Players.LocalPlayer:WaitForChild("PlayerGui")
+	local function layer(name: string, order: number): ScreenGui
+		local gui = Instance.new("ScreenGui")
+		gui.Name = name
+		gui.IgnoreGuiInset = true
+		gui.ResetOnSpawn = false
+		gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+		gui.DisplayOrder = order
+		gui.Parent = holder
+		return gui
+	end
+	local gui = layer("CockpitHud", 0)
+	local moving = layer("CockpitMoving", -1)
 	RunService:BindToRenderStep(
 		"HudStatus",
 		Enum.RenderPriority.Last.Value,
@@ -183,6 +190,7 @@ function HudController.Start()
 		end)
 	)
 	ReactRoblox.createRoot(gui):render(React.createElement(Hud, {
+		moving = moving,
 		bindButton = InputController.setButton,
 		onStick = InputController.setStick,
 		onLook = CameraController.addTouchLook,

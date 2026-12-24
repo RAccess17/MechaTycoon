@@ -8,7 +8,6 @@ local DamageDirection = require(script.Parent.DamageDirection)
 local GameFeel = require(ReplicatedStorage.Shared.Data.GameFeel)
 local React = require(ReplicatedStorage.Packages.React)
 local ReactRoblox = require(ReplicatedStorage.Packages.ReactRoblox)
-local useClock = require(script.Parent.Parent.Hooks.useClock)
 
 local e = React.createElement
 
@@ -17,7 +16,6 @@ local function forward(): (number, number)
 end
 
 local function Loop()
-	local clock = useClock()
 	local marks, setMarks = React.useState({} :: { DamageDirection.DamageMark })
 	React.useEffect(function()
 		local running = true
@@ -41,7 +39,12 @@ local function Loop()
 		BackgroundColor3 = Color3.fromHex("1B1F23"),
 		BorderSizePixel = 0,
 	}, {
-		Marks = e(DamageDirection, { clock = clock, marks = marks, forward = forward }),
+		Marks = e(DamageDirection, {
+			marks = function()
+				return marks
+			end,
+			forward = forward,
+		}),
 	})
 end
 

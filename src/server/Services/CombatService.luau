@@ -90,6 +90,8 @@ local ENEMY_SEEN_TOLERANCE = 4
 -- Reports of one shot that may arrive before the shot itself: a shotgun can hit several at once.
 local MAX_EARLY = 10
 
+-- A hitbox placed in the world for one moment of its Frame.
+type Placed = { read zone: HitZones.Zone, read cframe: CFrame, read half: Vector3 }
 -- `pose` is the weapon pose blend (0 Rest, 1 Fire), `pitch` the pilot's vertical aim, `run`
 -- the blend into the run's stance (Logic/RunPose).
 -- One moment of a Frame: its Root, dash guard, weapon pose, aim pitch, run blend, the
@@ -109,6 +111,7 @@ type Sample = {
 	drop: number,
 	standing: number, -- 0 walking to 1 in the shooter's stance (LegPose.settle)
 	blow: number, -- 1 to -1, the torso behind a melee blow (Melee.pose)
+	boxes: { Placed }?, -- its hitboxes then, once something asked for them (boxesAt)
 }
 -- A hitbox read once from the assembled Frame, at `offset` from what carries it: the movement
 -- Root (legs), the chassis Root (tilts with the aim) or an arm bone (follows the pose).
@@ -191,8 +194,6 @@ local inertias: {
 
 -- A point of a Frame a blast may reach (CombatService.blast).
 type Candidate = { zone: HitZones.Zone, point: Vector3, distance: number }
--- A hitbox placed in the world for one moment of its Frame.
-type Placed = { zone: HitZones.Zone, cframe: CFrame, half: Vector3 }
 export type ProjectileHandler = (
 	player: Pilot,
 	shot: number,
@@ -369,7 +370,7 @@ local function rewind(player: Pilot, shotTime: number, seen: Vector3): (Sample?,
 			local pa, pb = a.cframe.Position, b.cframe.Position
 			local t, distance = Hitscan.closestOnSegment(pa.X, pa.Y, pa.Z, pb.X, pb.Y, pb.Z, seen.X, seen.Y, seen.Z)
 			if distance < bestDistance then
-				best = {
+				local between: Sample = {
 					t = a.t + (b.t - a.t) * t,
 					cframe = a.cframe:Lerp(b.cframe, t),
 					dashGuard = if t < 0.5 then a.dashGuard else b.dashGuard,
@@ -383,7 +384,9 @@ local function rewind(player: Pilot, shotTime: number, seen: Vector3): (Sample?,
 					drop = a.drop + (b.drop - a.drop) * t,
 					standing = a.standing + (b.standing - a.standing) * t,
 					blow = a.blow + (b.blow - a.blow) * t,
+					boxes = nil,
 				}
+				best = between
 				bestDistance = distance
 			end
 		end
@@ -436,13 +439,43 @@ local function placeBoxes(target: Pilot, at: Sample): { Placed }
 	return placed
 end
 
--- The first of `boxes` the ray meets, and the distance along it.
-local function castBoxes(boxes: { Placed }, origin: Vector3, direction: Vector3): (HitZones.Zone?, number)
+-- The same, worked out once for each moment: placing the arms is a whole IK solve, and in a fight every
+-- projectile and every bot's bullet asks for every Frame's boxes in the same step (measured on 2026-12-24:
+-- 65 ms a step with four bots). Read only: they are shared.
+local function boxesAt(target: Pilot, at: Sample): { Placed }
+	local placed = at.boxes
+	if placed == nil then
+		placed = placeBoxes(target, at)
+		at.boxes = placed
+	end
+	return placed :: { Placed }
+end
+
+-- No hitbox nor energy shield of any Frame is farther than this from its Root's center (the tallest is 26
+-- studs): what passes farther from it cannot touch it, and its boxes need not be placed at all.
+local FRAME_REACH = 40
+
+-- Whether the segment passes near enough to a Frame at `at` to touch it.
+local function passesNear(at: Sample, origin: Vector3, direction: Vector3, length: number): boolean
+	local toward = at.cframe.Position - origin
+	local along = math.clamp(toward:Dot(direction), 0, length)
+	return (toward - direction * along).Magnitude <= FRAME_REACH
+end
+
+-- The first of `boxes`, each grown by `margin` studs, the ray meets, and the distance along it.
+local function castBoxes(
+	boxes: { Placed },
+	origin: Vector3,
+	direction: Vector3,
+	margin: number?
+): (HitZones.Zone?, number)
+	local grown = margin or 0
 	local bestZone: HitZones.Zone?, bestDistance = nil, math.huge
 	for _, box in boxes do
 		local o = box.cframe:PointToObjectSpace(origin)
 		local d = box.cframe:VectorToObjectSpace(direction)
-		local distance = Hitscan.rayBox(o.X, o.Y, o.Z, d.X, d.Y, d.Z, box.half.X, box.half.Y, box.half.Z)
+		local distance =
+			Hitscan.rayBox(o.X, o.Y, o.Z, d.X, d.Y, d.Z, box.half.X + grown, box.half.Y + grown, box.half.Z + grown)
 		if distance and distance < bestDistance then
 			bestZone, bestDistance = box.zone, distance
 		end
@@ -471,12 +504,13 @@ end
 local function hitZone(target: Pilot, at: Sample, origin: Vector3, direction: Vector3): (HitZones.Zone?, number)
 	-- Each screen also draws the chassis and arms swaying with the steps (GameFeel.BODY_HIT_MARGIN);
 	-- these boxes lean and lag but do not sway, so they are grown by the most the sway moves them.
-	local boxes = placeBoxes(target, at)
-	local margin = Vector3.one * GameFeel.BODY_HIT_MARGIN
-	for _, box in boxes do
-		box.half += margin
-	end
-	return castBoxes(boxes, origin, direction)
+	return castBoxes(boxesAt(target, at), origin, direction, GameFeel.BODY_HIT_MARGIN)
+end
+
+-- Whether a fresh dash halves what hits `player` now.
+local function dashGuarded(player: Pilot): boolean
+	local last = lastSample(player)
+	return last ~= nil and last.dashGuard
 end
 
 -- `player`'s hitboxes as the last simulation step left them, and its dash guard then.
@@ -485,7 +519,7 @@ local function currentBoxes(player: Pilot): ({ Placed }, boolean)
 	if last == nil then
 		return {}, false
 	end
-	return placeBoxes(player, last), last.dashGuard
+	return boxesAt(player, last), last.dashGuard
 end
 
 -- A pilot's multiplier for its damage or its resistance: the hostile Frames' (BotService).
@@ -785,7 +819,7 @@ local function botShot(bot: Pilot, shotId: number, origin: Vector3, direction: V
 		end
 		local hit = hits[target] or { damage = 0, stopped = 0, zone = zone, at = origin + ray * distance }
 		hits[target] = hit
-		local _, dashGuard = currentBoxes(target)
+		local dashGuard = dashGuarded(target)
 		local share = if dashGuard then HitZones.DASH_DAMAGE_MULTIPLIER else 1
 		if guarded then
 			hit.stopped += Weapon.damageAt(weapon, distance, share)
@@ -1012,14 +1046,16 @@ function CombatService.castFrames(
 	local guarded = false
 	for player in bodies do
 		if player ~= ignore and rootOf(player) and (accept == nil or accept(player)) then
-			local boxes = currentBoxes(player)
-			local zone, distance = castBoxes(boxes, origin, direction)
+			local last = lastSample(player)
+			if last == nil or not passesNear(last, origin, direction, length) then
+				continue
+			end
+			local zone, distance = castBoxes(boxesAt(player, last), origin, direction)
 			if zone and distance <= length and distance < bestDistance then
 				bestPlayer, bestZone, bestDistance = player, zone, distance
 				guarded = false
 			end
-			local last = lastSample(player)
-			local plate = last and guardStops(player, last, origin, direction, length)
+			local plate = guardStops(player, last, origin, direction, length)
 			if plate and plate < bestDistance then
 				bestPlayer, bestZone, bestDistance = player, "Front", plate
 				guarded = true
@@ -1070,6 +1106,10 @@ function CombatService.blast(
 	end
 	for target in bodies do
 		if rootOf(target) == nil then
+			continue
+		end
+		local now = lastSample(target)
+		if now == nil or (now.cframe.Position - center).Magnitude > FRAME_REACH + shape.radius then
 			continue
 		end
 		local boxes, dashGuard = currentBoxes(target)
@@ -1165,7 +1205,7 @@ function CombatService.melee(owner: Pilot, target: Pilot, damage: number): boole
 	end
 	local eye, chest = Frames.chest(from), Frames.chest(root)
 	local toward = chest - eye
-	local _, dashGuard = currentBoxes(target)
+	local dashGuard = dashGuarded(target)
 	local dealt = damage
 		* CombatService.shareOf(owner, false)
 		* (if dashGuard then HitZones.DASH_DAMAGE_MULTIPLIER else 1)

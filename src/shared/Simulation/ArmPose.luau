@@ -1,4 +1,5 @@
 --!strict
+--!native
 -- Where a Frame's chassis and arm bones are for a weapon pose blend (Logic/WeaponPose: 0 Rest,
 -- 1 Fire) and the pilot's vertical aim, shared by the client (draws them) and the server
 -- (hitboxes in the rewind). The chassis tilts at the hip (the Waist joint on the movement
@@ -52,20 +53,23 @@ type Arm = {
 	hold: CFrame, -- the Hand relative to that point
 	slides: boolean, -- the hand may turn around the barrel at its point (a foregrip hand)
 	body: { Box }, -- the torso's hitboxes the arm must stay out of, mount space
-	-- What the arm chose last time (ArmPose.remember): it keeps to it while nothing far better
-	-- turns up.
+	-- A remembering arm's swing and turn as last drawn (ArmPose.remember): they ease to each new choice.
 	lastSwing: number?,
 	lastTurn: number?,
-	lastCost: number?, -- what that choice cost
-	solves: number, -- solves so far, from a random start: every FULL_EVERY-th one is full
+	lastAt: number, -- os.clock() of it
 }
 
 type Box = { frame: CFrame, half: Vector3, reach: number } -- reach: center to a corner
 
 -- How hard a solve looks for the elbow's swing: "Quick" only tries the coarse steps (to
--- compare targets), "Near" only refines around the last swing (a remembering arm, between
--- frames), "Full" does both and picks.
-type Search = "Quick" | "Near" | "Full"
+-- compare targets), "Near" only refines around a swing already known to be good, "Full" does both and
+-- picks, and "At" takes the swing it is given.
+type Search = "Quick" | "Near" | "Full" | "At"
+
+-- What an arm may choose freely for a grip: its elbow's swing and, for a foregrip hand, its turn around the
+-- barrel. The rest of the pose follows from them and the grip. `cost` is what it costs (solveArm).
+type Choice = { swing: number, turn: number, cost: number }
+type Choices = { [number]: Choice } -- by choiceKey
 
 export type Rig = {
 	chassisRoot: BasePart,
@@ -74,7 +78,8 @@ export type Rig = {
 	waist: Motor6D, -- movement Root -> chassis Root, pivot at the hip
 	shoulders: Vector3, -- midpoint between the shoulder pivots, chassis space
 	arms: { [ArmName]: Arm },
-	remembers: boolean, -- ArmPose.remember: each solve starts from the last one
+	remembers: boolean, -- ArmPose.remember: it eases from one choice to the next
+	choices: Choices, -- shared by every Frame with the same chassis and weapon
 	-- Moves the Rest and Run grips with shoulders moved off the model's (ArmPose.shiftShoulders).
 	shoulderShift: Vector3,
 }
@@ -98,15 +103,15 @@ local UPPER_RADIUS = 1.2
 local FORE_RADIUS = 1.7 -- the elbow's yoke and the forearm block's corners
 local SHOULDER_SKIP = 0.4 -- of the upper arm's length, from the shoulder
 local BODY_SAMPLES = 4 -- points tried along each bone
--- A remembering arm leaves its last choice only for one this much cheaper.
-local HOP_MARGIN = 0.2
--- Between frames a remembering arm only searches near its last choice: the full search (every
--- turn of the foregrip hand, every elbow swing; about 300 cost evaluations an arm pair) runs
--- once every FULL_EVERY solves, or at once when the near one costs RESEARCH more than the last.
--- The full search every frame took 10 ms with 8 Frames on a PC, far more on a Tab S9 FE
--- (RAccess17's capture, 2026-12-17).
-local FULL_EVERY = 15
-local RESEARCH = 0.5
+-- The choice is searched once for each STEP of the pose and kept (choiceFor): it only decides how
+-- comfortable the arm looks and barely moves from one step to the next, while a search costs 1 to 4 ms. The
+-- hands are solved exactly at every pose. Searching each arm of each Frame on every frame, and on the server
+-- for every projectile, was most of a fight's cost (2026-12-24).
+local ALPHA_STEPS, RUN_STEPS = 16, 8
+local PITCH_STEP = math.rad(1)
+local PITCH_SPAN = 200 -- steps either way that fit in a key
+local RESEARCH = 0.5 -- a choice this much worse than its neighbor's is searched from scratch
+local CHOICE_EASE = 14 -- 1/s: how fast a drawn arm eases to a new choice
 local NEAR_SLIDE_REFINE = 4 -- golden-section steps for the turn, within half a coarse step
 local GOLDEN = (math.sqrt(5) - 1) / 2
 local REACH_SLACK = 1e-3 -- keeps the elbow a hair off fully straight or fully bent
@@ -188,6 +193,8 @@ end
 local function wrap(a: number): number
 	return (a + math.pi) % (2 * math.pi) - math.pi
 end
+
+local choicesOf: { [string]: Choices } = {} -- by chassis and weapon
 
 -- How deep a ball of `radius` at `point` sinks into the box (0 when clear).
 local function depth(box: Box, point: Vector3, radius: number): number
@@ -272,7 +279,7 @@ local function readArm(arm: Model, base: CFrame, side: number): Arm?
 		hold = CFrame.identity,
 		slides = false,
 		body = {},
-		solves = 0,
+		lastAt = 0,
 	}
 end
 
@@ -329,6 +336,10 @@ function ArmPose.read(frame: Model): Rig?
 	end
 	local data = root and MechaParts[root:GetAttribute(Attr.Chassis) :: string]
 	local scale = (data and data.armScale) or 1
+	-- Two Frames with the same chassis and weapon have the same arms and grips.
+	local kind = root and `{root:GetAttribute(Attr.Chassis)}|{root:GetAttribute(Attr.Weapon)}` or ""
+	local choices = choicesOf[kind] or {}
+	choicesOf[kind] = choices
 	right.scale, left.scale = scale, scale
 	return {
 		chassisRoot = chassisRoot,
@@ -338,6 +349,7 @@ function ArmPose.read(frame: Model): Rig?
 		shoulders = (right.rest.UpperArm.Position + left.rest.UpperArm.Position) / 2,
 		arms = { ArmR = right, ArmL = left },
 		remembers = false,
+		choices = choices,
 		shoulderShift = Vector3.zero,
 	}
 end
@@ -398,9 +410,9 @@ end
 -- hand then stops at its wrist's limits, turning off the target a little: a foregrip hand lets
 -- its palm leave the foregrip, and the weapon, which hangs from the right hand, aims a few
 -- degrees less far down at the lowest aim (measured: up to 14° past -20° of weapon pitch).
--- Arms also stay out of the torso (INTO_BODY). Given `last`, the swing chosen last frame, it
--- keeps near it unless another is clearly cheaper. Returns the cost, then (except for a
--- "Quick" search) the bones and the swing.
+-- Arms also stay out of the torso (INTO_BODY). `last` is the swing a "Near" or
+-- an "At" search starts from. Returns the cost, then (except for a
+-- "Quick" search) the bones and the swing. An "At" search costs nothing to know and says 0.
 --
 -- First the shoulder girdle follows the arm (ArmJoints.girdle, from the direction to the
 -- target), and the arm then reaches from the shoulder where the girdle carried it.
@@ -420,12 +432,14 @@ local function solveArm(arm: Arm, hand: CFrame, search: Search, last: number?): 
 				* CFrame.Angles(0, 0, side * lift)
 				* CFrame.new(-pivot)
 			-- The torso stays put: its boxes, seen from the turned mount.
-			local back = girdleTurn:Inverse()
-			local turned: { Box } = {}
-			for _, box in arm.body do
-				table.insert(turned, { frame = back * box.frame, half = box.half, reach = box.reach })
+			if search ~= "At" then
+				local back = girdleTurn:Inverse()
+				local turned: { Box } = {}
+				for _, box in arm.body do
+					table.insert(turned, { frame = back * box.frame, half = box.half, reach = box.reach })
+				end
+				body = turned
 			end
-			body = turned
 		end
 	end
 	local base = arm.base * girdleTurn
@@ -489,7 +503,9 @@ local function solveArm(arm: Arm, hand: CFrame, search: Search, last: number?): 
 	-- moves smoothly as the target does.
 	local step = 2 * math.pi / SWING_STEPS
 	local swing, best
-	if search == "Near" and last then
+	if search == "At" and last then
+		swing, best = last, 0
+	elseif search == "Near" and last then
 		swing, best = minimize(cost, last - step, last + step, SWING_REFINE)
 	else
 		local bestI, coarse = 0, math.huge
@@ -504,12 +520,6 @@ local function solveArm(arm: Arm, hand: CFrame, search: Search, last: number?): 
 		end
 		local around = bestI * step - math.pi
 		swing, best = minimize(cost, around - step, around + step, SWING_REFINE)
-		if last then
-			local near, nearCost = minimize(cost, last - step, last + step, SWING_REFINE)
-			if best >= nearCost - HOP_MARGIN then
-				swing, best = near, nearCost
-			end
-		end
 	end
 
 	local elbow, upperFrame, foreFrame = frames(swing)
@@ -533,6 +543,122 @@ local function solveArm(arm: Arm, hand: CFrame, search: Search, last: number?): 
 		swing
 end
 
+-- Where the weapon's grip is, in chassis Root space (ArmPose.bones explains the arguments).
+local function gripAt(rig: Rig, alpha: number, weaponPitch: number, fire: CFrame?, run: number, twist: number): CFrame
+	-- From the unturned chassis into the turned one, around the hip (the Waist's pivot).
+	local hip = rig.waist.C1
+	local unturn = if twist ~= 0 then hip * CFrame.Angles(0, twist, 0) * hip:Inverse() else CFrame.identity
+	local shoulders = unturn:PointToObjectSpace(rig.shoulders)
+	local lift = CFrame.new(shoulders) * CFrame.Angles(weaponPitch * alpha, 0, 0) * CFrame.new(-shoulders)
+	local shift = CFrame.new(rig.shoulderShift)
+	local grip = unturn
+		* lift
+		* (shift * ArmPose.placement(rig, "Rest")):Lerp(fire or ArmPose.placement(rig, "Fire"), alpha)
+	local carry = math.clamp(run, 0, 1) * (1 - alpha)
+	if carry > 0 then
+		grip = grip:Lerp(shift * ArmPose.placement(rig, "Run"), carry)
+	end
+	-- Halfway through a blend the weapon swings off the straight line (WeaponPoses.BLEND_ARC),
+	-- so the hands arc in front of the hatch.
+	local a = math.clamp(alpha, 0, 1)
+	local arc = math.max(4 * a * (1 - a), 4 * carry * (1 - carry))
+	if arc > 0 then
+		grip = CFrame.new(BLEND_ARC * arc * rig.scale) * grip
+	end
+	return grip
+end
+
+-- The Hand holding its point of a weapon at `grip`, turned `turn` radians around the barrel there.
+local function handAt(arm: Arm, grip: CFrame, turn: number): CFrame
+	local point = grip * arm.socket
+	local held = if turn == 0
+		then point
+		else CFrame.new(point.Position) * CFrame.fromAxisAngle(grip.LookVector, turn) * point.Rotation
+	return held * arm.hold
+end
+
+-- Searches the arm's choice near `last`, or everywhere without one.
+local function search(arm: Arm, grip: CFrame, last: Choice?): Choice
+	if last then
+		local turn = 0
+		if arm.slides then
+			local half = SLIDE_MAX / SLIDE_STEPS / 2
+			turn = minimize(function(t: number): number
+				return (solveArm(arm, handAt(arm, grip, t), "Near", last.swing))
+			end, math.max(last.turn - half, -SLIDE_MAX), math.min(last.turn + half, SLIDE_MAX), NEAR_SLIDE_REFINE)
+		end
+		local cost, _, swing = solveArm(arm, handAt(arm, grip, turn), "Near", last.swing)
+		return { swing = wrap(swing), turn = turn, cost = cost }
+	end
+	local turn = 0
+	if arm.slides then
+		-- A foregrip hand turns around the barrel to where its joints sit most easily: coarse
+		-- steps, then a golden-section search around the best.
+		local step = SLIDE_MAX / SLIDE_STEPS
+		local bestI, coarse = 0, math.huge
+		for i = -SLIDE_STEPS, SLIDE_STEPS do
+			local cost = solveArm(arm, handAt(arm, grip, i * step), "Quick")
+			if cost < coarse then
+				bestI, coarse = i, cost
+			end
+		end
+		turn = minimize(function(t: number): number
+			return (solveArm(arm, handAt(arm, grip, t), "Full"))
+		end, math.max(bestI - 1, -SLIDE_STEPS) * step, math.min(bestI + 1, SLIDE_STEPS) * step, SLIDE_REFINE)
+	end
+	local cost, _, swing = solveArm(arm, handAt(arm, grip, turn), "Full")
+	return { swing = wrap(swing), turn = turn, cost = cost }
+end
+
+local function choiceKey(right: boolean, alphaI: number, runI: number, pitchI: number): number
+	return (((if right then 1 else 0) * (ALPHA_STEPS + 1) + alphaI) * (RUN_STEPS + 1) + runI) * (2 * PITCH_SPAN + 1)
+		+ math.clamp(pitchI, -PITCH_SPAN, PITCH_SPAN)
+		+ PITCH_SPAN
+end
+
+-- The arm's choice for a pose: the one found for the nearest step of it, searched the first time from a
+-- neighbor's, so close poses choose alike. `twisted`: the chassis turns with the weapon (ArmPose.twist).
+local function choiceFor(
+	rig: Rig,
+	name: ArmName,
+	alpha: number,
+	weaponPitch: number,
+	fire: CFrame?,
+	run: number,
+	twisted: boolean
+): Choice
+	local choices, right = rig.choices, name == "ArmR"
+	local alphaI = math.round(math.clamp(alpha, 0, 1) * ALPHA_STEPS)
+	-- Fully in Rest the weapon does not follow the aim, and fully in Fire it does not follow the run.
+	local runI = if alphaI == ALPHA_STEPS then 0 else math.round(math.clamp(run, 0, 1) * RUN_STEPS)
+	local pitchI = if alphaI == 0 then 0 else math.round(weaponPitch / PITCH_STEP)
+	local key = choiceKey(right, alphaI, runI, pitchI)
+	local found = choices[key]
+	if found then
+		return found
+	end
+	local near: Choice? = choices[choiceKey(right, alphaI, runI, pitchI - 1)]
+		or choices[choiceKey(right, alphaI, runI, pitchI + 1)]
+	if near == nil and alphaI > 0 then
+		near = choices[choiceKey(right, alphaI - 1, runI, pitchI)]
+	end
+	if near == nil and alphaI < ALPHA_STEPS then
+		near = choices[choiceKey(right, alphaI + 1, runI, pitchI)]
+	end
+	if near == nil and runI > 0 then
+		near = choices[choiceKey(right, alphaI, runI - 1, pitchI)]
+	end
+	local at = alphaI / ALPHA_STEPS
+	local grip =
+		gripAt(rig, at, pitchI * PITCH_STEP, fire, runI / RUN_STEPS, if twisted then ArmPose.twist(rig, at) else 0)
+	local choice = search(rig.arms[name], grip, near)
+	if near and choice.cost > near.cost + RESEARCH then
+		choice = search(rig.arms[name], grip)
+	end
+	choices[key] = choice
+	return choice
+end
+
 -- The bones of one arm, in chassis Root space, for the blend `alpha` (0 Rest, 1 Fire) and the
 -- weapon's share of the vertical aim, `weaponPitch` radians (it only applies as far as the
 -- weapon is raised). Turning around the shoulder line keeps both hands' distance to their
@@ -551,99 +677,29 @@ function ArmPose.bones(
 	twist: number?
 ): Bones
 	local arm = rig.arms[name]
-	-- From the unturned chassis into the turned one, around the hip (the Waist's pivot).
-	local hip = rig.waist.C1
-	local unturn = if twist and twist ~= 0 then hip * CFrame.Angles(0, twist, 0) * hip:Inverse() else CFrame.identity
-	local shoulders = unturn:PointToObjectSpace(rig.shoulders)
-	local lift = CFrame.new(shoulders) * CFrame.Angles(weaponPitch * alpha, 0, 0) * CFrame.new(-shoulders)
-	local shift = CFrame.new(rig.shoulderShift)
-	local grip = unturn
-		* lift
-		* (shift * ArmPose.placement(rig, "Rest")):Lerp(fire or ArmPose.placement(rig, "Fire"), alpha)
-	local carry = if run then math.clamp(run, 0, 1) * (1 - alpha) else 0
-	if carry > 0 then
-		grip = grip:Lerp(shift * ArmPose.placement(rig, "Run"), carry)
-	end
-	-- Halfway through a blend the weapon swings off the straight line (WeaponPoses.BLEND_ARC),
-	-- so the hands arc in front of the hatch.
-	local a = math.clamp(alpha, 0, 1)
-	local arc = math.max(4 * a * (1 - a), 4 * carry * (1 - carry))
-	if arc > 0 then
-		grip = CFrame.new(BLEND_ARC * arc * rig.scale) * grip
-	end
-	local point = grip * arm.socket
-	local barrel = grip.LookVector
-	-- The Hand for the hand turned `turn` radians around the barrel at its point.
-	local function target(turn: number): CFrame
-		local held = if turn == 0
-			then point
-			else CFrame.new(point.Position) * CFrame.fromAxisAngle(barrel, turn) * point.Rotation
-		return held * arm.hold
-	end
-
-	local remembers = rig.remembers
-	local lastSwing = if remembers then arm.lastSwing else nil
-	local lastTurn = if remembers then arm.lastTurn else nil
-	arm.solves += 1
-	local near = lastSwing ~= nil and arm.solves % FULL_EVERY ~= 0 and (not arm.slides or lastTurn ~= nil)
-	if near then
-		local turn = 0
-		if arm.slides then
-			local half = SLIDE_MAX / SLIDE_STEPS / 2
-			local around = lastTurn :: number
-			turn = minimize(function(t: number): number
-				return (solveArm(arm, target(t), "Near", lastSwing))
-			end, math.max(around - half, -SLIDE_MAX), math.min(around + half, SLIDE_MAX), NEAR_SLIDE_REFINE)
+	local grip = gripAt(rig, alpha, weaponPitch, fire, run or 0, twist or 0)
+	local choice = choiceFor(rig, name, alpha, weaponPitch, fire, run or 0, (twist or 0) ~= 0)
+	local swing, turn = choice.swing, choice.turn
+	if rig.remembers then
+		-- Drawn frame after frame: the elbow and the hand glide to a new choice.
+		local now = os.clock()
+		local lastSwing, lastTurn = arm.lastSwing, arm.lastTurn
+		if lastSwing and lastTurn then
+			local k = 1 - math.exp(-CHOICE_EASE * (now - arm.lastAt))
+			swing = lastSwing + wrap(swing - lastSwing) * k
+			turn = lastTurn + (turn - lastTurn) * k
 		end
-		local cost, bones, swing = solveArm(arm, target(turn), "Near", lastSwing)
-		if bones and cost <= (arm.lastCost or math.huge) + RESEARCH then
-			arm.lastSwing, arm.lastTurn, arm.lastCost = swing, turn, cost
-			return bones
-		end
+		arm.lastSwing, arm.lastTurn, arm.lastAt = swing, turn, now
 	end
-	local turn = 0
-	if arm.slides then
-		-- A foregrip hand turns around the barrel to where its joints sit most easily: coarse
-		-- steps, then a golden-section search around the best, so the turn moves smoothly. A
-		-- remembering hand searches around its last turn unless another is clearly cheaper.
-		local step = SLIDE_MAX / SLIDE_STEPS
-		local coarse = {}
-		local bestI = -SLIDE_STEPS
-		for i = -SLIDE_STEPS, SLIDE_STEPS do
-			coarse[i] = solveArm(arm, target(i * step), "Quick")
-			if coarse[i] < coarse[bestI] then
-				bestI = i
-			end
-		end
-		local center = bestI
-		if lastTurn then
-			local nearI = math.clamp(math.round(lastTurn / step), -SLIDE_STEPS, SLIDE_STEPS)
-			if coarse[bestI] >= coarse[nearI] - HOP_MARGIN then
-				center = nearI
-			end
-		end
-		local search: Search = if lastSwing then "Near" else "Full"
-		turn = minimize(function(t: number): number
-			return (solveArm(arm, target(t), search, lastSwing))
-		end, math.max(center - 1, -SLIDE_STEPS) * step, math.min(center + 1, SLIDE_STEPS) * step, SLIDE_REFINE)
-	end
-	local cost, bones, swing = solveArm(arm, target(turn), "Full", lastSwing)
-	if remembers then
-		arm.lastSwing, arm.lastTurn, arm.lastCost = swing, turn, cost
-	end
+	local _, bones = solveArm(arm, handAt(arm, grip, turn), "At", swing)
 	return bones :: Bones
 end
 
--- Makes `rig`'s arms start each solve from the last one (the client, which draws them frame
--- after frame), so an elbow never jumps between two poses that cost about the same. The server
--- solves poses out of order (the rewind) and does not.
+-- Makes `rig`'s arms ease from one choice of elbow to the next (the client, which draws them frame after
+-- frame), so an elbow never jumps between two poses that cost about the same. The server solves poses out
+-- of order (the rewind) and does not.
 function ArmPose.remember(rig: Rig)
 	rig.remembers = true
-	-- Spread the full searches of many Frames over different frames.
-	local offset = math.random(0, FULL_EVERY - 1)
-	for _, arm in rig.arms do
-		arm.solves = offset
-	end
 end
 
 -- For a copy whose shoulder joints were moved `offset` studs (chassis space, the average of both
@@ -652,6 +708,7 @@ end
 -- also takes the turn its weapon asks for in that view (WeaponPoses.Hold).
 function ArmPose.shiftShoulders(rig: Rig, offset: Vector3)
 	rig.shoulderShift = offset
+	rig.choices = {} -- its grips are its own now
 	local left = rig.arms.ArmL
 	left.socket = turnGrip(left.socket, rig.hold.viewTurn - rig.hold.turn)
 end
