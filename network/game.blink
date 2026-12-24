@@ -170,6 +170,21 @@ event LockState {
 	},
 }
 
+-- Someone has this player in their sights (WarningService): a guided lock on its way or already on, or a sniper
+-- weapon held on them. Only its target is told, and only as it changes; "None" when it is over.
+enum WarningKind = { Lock, Scope }
+enum WarningLevel = { None, Locking, Locked }
+event Warning {
+	From: Server,
+	Type: Reliable,
+	Call: SingleSync,
+	Data: struct {
+		Source: Instance?,
+		Kind: WarningKind,
+		Level: WarningLevel,
+	},
+}
+
 -- A destroyed Frame exploded (Data/Destruction), to everyone: draw the blast. Damage goes out as
 -- Hit events.
 event FrameExploded {

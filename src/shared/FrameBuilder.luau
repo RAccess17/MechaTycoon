@@ -25,6 +25,7 @@ local ArmPose = require(ReplicatedStorage.Shared.Simulation.ArmPose)
 local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
 local FrameState = require(ReplicatedStorage.Shared.Data.FrameState)
 local Frames = require(ReplicatedStorage.Shared.Frames)
+local HandJoints = require(ReplicatedStorage.Shared.Simulation.HandJoints)
 local HitZones = require(ReplicatedStorage.Shared.Data.HitZones)
 local LegPose = require(ReplicatedStorage.Shared.Simulation.LegPose)
 local MechaParts = require(ReplicatedStorage.Shared.Data.MechaParts)
@@ -290,6 +291,13 @@ function FrameBuilder.build(spec: Spec): (Model?, string?)
 		shoulder.Parent = chassisRoot
 	end
 	weld(grip.Parent :: BasePart, weapon.PrimaryPart :: BasePart)
+
+	for name, arm in { ArmR = armR, ArmL = armL } :: { [HandJoints.Side]: Model } do
+		local hand = HandJoints.read(arm, name, spec.slots.Weapon)
+		if hand then
+			HandJoints.hold(hand)
+		end
+	end
 
 	local models = { legs, chassis, armR, armL, weapon }
 	local sockets: { [string]: Attachment } = {

@@ -55,19 +55,21 @@ WeaponPoses.GRIP = table.freeze({
 } :: { [Pose]: GripPlacement })
 
 -- A weapon's own grips, by weapon id, in place of GRIP and FIRE_TWIST: one that is not held as a
--- rifle. The minigun hangs at the hip, as films and games show it (RAccess17, 2026-12-22): the right
--- hand behind it on a spade grip, the left on the carrying handle on top, never at the shoulder. Placed
--- for the Heavy's arms by a search in Studio: the left elbow low and out and its forearm coming in level over
--- the weapon, the right arm stretched back along the hip (his two references), no arm part in the torso
--- and the left palm within 0.4 studs of its handle.
+-- rifle. The minigun hangs at the hip, held as a chainsaw (RAccess17, 2026-12-22 and 24): the right hand
+-- behind it on a spade grip, the left over the bar that crosses its front, palm down, never at the shoulder.
+-- Placed for the Heavy's arms by a search in Studio: the left elbow out and its forearm coming over the weapon,
+-- its hand within 0.3 studs and 10 degrees of the bar in every pose, no arm part in the torso.
 -- Where a shoulder of the cockpit viewmodel sits: `out` from the middle, whatever the chassis's width,
 -- then how far down and ahead of the real one, studs (VIEW_SHOULDERS).
 export type ViewShoulder = { read out: number, read y: number, read z: number }
 export type Hold = {
 	read grip: { [Pose]: GripPlacement },
 	read twist: number, -- degrees, in place of FIRE_TWIST
-	-- Degrees the left hand turns around the barrel at its grip (Agarre_Apoyo), to the left: which way
-	-- its forearm comes in. `viewTurn` is the same from its own cockpit.
+	-- The left hand's grip is a bar across the weapon, as a chainsaw's front handle, and not along or under
+	-- its barrel: the hand turns around that bar (RAccess17, 2026-12-24).
+	read across: boolean,
+	-- Degrees the left hand turns at its grip (Agarre_Apoyo): which way its forearm comes in. Around the
+	-- barrel, to the left; or around a bar across it, its fingers up. `viewTurn` is the same from its own cockpit.
 	read turn: number,
 	read viewTurn: number,
 	read viewShoulders: { read right: ViewShoulder, read left: ViewShoulder },
@@ -76,31 +78,32 @@ WeaponPoses.HOLDS = table.freeze({
 	minigun_heavy_vardek = table.freeze({
 		grip = table.freeze({
 			Rest = table.freeze({
-				position = table.freeze({ x = 4, y = -6, z = -7 }),
-				pitch = 0,
-				yaw = 40,
+				position = table.freeze({ x = 1.6, y = -7.5, z = -6 }),
+				pitch = -14,
+				yaw = 30.7,
 				roll = 0,
 			}),
 			Fire = table.freeze({
-				position = table.freeze({ x = 6, y = -6, z = -3 }),
+				position = table.freeze({ x = 6.2, y = -6.6, z = -3.8 }),
 				pitch = 0,
 				yaw = 0,
 				roll = 0,
 			}),
 			Run = table.freeze({
-				position = table.freeze({ x = 4, y = -5, z = -7 }),
-				pitch = 10,
-				yaw = 40,
+				position = table.freeze({ x = 1.5, y = -3.5, z = -9.5 }),
+				pitch = 4,
+				yaw = 25,
 				roll = 0,
 			}),
 		} :: { [Pose]: GripPlacement }),
-		twist = 45,
-		turn = 110,
-		viewTurn = 90,
-		-- Wide and low, both hands exactly on their grips (searched in Studio).
+		twist = 26,
+		across = true,
+		turn = -72,
+		viewTurn = -14,
+		-- Low, both hands on their grips and the left elbow out of sight under the view (searched in Studio).
 		viewShoulders = table.freeze({
-			right = table.freeze({ out = 8, y = -6, z = -8 }),
-			left = table.freeze({ out = 6, y = -8, z = -12 }),
+			right = table.freeze({ out = 8.7, y = -9.6, z = -9.1 }),
+			left = table.freeze({ out = -2, y = -5.6, z = -8 }),
 		}),
 	}),
 } :: { [string]: Hold })
@@ -132,7 +135,7 @@ WeaponPoses.AIMING_ZONE = 10
 -- "Armas pensadas para la primera persona"), for a weapon VIEWMODEL does not show well. The minigun
 -- sits lower and nearer the middle, held at the hip.
 WeaponPoses.COCKPIT = table.freeze({
-	minigun_heavy_vardek = table.freeze({ right = 10, down = 17, depth = 24, converge = 100, cant = 0 }),
+	minigun_heavy_vardek = table.freeze({ right = 12, down = 20, depth = 26, converge = 100, cant = 0 }),
 } :: { [string]: ViewmodelFraming.Framing })
 
 -- The cockpit viewmodel's shoulders (ViewmodelController): its upper arms are hidden, so its
@@ -149,6 +152,7 @@ WeaponPoses.VIEW_SHOULDERS = table.freeze({ out = 1.5, y = -3, z = -8 }) :: View
 WeaponPoses.DEFAULT_HOLD = table.freeze({
 	grip = WeaponPoses.GRIP,
 	twist = 30, -- the bladed stance, below
+	across = false,
 	turn = 0,
 	viewTurn = 0,
 	viewShoulders = table.freeze({ right = WeaponPoses.VIEW_SHOULDERS, left = WeaponPoses.VIEW_SHOULDERS }),

@@ -13,19 +13,25 @@ export type Box = {
 	aimed: boolean, -- the crosshair is on it
 	name: string,
 	track: string, -- "TRK-014 · 40 m"
+	hostile: boolean, -- it has a lock on this pilot, or is getting one
 }
 export type Ally = { x: number, y: number, name: string }
-export type Smudge = { x: number, y: number, turn: number, strength: number }
+-- Someone who aims at this pilot from out of the view, on the edge toward them.
+export type Threat = { x: number, y: number, turn: number, lit: number }
+-- A sniper's glint, in the view: how big, in real pixels.
+export type Glint = { x: number, y: number, size: number }
 export type Dot = { x: number, y: number, kind: "Enemy" | "Elite" | "Ally" | "Relay" | "Station" }
 
 SensorState.MAX_BOXES = 8
 SensorState.MAX_ALLIES = 4
-SensorState.MAX_SMUDGES = 4
+SensorState.MAX_THREATS = 4
+SensorState.MAX_GLINTS = 4
 SensorState.MAX_DOTS = 28
 
 SensorState.boxes = {} :: { Box }
 SensorState.allies = {} :: { Ally }
-SensorState.smudges = {} :: { Smudge }
+SensorState.threats = {} :: { Threat }
+SensorState.glints = {} :: { Glint }
 SensorState.dots = {} :: { Dot }
 SensorState.heading = 0 -- radians the pilot looks to, 0 north, clockwise
 

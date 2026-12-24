@@ -225,7 +225,7 @@ Cada pieza es un Model hecho con Parts, con un Attachment `Montaje`. El Armazón
 - **Partes visuales:** `CanCollide`, `CanQuery` y `CanTouch` en falso, `Massless` en verdadero, `CastShadow` en falso en piezas pequeñas.
 - **Hitbox:** Parts invisibles por chasis. Mismo chasis, misma hitbox, sin importar Sistema ni cosméticos.
 - **Pintura:** atributo `PaintZone` (`Primario`, `Secundario`, `Acento`, `Luz`); calcomanías en Attachments `Calco_1`, `Calco_2`.
-- **Presupuesto:** máximo 250 Parts por Armazón (chasis 90, piernas 60, cada brazo 25, Arma 25, Táctico 10, Hombro 15, Sistema 10), más 150 para la cabina interior, que solo renderiza su piloto. Decidido en el thread de arte; se valida en Fase 0.
+- **Presupuesto:** máximo 265 Parts por Armazón (chasis 90, piernas 60, cada brazo 40, Arma 25, Táctico 10, Hombro 15, Sistema 10), más 150 para la cabina interior, que solo renderiza su piloto. Decidido en el thread de arte; se valida en Fase 0.
 
 Quién arma el modelo y cómo se replica lo cierra el thread de arquitectura.
 

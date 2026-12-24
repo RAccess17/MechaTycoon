@@ -16,6 +16,7 @@ local CockpitScreens = require(script.Parent.State.CockpitScreens)
 local CombatFeedback = require(script.Parent.State.CombatFeedback)
 local CriticalGlass = require(script.Parent.Components.CriticalGlass)
 local DamageDirection = require(script.Parent.Components.DamageDirection)
+local DamageState = require(script.Parent.State.DamageState)
 local FramePanels = require(script.Parent.Components.FramePanels)
 local FrameStatus = require(script.Parent.State.FrameStatus)
 local Frames = require(ReplicatedStorage.Shared.Frames)
@@ -82,22 +83,6 @@ local SCREEN_MENU_ASIDE = 208
 local UNDER_MONITOR = 212
 local STATIC_BANDS = 10 -- of interference on the view, at a heavy blow
 local MODULES_AT, MODULES_AT_SCREEN = 0.42, 0.48 -- of the screen's height
-
-local function cameraForward(): (number, number)
-	local camera = Workspace.CurrentCamera
-	if camera == nil then
-		return 0, -1
-	end
-	local look = camera.CFrame.LookVector
-	local flat = Vector3.new(look.X, 0, look.Z)
-	if flat.Magnitude < 1e-3 then
-		-- Looking straight up or down: the camera's up vector still says which way it faces.
-		local up = camera.CFrame.UpVector * (if look.Y > 0 then -1 else 1)
-		flat = Vector3.new(up.X, 0, up.Z)
-	end
-	flat = flat.Unit
-	return flat.X, flat.Z
-end
 
 -- Where the lock's target is on the HUD and half its size there, or nil out of view. One kept with the
 -- aim off its target goes around the crosshair.
@@ -219,13 +204,7 @@ local function Hud(props: Props)
 				Sensors = if down or onFoot
 					then nil
 					else e(SensorOverlay, { scale = scale, reduced = options.hudDensity == 2 }),
-				Damage = if down or onFoot
-					then nil
-					else e(DamageDirection, {
-						marks = CombatFeedback.damageMarks,
-						forward = cameraForward,
-						clear = if screens then UNDER_MONITOR else 0,
-					}),
+				Damage = if down or onFoot then nil else e(DamageDirection, { ways = DamageState.ways }),
 			}),
 			props.moving
 		),

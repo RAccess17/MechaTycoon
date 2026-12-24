@@ -15,6 +15,7 @@ local controllers: { Bootstrap.Entry } = {
 	{ name = "WeaponController", module = require(script.Controllers.WeaponController) },
 	{ name = "ViewmodelController", module = require(script.Controllers.ViewmodelController) },
 	{ name = "CockpitController", module = require(script.Controllers.CockpitController) },
+	{ name = "DamageArrowController", module = require(script.Controllers.DamageArrowController) },
 	{ name = "MechaFxController", module = require(script.Controllers.MechaFxController) },
 	{ name = "LegsController", module = require(script.Controllers.LegsController) },
 	{ name = "DestructionFxController", module = require(script.Controllers.DestructionFxController) },

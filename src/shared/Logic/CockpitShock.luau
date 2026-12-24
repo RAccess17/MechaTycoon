@@ -9,13 +9,16 @@ local GameFeel = require("../Data/GameFeel")
 local CockpitShock = {}
 
 export type State = {
-	losses: { { at: number, share: number } },
+	losses: { Loss },
 	level: number, -- of the last blow, 0 to 1
 	at: number, -- when it struck
+	x: number, -- the way it came from, on the ground in the world (unit length, or 0, 0 from nowhere)
+	z: number,
 }
+type Loss = { at: number, share: number, x: number, z: number }
 
 function CockpitShock.new(): State
-	return { losses = {}, level = 0, at = -math.huge }
+	return { losses = {}, level = 0, at = -math.huge, x = 0, z = 0 }
 end
 
 -- How strong losing `share` of the whole Frame at once is: nothing under SHOCK_FROM, or less for a `shotgun`,
@@ -35,15 +38,30 @@ function CockpitShock.level(state: State, now: number): number
 	return state.level * left * left
 end
 
--- The Frame lost `share` of its shield and hull together. Returns the blow's strength if it is a new one,
+-- How far along its shove the last blow has the cockpit, 0 to 1: thrown at once, and back a little past its place.
+function CockpitShock.shove(state: State, now: number): number
+	local age = now - state.at
+	if age < 0 or age >= GameFeel.SHOCK_TIME then
+		return 0
+	elseif age < GameFeel.SHOCK_RISE then
+		return state.level * math.sin(age / GameFeel.SHOCK_RISE * math.pi / 2)
+	end
+	local t = (age - GameFeel.SHOCK_RISE) / (GameFeel.SHOCK_TIME - GameFeel.SHOCK_RISE)
+	return state.level * (1 - t) ^ 2 * math.cos(1.5 * math.pi * t)
+end
+
+-- The Frame lost `share` of its shield and hull together, from the way (x, z). Returns the blow's strength if it is a new one,
 -- or a stronger one than what is left of the last.
-function CockpitShock.hurt(state: State, share: number, now: number, shotgun: boolean?): number?
-	local kept: { { at: number, share: number } } = { { at = now, share = share } }
+function CockpitShock.hurt(state: State, share: number, now: number, shotgun: boolean?, x: number?, z: number?): number?
+	local first: Loss = { at = now, share = share, x = x or 0, z = z or 0 }
+	local kept = { first }
 	local total = share
+	local wx, wz = first.x * share, first.z * share
 	for _, loss in state.losses do
 		if now - loss.at <= GameFeel.SHOCK_WINDOW then
 			table.insert(kept, loss)
 			total += loss.share
+			wx, wz = wx + loss.x * loss.share, wz + loss.z * loss.share
 		end
 	end
 	state.losses = kept
@@ -53,7 +71,12 @@ function CockpitShock.hurt(state: State, share: number, now: number, shotgun: bo
 	if strength <= (if same then state.level else CockpitShock.level(state, now)) then
 		return nil
 	end
-	state.level, state.at = strength, now
+	if not same then
+		state.at = now -- more of the same blow carries on from where its shove is
+	end
+	state.level = strength
+	local length = math.sqrt(wx * wx + wz * wz)
+	state.x, state.z = if length > 1e-6 then wx / length else 0, if length > 1e-6 then wz / length else 0
 	return strength
 end
 

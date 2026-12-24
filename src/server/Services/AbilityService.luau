@@ -30,6 +30,7 @@ local RocketPath = require(ReplicatedStorage.Shared.Logic.RocketPath)
 local RocketService = require(script.Parent.RocketService)
 local ShotGroups = require(ReplicatedStorage.Shared.Simulation.ShotGroups)
 local Teams = require(ReplicatedStorage.Shared.Teams)
+local WarningService = require(script.Parent.WarningService)
 
 type Pilot = Pilots.Pilot
 
@@ -37,6 +38,7 @@ local AbilityService = {}
 
 local Attr = FrameSimulation.Attr
 local GROUND_DEPTH = 300 -- studs below the aim where a lobbed salvo looks for the ground
+local GUIDED_WARNING = 2.5 -- seconds a guided salvo's target stays warned once it leaves
 local LOCK_PERIOD = 0.05 -- seconds between two looks for each pilot's target
 
 type Use = { player: Pilot, slot: FrameSimulation.AbilitySlot, partId: string, use: number }
@@ -182,6 +184,10 @@ local function begin(use: Use)
 			wait = 0,
 			target = if ability.salvo.lock and lock and lock.progress >= 1 then lock.target else nil,
 		})
+		local prey = launches[#launches].target
+		if prey and prey.player then
+			WarningService.hold(use.player, prey.player, GUIDED_WARNING)
+		end
 	end
 end
 
@@ -311,6 +317,7 @@ local function send(player: Pilot, state: LockOn, away: boolean)
 		return
 	end
 	state.sent = lock
+	WarningService.set(player, "Lock", target and target.player, if progress >= 100 then "Locked" else "Locking")
 	if not player:IsA("Player") then
 		return -- a bot has no screen: its brain asks AbilityService.lockOn
 	end

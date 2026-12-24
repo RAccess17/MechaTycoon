@@ -15,7 +15,7 @@ local Workspace = game:GetService("Workspace")
 local Abilities = require(ReplicatedStorage.Shared.Data.Abilities)
 local Ability = require(ReplicatedStorage.Shared.Logic.Ability)
 local CameraController = require(script.Parent.CameraController)
-local CombatFeedback = require(script.Parent.Parent.UI.State.CombatFeedback)
+local DamageState = require(script.Parent.Parent.UI.State.DamageState)
 local Destruction = require(ReplicatedStorage.Shared.Data.Destruction)
 local FrameBudget = require(script.Parent.Parent.FrameBudget)
 local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
@@ -57,6 +57,7 @@ local FLICKER_RATE = 18 -- a second
 local FLICKER = 0.12 -- transparency it adds
 local VIEW_AHEAD = 8 -- studs further from the pilot than it really is
 local HIT_TRAUMA = 0.06
+local STOPPED_SHARE = 0.01 -- of the Frame: how much a stopped hit counts as damage for where it came from
 
 -- One piece of it: where it goes when open, and which of its sizes grow with it.
 type Piece = { part: Part, at: CFrame, size: Vector3, grows: Vector3, edge: boolean }
@@ -258,10 +259,7 @@ local function onGuardHit(value: { Shooter: Pilot?, Victim: Pilot, At: Vector3 }
 		local shooter = value.Shooter and Frames.of(value.Shooter)
 		local from = shooter and shooter.PrimaryPart
 		if from and value.Shooter then
-			local flat = (from.Position - root.Position) * Vector3.new(1, 0, 1)
-			if flat.Magnitude > 1e-3 then
-				CombatFeedback.addDamage(Pilots.id(value.Shooter), flat.Unit.X, flat.Unit.Z)
-			end
+			DamageState.add(from.Position - root.Position, STOPPED_SHARE)
 		end
 	end
 end

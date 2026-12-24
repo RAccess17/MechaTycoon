@@ -1,14 +1,13 @@
 --!strict
--- Direction of damage taken (docs/ui-ux.md, "Daño recibido: blob de dirección en el borde, 3 s";
--- docs/mockups/hud-cabina.html). Each mark is a direction frozen when the hit arrived: a glow on
--- the screen edge and a short arc around the reticle, both pointing at it, turning as the camera
--- turns and fading over GameFeel.DAMAGE_TIME. No distance and no silhouette, so it works the
--- same in PvP.
+-- Direction of damage taken (docs/ui-ux.md, "Daño recibido"; asked for by RAccess17 on 2026-12-24, from a sketch
+-- of theirs): a single ring around the crosshair, cut in quadrants, for everything that hits. The ways damage
+-- comes from light it, a longer and thicker arc the more it hurt, with a triangle over each one; two close ones
+-- make one arc. It turns with the camera and fades over GameFeel.DAMAGE_TIME. Only a direction, so it works
+-- the same in PvP.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Workspace = game:GetService("Workspace")
 
-local CameraFeel = require(ReplicatedStorage.Shared.Logic.CameraFeel)
+local DamageRing = require(ReplicatedStorage.Shared.Logic.DamageRing)
 local GameFeel = require(ReplicatedStorage.Shared.Data.GameFeel)
 local React = require(ReplicatedStorage.Packages.React)
 local Tokens = require(script.Parent.Parent.Styles.Tokens)
@@ -17,106 +16,113 @@ local usePainter = require(script.Parent.Parent.Hooks.usePainter)
 local e = React.createElement
 local color = Tokens.color
 
-export type DamageMark = { source: number, x: number, z: number, at: number }
-
 export type Props = {
-	marks: () -> { DamageMark }, -- asked on every frame
-	forward: () -> (number, number), -- the camera's forward on the ground (X, Z), unit length
-	clear: number?, -- HUD pixels the glow keeps from the top in the middle, where a monitor hangs
+	ways: () -> { DamageRing.Way }, -- asked on every frame
 }
 
-local GLOW_LENGTH = 220
-local GLOW_DEPTH = 70
-local MONITOR_HALF, MONITOR_EASE = 280, 120 -- HUD pixels: how far from the middle it keeps clear, and fades
-local ARC_RADIUS = 84
-local ARC_LENGTH = 52
-local ARC_INNER_RADIUS = 76
-local ARC_INNER_LENGTH = 36
-local ARROW_RADIUS = 92
+local RADIUS = 150
+local PIECES = 48 -- of the whole ring; the one on each quadrant's border is left out
+local PER_QUADRANT = PIECES / 4
+local THIN, THICK = 4, 13
+local LONG = 2 * RADIUS * math.tan(math.pi / PIECES) - 2
+local HEAD_LEAST, HEAD_MOST = 28, 48 -- how tall the triangles are
+local HEAD_WIDE = 0.8 -- and how wide, of that
+local HEAD_GAP = 2
 
-local PARTS: { [string]: { radius: number, size: UDim2, turn: number, clear: number } } = {
-	Arc = { radius = ARC_RADIUS, size = UDim2.fromOffset(ARC_LENGTH, 5), turn = 0, clear = 0 },
-	ArcInner = { radius = ARC_INNER_RADIUS, size = UDim2.fromOffset(ARC_INNER_LENGTH, 2), turn = 0, clear = 0.45 },
-	Arrow = { radius = ARROW_RADIUS, size = UDim2.fromOffset(7, 7), turn = 45, clear = 0 },
-}
+-- A quadrant's border falls on a piece: ahead, right, behind and left each run from one 45 degree line to the next.
+local ANGLES: { number } = {}
+for index = 0, PIECES - 1 do
+	if index % PER_QUADRANT ~= PER_QUADRANT / 2 then
+		table.insert(ANGLES, index * 2 * math.pi / PIECES)
+	end
+end
 
--- A fixed set of marks painted each frame (Hooks/usePainter): made anew for each hit, they cost more than
--- the rest of the HUD while several rivals shoot at once (2026-12-24).
+-- Half of a triangle, cut along its diagonal by a gradient: a taller one than wide, so it reads at any turn.
+local CUT = math.deg(math.atan(HEAD_WIDE / 2))
+local function Half(props: { paint: any, left: boolean })
+	return e("Frame", {
+		ref = props.paint,
+		Position = UDim2.fromScale(if props.left then 0 else 0.5, 0),
+		Size = UDim2.fromScale(0.5, 1),
+		BackgroundColor3 = color.alarma,
+		BorderSizePixel = 0,
+	}, {
+		Cut = e("UIGradient", {
+			Rotation = if props.left then CUT else 180 - CUT,
+			Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 1),
+				NumberSequenceKeypoint.new(0.49, 1),
+				NumberSequenceKeypoint.new(0.51, 0),
+				NumberSequenceKeypoint.new(1, 0),
+			}),
+		}),
+	})
+end
+
 local function DamageDirection(props: Props)
 	local ref = usePainter(function(set, now)
-		local marks = props.marks()
-		local fx, fz = props.forward()
-		local camera = Workspace.CurrentCamera
-		local viewport = if camera then camera.ViewportSize else Vector2.new(1920, 1080)
-		local halfH = Tokens.REFERENCE_HEIGHT / 2
-		local halfW = halfH * viewport.X / math.max(viewport.Y, 1)
-		for index = 1, GameFeel.DAMAGE_MARKS do
-			local mark = marks[index]
-			local fade = if mark then math.clamp((now - mark.at) / GameFeel.DAMAGE_TIME, 0, 1) else 1
-			local name = "Mark" .. index
-			set(name, "Visible", fade < 1)
-			if mark == nil or fade >= 1 then
-				continue
+		local ways = props.ways()
+		set("All", "Visible", #ways > 0)
+		if #ways == 0 then
+			return
+		end
+		for index, angle in ANGLES do
+			local name = "Arc" .. index
+			local lit, thick = DamageRing.lit(ways, angle)
+			set(name, "Visible", lit > 0)
+			if lit > 0 then
+				set(name, "BackgroundTransparency", 1 - lit)
+				set(name, "Size", UDim2.fromOffset(LONG, math.round(THIN + (THICK - THIN) * thick)))
 			end
-			local angle = CameraFeel.screenAngle(fx, fz, mark.x, mark.z)
-			local ex, ey = CameraFeel.edgePoint(angle, halfW, halfH)
-			if ey <= -halfH + 1 then
-				ey += (props.clear or 0) * math.clamp((MONITOR_HALF + MONITOR_EASE - math.abs(ex)) / MONITOR_EASE, 0, 1)
-			end
-			local sin, cos, turn = math.sin(angle), math.cos(angle), math.deg(angle)
-			local inward = GLOW_DEPTH / 2
-			local glow = name .. "Glow"
-			set(glow, "Position", UDim2.new(0.5, ex - sin * inward, 0.5, ey + cos * inward))
-			set(glow, "Rotation", turn)
-			set(glow, "BackgroundTransparency", fade)
-			for part, look in PARTS do
-				local piece = name .. part
-				set(piece, "Position", UDim2.new(0.5, sin * look.radius, 0.5, -cos * look.radius))
-				set(piece, "Rotation", turn + look.turn)
-				set(piece, "BackgroundTransparency", 1 - (1 - look.clear) * (1 - fade))
+		end
+		for index = 1, GameFeel.DAMAGE_WAYS do
+			local name = "Head" .. index
+			local way = ways[index]
+			set(name, "Visible", way ~= nil)
+			if way then
+				-- It jumps out as each hit lands.
+				local fresh = math.max(1 - (now - way.at) / 0.18, 0)
+				local size = HEAD_LEAST + (HEAD_MOST - HEAD_LEAST) * way.size
+				local out = RADIUS + THICK + HEAD_GAP + size * 0.35 + fresh * 6
+				set(name, "Position", UDim2.new(0.5, math.sin(way.angle) * out, 0.5, -math.cos(way.angle) * out))
+				set(name, "Rotation", math.deg(way.angle))
+				set(name, "Size", UDim2.fromOffset(math.round(size * HEAD_WIDE), math.round(size)))
+				set(name .. "Left", "BackgroundTransparency", 1 - way.alpha)
+				set(name .. "Right", "BackgroundTransparency", 1 - way.alpha)
 			end
 		end
 	end)
 	local children: { [string]: any } = {}
-	for index = 1, GameFeel.DAMAGE_MARKS do
-		local name = "Mark" .. index
-		local pieces: { [string]: any } = {
-			Glow = e("Frame", {
-				ref = ref(name .. "Glow"),
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Size = UDim2.fromOffset(GLOW_LENGTH, GLOW_DEPTH),
-				BackgroundColor3 = color.alarma,
-				BorderSizePixel = 0,
-			}, {
-				-- Solid on the screen edge, clear toward the center.
-				Fade = e("UIGradient", {
-					Rotation = 90,
-					Transparency = NumberSequence.new({
-						NumberSequenceKeypoint.new(0, 0.25),
-						NumberSequenceKeypoint.new(1, 1),
-					}),
-				}),
-			}),
-		}
-		for part, look in PARTS do
-			pieces[part] = e("Frame", {
-				ref = ref(name .. part),
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Size = look.size,
-				BackgroundColor3 = color.alarma,
-				BorderSizePixel = 0,
-			})
-		end
+	for index, angle in ANGLES do
+		local name = "Arc" .. index
 		children[name] = e("Frame", {
 			ref = ref(name),
-			Size = UDim2.fromScale(1, 1),
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.new(0.5, math.sin(angle) * RADIUS, 0.5, -math.cos(angle) * RADIUS),
+			Rotation = math.deg(angle),
+			Size = UDim2.fromOffset(LONG, THIN),
+			BackgroundColor3 = color.alarma,
+			BorderSizePixel = 0,
+			Visible = false,
+		})
+	end
+	for index = 1, GameFeel.DAMAGE_WAYS do
+		local name = "Head" .. index
+		children[name] = e("Frame", {
+			ref = ref(name),
+			AnchorPoint = Vector2.new(0.5, 0.5),
 			BackgroundTransparency = 1,
 			Visible = false,
-		}, pieces)
+		}, {
+			Left = e(Half, { paint = ref(name .. "Left"), left = true }),
+			Right = e(Half, { paint = ref(name .. "Right"), left = false }),
+		})
 	end
 	return e("Frame", {
+		ref = ref("All"),
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
+		Visible = false,
 	}, children)
 end
 

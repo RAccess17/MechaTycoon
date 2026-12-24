@@ -29,6 +29,7 @@ local ArmPose = require(ReplicatedStorage.Shared.Simulation.ArmPose)
 local Destruction = require(ReplicatedStorage.Shared.Data.Destruction)
 local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
 local Frames = require(ReplicatedStorage.Shared.Frames)
+local HandJoints = require(ReplicatedStorage.Shared.Simulation.HandJoints)
 local WeaponPoses = require(ReplicatedStorage.Shared.Data.WeaponPoses)
 
 local ViewmodelController = {}
@@ -95,7 +96,8 @@ local function kept(instance: Instance): boolean
 	return false
 end
 
--- Orders the copy's parts outward from its Root, each with the joint or weld that places it.
+-- Orders the copy's parts outward from its Root, each with the joint or weld that places it. The fingers
+-- are left to their joints: they hang from an anchored hand and hardly ever move on it.
 local function linksOf(model: Model, root: BasePart): { Link }
 	local edges: { [BasePart]: { Link } } = {}
 	local function add(link: Link)
@@ -107,7 +109,11 @@ local function linksOf(model: Model, root: BasePart): { Link }
 		table.insert(list, link)
 	end
 	for _, d in model:GetDescendants() do
-		if d:IsA("JointInstance") and d.Part0 and d.Part1 then
+		if d:IsA("JointInstance") and HandJoints.moves(d) then
+			if d.Part1 then
+				d.Part1.Anchored = false
+			end
+		elseif d:IsA("JointInstance") and d.Part0 and d.Part1 then
 			local a, b = d.Part0 :: BasePart, d.Part1 :: BasePart
 			add({ from = a, to = b, joint = d, reverse = false, offset = CFrame.identity })
 			add({ from = b, to = a, joint = d, reverse = true, offset = CFrame.identity })

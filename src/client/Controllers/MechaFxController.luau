@@ -36,6 +36,7 @@ local FrameBudget = require(script.Parent.Parent.FrameBudget)
 local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
 local Frames = require(ReplicatedStorage.Shared.Frames)
 local GameFeel = require(ReplicatedStorage.Shared.Data.GameFeel)
+local HandJoints = require(ReplicatedStorage.Shared.Simulation.HandJoints)
 local LegsController = require(script.Parent.LegsController)
 local Pilots = require(ReplicatedStorage.Shared.Pilots)
 local Recoil = require(ReplicatedStorage.Shared.Logic.Recoil)
@@ -71,6 +72,7 @@ type Tracked = {
 	solvedRun: number?,
 	solvedTwist: number?,
 	solvedAt: number,
+	leftHand: HandJoints.Hand?,
 	bones: { [ArmPose.ArmName]: ArmPose.Bones }, -- as last solved, before the ability's move
 	raise: number, -- 0 to 1, the left arm up (Ability.reach)
 	launcher: number, -- 0 to 1, the launcher out
@@ -173,6 +175,10 @@ local function moveArms(entry: Tracked, raise: number, away: number)
 			bones = ArmPose.stow(entry.rig, bones, raise)
 		end
 		ArmPose.apply(entry.rig, name, bones)
+	end
+	-- Off the foregrip, for a blow or the Tactical, the left hand is a fist.
+	if entry.leftHand then
+		HandJoints.pose(entry.leftHand, "Fist", math.max(raise, entry.punch))
 	end
 end
 
@@ -368,6 +374,11 @@ local function update()
 				appliedStance = nil,
 				appliedRun = nil,
 				solvedAt = 0,
+				leftHand = HandJoints.read(
+					character:FindFirstChild("ArmL") or character,
+					"ArmL",
+					source:GetAttribute(Attr.Weapon) :: string
+				),
 				bones = {},
 				raise = 0,
 				launcher = 0,

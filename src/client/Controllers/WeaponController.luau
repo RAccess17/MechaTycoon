@@ -333,18 +333,12 @@ local function onHit(value: { Shooter: Pilot, Victim: Pilot, Zone: HitZones.Zone
 		CombatFeedback.markZone(value.Zone)
 		local held = Frames.of(value.Shooter)
 		local weapon = held and held.PrimaryPart and FrameSimulation.weaponOf(held.PrimaryPart)
-		CockpitController.strike(value.Damage, weapon ~= nil and weapon.pellets ~= nil and value.Shooter ~= player)
 		-- Where it came from, frozen now: the shooter's Root at the moment of the hit.
-		local shooter = Frames.of(value.Shooter)
-		local from = shooter and shooter.PrimaryPart
-		local me = Frames.of(player)
-		local root = me and me.PrimaryPart
-		if from and root then
-			local flat = Vector3.new(from.Position.X - root.Position.X, 0, from.Position.Z - root.Position.Z)
-			if flat.Magnitude > 1e-3 then
-				CombatFeedback.addDamage(Pilots.id(value.Shooter), flat.Unit.X, flat.Unit.Z)
-			end
-		end
+		CockpitController.strike(
+			value.Damage,
+			weapon ~= nil and weapon.pellets ~= nil and value.Shooter ~= player,
+			held and held.PrimaryPart and held.PrimaryPart.Position
+		)
 	end
 	if value.Shooter ~= player then
 		return

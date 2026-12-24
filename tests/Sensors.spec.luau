@@ -33,6 +33,16 @@ test("the last few are counted without the rival players", function()
 	equal(Sensors.few({ contact(1, true), contact(2, true), contact(3, true), contact(4, true) }), false)
 end)
 
+test("a lock on its way blinks, one that is on stays lit", function()
+	local low, high = 1, 0
+	for index = 0, 50 do
+		local lit = Sensors.blink(index / 50, false)
+		low, high = math.min(low, lit), math.max(high, lit)
+		equal(Sensors.blink(index / 50, true), 1)
+	end
+	equal(low < high, true)
+end)
+
 test("a point out of view lands on the edge it is toward", function()
 	local x, y, turn = Sensors.edge(5, 0, 1000, 500)
 	equal(x, 1000)
