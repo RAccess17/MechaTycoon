@@ -51,6 +51,11 @@ export type Arc = {
 	read reach: number,
 }
 
+-- An unguided rocket that does not fly in a ruler's line (Logic/RocketPath): it leaves up to `spread` degrees
+-- off the aim and weaves up to `sway` studs around its own line, about once every `wave` studs, after the
+-- `settle` studs it takes to come out of its tube.
+export type Wander = { read spread: number, read sway: number, read wave: number, read settle: number }
+
 -- One projectile as the server flies it, from a weapon or a Shoulder part (Data/Abilities).
 export type Projectile = {
 	read damage: number, -- at the center of its blast
@@ -60,6 +65,10 @@ export type Projectile = {
 	read turn: number?,
 	read turnMax: number?,
 	read shake: Shake?,
+	read wander: Wander?, -- not with a target or an arc
+	-- A player's bursts beside a drone it passes this close to, studs from its middle; nil only bursts on
+	-- what it meets. Frames never set it off.
+	read fuse: number?,
 	read arc: Arc?, -- nil flies straight; turned back by a Repulsor, it does from there
 	read rocket: Rocket,
 }

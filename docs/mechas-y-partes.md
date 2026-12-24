@@ -148,7 +148,7 @@ El MVP trae 16 piezas: 3 chasis, 4 Armas, 3 Tácticos, 3 Hombros y 3 Sistemas. L
 | Repulsor | Táctico | 10 | 8 | Onda que empuja Armazones y desvía proyectiles simulados; también impulsa al usuario |
 | Camuflaje óptico | Táctico | 12 | 6 | Casi invisible a distancia por pocos segundos; se rompe al disparar |
 | Escudo de Energía | Táctico | 10 | 16 | Bloquea daño frontal mientras se mantiene; se agota y se recarga |
-| Microcohetes | Hombro | 10 | 8 | Salva corta de cohetes guiados |
+| Microcohetes | Hombro | 10 | 8 | Salva de seis cohetes que se dispersan en vuelo |
 | Cañón de Pulso | Hombro | 14 | 14 | Disparo cargado de alto daño |
 | Mortero | Hombro | 14 | 18 | Tiro parabólico en área, para negar zonas |
 | Supercapacitores | Sistema | 10 | 6 | +25 % de escudo; tarda 7 s en empezar a volver en lugar de 5 |

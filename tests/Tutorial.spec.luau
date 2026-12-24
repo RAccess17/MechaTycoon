@@ -15,6 +15,7 @@ local function state(over: { [string]: any }): Tutorial.State
 		dashes = 0,
 		tacticals = 0,
 		shoulders = 0,
+		melees = 0,
 		seen = false,
 		near = false,
 		hull = 1,
@@ -38,6 +39,10 @@ test("in the mission each hint comes when it is of use and goes when done", func
 	equal(Tutorial.step(state({ moved = 30, seen = true }), finished), "fire")
 	equal(Tutorial.step(state({ moved = 30, seen = true, shots = 9 }), finished), "dash")
 	equal(Tutorial.step(state({ moved = 30, seen = true, shots = 9, near = true }), finished), "tactical")
+	local close = { moved = 30, seen = true, shots = 9, near = true, tacticals = 1 }
+	equal(Tutorial.step(state(close), finished), "melee", "pushed away once, now the fist")
+	close.melees = 1
+	equal(Tutorial.step(state(close), finished), "dash")
 	equal(Tutorial.step(state({ moved = 30, seen = true, shots = 9, dashes = 1 }), finished), "shoulder")
 	equal(
 		Tutorial.step(state({ moved = 30, seen = true, shots = 9, dashes = 1, tacticals = 1, shoulders = 1 }), finished),

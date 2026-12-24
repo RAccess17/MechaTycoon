@@ -19,6 +19,8 @@ local BuildRules = require(ReplicatedStorage.Shared.Data.BuildRules)
 local CombatService = require(script.Parent.CombatService)
 local DeployService = require(script.Parent.DeployService)
 local DevAccess = require(ReplicatedStorage.Shared.Data.DevAccess)
+local Enemies = require(ReplicatedStorage.Shared.Data.Enemies)
+local EnemyService = require(script.Parent.EnemyService)
 local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
 local Frames = require(ReplicatedStorage.Shared.Frames)
 local MechaParts = require(ReplicatedStorage.Shared.Data.MechaParts)
@@ -37,6 +39,26 @@ local PROMPT = "ZonePrompt"
 local FLAGS = { CombatService.INVULNERABLE, FrameSimulation.NO_COOLDOWN }
 
 local mayAsk = Throttle.new(8, 8)
+
+-- The range's drones and turret: theirs alone, apart from any mission's (EnemyService).
+local rangeEnemies: { [number]: number } = {} -- which of Zones.TARGET_ENEMIES each id is
+local comeBack: (id: number) -> ()
+local rangeEncounter: EnemyService.Encounter = {
+	players = {},
+	relay = nil,
+	threat = 1,
+	damage = 0,
+	engaging = function()
+		return 0
+	end,
+	onRelayHit = function() end,
+	onKill = function() end,
+	onDamaged = function() end,
+	onKilled = function(id: number)
+		comeBack(id)
+	end,
+}
+local devEmptied: { () -> () } = {}
 
 local function devAllowed(player: Player): boolean
 	return StressTest.enabled(DevAccess, game.PlaceId, RunService:IsStudio())
@@ -58,6 +80,8 @@ local function forget(player: Player)
 	end
 	if not range then
 		BotService.clearTargets()
+		table.clear(rangeEnemies)
+		EnemyService.dismiss(rangeEncounter)
 	end
 	if dev then
 		return
@@ -65,6 +89,62 @@ local function forget(player: Player)
 	BotService.clear()
 	BotService.setInvulnerable(false)
 	BotService.setMode("Still")
+	for _, handler in devEmptied do
+		handler()
+	end
+end
+
+-- Told when the last developer leaves the debug area (DebugService).
+function ZoneService.onDevEmptied(handler: () -> ())
+	table.insert(devEmptied, handler)
+end
+
+-- Which of them stand now.
+local function standing(): { number }
+	local found = {}
+	for _, index in rangeEnemies do
+		table.insert(found, index)
+	end
+	return found
+end
+
+local function rangeSpawn(): SpawnLocation?
+	local folder = Workspace:FindFirstChild(Zones.ZONES.Range.folder)
+	return folder and folder:FindFirstChildWhichIsA("SpawnLocation", true)
+end
+
+local function addEnemy(index: number)
+	local spawn, target = rangeSpawn(), Zones.TARGET_ENEMIES[index]
+	if spawn == nil then
+		return
+	end
+	local ahead = spawn.CFrame.LookVector * Vector3.new(1, 0, 1)
+	local at = spawn.Position + ahead * target.ahead + ahead:Cross(Vector3.yAxis) * target.aside
+	local patrol = { center = at, radius = target.radius }
+	local id = if target.kind == "Turret"
+		then EnemyService.spawnTurret(at, Enemies.TURRET.health, rangeEncounter, patrol)
+		else EnemyService.spawnDrone(
+			at + Vector3.new(0, Enemies.DRONE.hover, 0),
+			Enemies.DRONE.health,
+			rangeEncounter,
+			patrol
+		)
+	if id then
+		rangeEnemies[id] = index
+	end
+end
+
+function comeBack(id: number)
+	local index = rangeEnemies[id]
+	rangeEnemies[id] = nil
+	if index then
+		task.delay(Zones.ENEMY_RESPAWN, function()
+			-- Unless everyone has gone meanwhile.
+			if BotService.hasTargets() and not table.find(standing(), index) then
+				addEnemy(index)
+			end
+		end)
+	end
 end
 
 -- The range's practice Frames, if they are not standing yet.
@@ -72,10 +152,12 @@ local function addTargets()
 	if BotService.hasTargets() then
 		return
 	end
-	local folder = Workspace:FindFirstChild(Zones.ZONES.Range.folder)
-	local spawn = folder and folder:FindFirstChildWhichIsA("SpawnLocation", true)
-	if folder == nil or spawn == nil then
+	local spawn = rangeSpawn()
+	if spawn == nil then
 		return
+	end
+	for index in Zones.TARGET_ENEMIES do
+		addEnemy(index)
 	end
 	local ahead = spawn.CFrame.LookVector * Vector3.new(1, 0, 1)
 	local right = ahead:Cross(Vector3.yAxis)
@@ -105,7 +187,7 @@ function ZoneService.enter(player: Player, name: string)
 	end
 	MissionService.leave(player)
 	player:SetAttribute(Zones.ATTRIBUTE, name)
-	player:SetAttribute(Teams.DEV_ROOM, if zone.folder == Zones.ZONES.Range.folder then true else nil)
+	player:SetAttribute(Teams.DEV_ROOM, if name ~= "Arena" then true else nil)
 	local problem = DeployService.deploy(player, nil, zone.folder)
 	if problem then
 		warn(`[ZoneService] {player.Name} could not deploy to {name}: {problem}`)

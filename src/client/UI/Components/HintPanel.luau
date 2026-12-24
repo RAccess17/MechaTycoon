@@ -50,9 +50,16 @@ local HINTS: { [string]: Hint } = {
 		pad = "LT",
 		touch = "TÁCTICO",
 	},
+	melee = {
+		title = "GOLPE",
+		why = "Un puñetazo derriba un dron. No podrás hacer nada más hasta terminarlo",
+		key = "C",
+		pad = "B",
+		touch = "GOLPE",
+	},
 	shoulder = {
 		title = "MICROCOHETES",
-		why = "Mantén la mira sobre un enemigo hasta 1,00 y lánzalos",
+		why = "Se dispersan: úsalos de cerca o apunta por delante de lo que se mueve",
 		key = "F",
 		pad = "LB",
 		touch = "HOMBRO",

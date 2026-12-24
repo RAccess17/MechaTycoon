@@ -5,7 +5,7 @@
 
 local Tutorial = {}
 
-export type Id = "pad" | "move" | "fire" | "dash" | "tactical" | "shoulder" | "repair" | "craft"
+export type Id = "pad" | "move" | "fire" | "dash" | "tactical" | "melee" | "shoulder" | "repair" | "craft"
 
 export type State = {
 	onFoot: boolean,
@@ -17,6 +17,7 @@ export type State = {
 	dashes: number,
 	tacticals: number,
 	shoulders: number,
+	melees: number,
 	seen: boolean, -- an enemy in sight
 	near: boolean, -- one close enough to push away
 	hull: number, -- 0 to 1
@@ -84,6 +85,16 @@ local STEPS: { Step } = {
 		end,
 		done = function(state)
 			return state.tacticals > 0
+		end,
+	},
+	-- Right after the Tactical, which comes first while something is this close.
+	{
+		id = "melee",
+		when = function(state)
+			return state.running and state.near
+		end,
+		done = function(state)
+			return state.melees > 0
 		end,
 	},
 	{

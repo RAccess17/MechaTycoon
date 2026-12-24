@@ -26,6 +26,7 @@ local Frames = require(ReplicatedStorage.Shared.Frames)
 local Net = require(ReplicatedStorage.Shared.Net.Server)
 local Pilots = require(ReplicatedStorage.Shared.Pilots)
 local PlasmaService = require(script.Parent.PlasmaService)
+local RocketPath = require(ReplicatedStorage.Shared.Logic.RocketPath)
 local RocketService = require(script.Parent.RocketService)
 local ShotGroups = require(ReplicatedStorage.Shared.Simulation.ShotGroups)
 local Teams = require(ReplicatedStorage.Shared.Teams)
@@ -212,6 +213,10 @@ local function stepLaunch(launch: Launch, dt: number): boolean
 		-- Only a guided salvo fans out, to come at its target from all around. Without a lock every
 		-- rocket goes straight where the pilot aims (RAccess17, 2026-12-21).
 		local yaw, pitch = Ability.fan(launch.next, launch.count, if launch.target then salvo.fan else 0)
+		local wander = salvo.projectile.wander
+		if wander then
+			yaw, pitch = RocketPath.scatter(RocketPath.seed(launch.use, launch.next), wander)
+		end
 		local direction = (turn * CFrame.Angles(pitch, yaw, 0)).LookVector
 		local velocity: Vector3? = nil
 		local arc = salvo.projectile.arc

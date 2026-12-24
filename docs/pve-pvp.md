@@ -307,7 +307,7 @@ El HUD de visión artificial (recuadros y señales fuera de pantalla) no puede f
 | Señal fuera de pantalla por disparos cercanos | Dirección de un rival que dispara a menos de 60 studs, 1,5 s, sin atravesar paredes como recuadro | Todos los enemigos a menos de 100 studs, a través de paredes |
 | Marca de equipo (Marcar enemigo) | Última posición vista, fija, durante 5 s; no sigue al rival | Sigue al enemigo marcado |
 | Los últimos 3 enemigos de una oleada | No aplica | Marcados en el mapa y en el borde de la vista, para que nadie busque una torreta escondida |
-| Fijación de Microcohetes con el rival a cubierto | Nada sobre el rival: la mira muestra los segundos que quedan, 0,3 s como máximo. Los cohetes sí lo persiguen | Igual |
+| Fijación de una pieza guiada con el rival a cubierto (hoy no hay ninguna) | Nada sobre el rival: la mira muestra los segundos que quedan, 0,3 s como máximo. Los cohetes sí lo persiguen | Igual |
 | Pulso de escaneo (Táctico del Ligero) | Única excepción: revela a través de paredes en 120 studs durante 3 s | Igual |
 | Objetivo de alto valor | Marca visible a cualquier distancia, pero solo como pulso de última posición conocida cada 3 s, sin silueta ni recuadro tras paredes | No aplica |
 | Relé y aliados | Siempre visibles | Siempre visibles |
@@ -358,9 +358,24 @@ Añadido el 21 de diciembre de 2026 a petición de RAccess17: probar combate ent
   | 3 | 25 a 60 % | 165°/s | 65 % | 1,8 s y 0,6 s |
   | 4 | 30 a 70 % | 200°/s | 80 % | 2,4 s y 0,4 s |
 
-  Contra un dash acierta el 40 % de eso. Un tiro fallado pasa al lado del rival a cualquier distancia; antes el desvío era un ángulo fijo y de cerca pegaba igual. El Hombro espera 3 s al empezar y de 5 a 9 s entre usos, más en los niveles bajos.
+  Contra un dash acierta el 40 % de eso. Un tiro fallado pasa al lado del rival a cualquier distancia; antes el desvío era un ángulo fijo y de cerca pegaba igual. El Hombro espera 3 s al empezar y de 13 a 17 s más entre usos, ya recargado, más en los niveles bajos.
 - **Reaparición:** a los 3 s, donde empezó. Máximo 7, que con el jugador suman los 8 Armazones medidos en cada dispositivo.
 - **Arena PvP, abierta a todos.** Terminal "ARN-01 · ARENA PVP" junto a la plataforma de despliegue. Despliega en `ArenaPrueba`, todos contra todos. En la Fase 2 el PvP pasa a su propio place.
-- **Sala de pruebas, solo desarrollo.** Se entra por el cartel del campo de tiro (CDT-01) y existe solo en Studio y en el place de pruebas, para las cuentas de `Data/DevAccess`. Los jugadores ahí no se hacen daño entre sí. Desde el hito 6 el mismo cartel lleva a los demás jugadores al **campo de tiro**: la misma sala, con tres Armazones diana (Medio quieto a 70 studs, Ligero de lado a lado a 110, Pesado quieto a 150) que nunca pierden Integridad, y el daño por segundo de la ráfaga en el HUD. En Studio, `/campo` entra como un jugador normal.
-- **Panel de zona** (tecla G, cruceta abajo o el botón de arriba en táctil): volver a la base. En la sala de pruebas añade: poner y quitar bots, su modo, chasis, arma, hombro y Sistema, ponerse ese equipo, invulnerabilidad propia y de los bots, sin recargas, ver cajas de impacto y registro de daño.
+- **Campo de tiro, abierto a todos.** Se entra por el cartel CDT-01. Tres Armazones diana (Medio quieto a 70 studs, Ligero de lado a lado a 110, Pesado quieto a 150) que nunca pierden Integridad, y el daño por segundo de la ráfaga en el HUD. Desde el 24 de diciembre de 2026 (RAccess17) también tres drones, uno quieto y dos en ronda, y una torreta: no disparan, sí caen y vuelven a los 3 s. Los jugadores ahí no se hacen daño entre sí. En Studio, `/campo` entra como un jugador normal.
+- **Área de debug, solo desarrollo** (RAccess17, 24 de diciembre de 2026; antes era la misma sala del campo de tiro). Existe solo en Studio y en el place de pruebas, para las cuentas de `Data/DevAccess`; a ellas el cartel CDT-01 las lleva aquí. Son 1200 × 1200 studs sin paredes, con líneas cada 50 studs y la distancia escrita cada 100. Salirse del borde destruye el Armazón. La construye `DebugService` y se maneja con el panel de zona o con `/debug`, que además te lleva allí si estás a pie:
+
+  | Orden | Qué hace |
+  | --- | --- |
+  | `/debug bot [ligero, medio o pesado] [cuántos] [distancia] [modo]` | Pone bots delante; hasta 7 |
+  | `/debug modo quieto`, `lado`, `dispara`, `guardia` o `combate` | Cambia lo que hacen los bots |
+  | `/debug dron` o `torreta [cuántos] [distancia] [quieto, ronda o ataca]` | Pone enemigos; hasta 30 |
+  | `/debug limpiar [bots o enemigos]` · `reponer si/no` | Los quita · los que caen vuelven a los 3 s |
+  | `/debug equipo ligero, medio o pesado [arma] [hombro]` | Cambia tu Armazón, sin guardar nada |
+  | `/debug ir X Z` · `vida 25` | Te mueve desde el centro · deja tu blindaje al 25 % |
+  | `/debug invulnerable si/no [bots]` · `recargas si/no` | Quita el daño · quita las recargas |
+  | `/debug medir` · `cuenta` | Empieza a contar · dice impactos, daño, derribos y lo recibido |
+  | `/debug ayuda` | La lista |
+
+  En Studio, `ServerStorage.DebugConsole` recibe las mismas órdenes desde el MCP (`Invoke("dron 4 60 ataca")`), espera a que terminen y devuelve la respuesta. Los enemigos del campo de tiro y del área son grupos aparte de los de una misión (`EnemyService.Encounter`).
+- **Panel de zona** (tecla G, cruceta abajo o el botón de arriba en táctil): volver a la base. En el área de debug añade: poner y quitar bots, su modo, chasis, arma, hombro y Sistema, ponerse ese equipo, invulnerabilidad propia y de los bots, sin recargas, ver cajas de impacto y registro de daño.
 - Entrar en una zona saca al jugador del escuadrón o la cola de la misión.

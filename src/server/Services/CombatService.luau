@@ -1240,6 +1240,9 @@ function CombatService.strike(victim: Pilot, damage: number, from: Vector3)
 	end
 	local shield = victim:GetAttribute(SHIELD)
 	local shieldLeft, left = Shield.absorb(if type(shield) == "number" then shield else 0, integrity, damage)
+	if victim:GetAttribute(CombatService.INVULNERABLE) == true then
+		shieldLeft, left = if type(shield) == "number" then shield else 0, integrity
+	end
 	victim:SetAttribute(SHIELD, shieldLeft)
 	victim:SetAttribute(INTEGRITY, left)
 	lastDamaged[victim] = time()

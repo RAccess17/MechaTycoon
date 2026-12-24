@@ -53,8 +53,10 @@ Bots.FIGHT = table.freeze({
 	runFrom = 160, -- runs to close in from beyond this
 	repulse = 24, -- studs: pushes a rival this close away
 	shoulderFirst = 3, -- seconds into a fight before its Shoulder
-	shoulderMin = 5, -- seconds more between two of its uses, once ready
-	shoulderMax = 9,
+	-- Seconds more between two of its uses, once ready. They were 5 and 9: the recharges came down 8 s for
+	-- everyone (2026-12-24) and the bots are not to fire theirs any more often.
+	shoulderMin = 13,
+	shoulderMax = 17,
 	guard = 2, -- seconds it keeps its energy shield up against a projectile
 })
 
