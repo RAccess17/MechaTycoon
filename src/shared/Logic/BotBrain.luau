@@ -9,9 +9,10 @@ local Bots = require("../Data/Bots")
 local BotBrain = {}
 
 -- Still: a dummy. Strafe: a dummy that walks from side to side. Shoot: stands and fires. Fight:
--- everything a player does. Guard: stands and uses its Tactical whenever it is ready.
-export type Mode = "Still" | "Strafe" | "Shoot" | "Guard" | "Fight"
-BotBrain.MODES = table.freeze({ "Still", "Strafe", "Shoot", "Guard", "Fight" }) :: { Mode }
+-- everything a player does. Brawl: goes up to its rival and strikes, over and over, to practice against.
+-- Guard: stands and uses its Tactical whenever it is ready.
+export type Mode = "Still" | "Strafe" | "Shoot" | "Guard" | "Brawl" | "Fight"
+BotBrain.MODES = table.freeze({ "Still", "Strafe", "Shoot", "Guard", "Brawl", "Fight" }) :: { Mode }
 
 export type Memory = {
 	side: number, -- -1 or 1: the way it strafes
@@ -21,6 +22,7 @@ export type Memory = {
 	burst: number, -- seconds of fire left before a rest
 	rest: number, -- seconds of rest left
 	shoulderIn: number, -- seconds until it may use its Shoulder
+	blowIn: number, -- seconds until it may strike with its fist
 	coming: boolean, -- a projectile was coming a moment ago
 	noticed: boolean, -- and it does something about that one
 }
@@ -52,6 +54,7 @@ export type Hands = {
 	fire: boolean,
 	tactical: boolean,
 	shoulder: boolean,
+	melee: boolean,
 }
 
 function BotBrain.new(): Memory
@@ -63,6 +66,7 @@ function BotBrain.new(): Memory
 		burst = 0,
 		rest = 0,
 		shoulderIn = Bots.FIGHT.shoulderFirst,
+		blowIn = Bots.FIGHT.blowFirst,
 		coming = false,
 		noticed = false,
 	}
@@ -73,7 +77,16 @@ function BotBrain.skill(level: number?): Bots.Skill
 end
 
 local function still(): Hands
-	return { moveX = 0, moveY = 0, run = false, dash = false, fire = false, tactical = false, shoulder = false }
+	return {
+		moveX = 0,
+		moveY = 0,
+		run = false,
+		dash = false,
+		fire = false,
+		tactical = false,
+		shoulder = false,
+		melee = false,
+	}
 end
 
 -- Whether it holds its fire now: it shoots in bursts, so its rival has moments to answer.
@@ -95,6 +108,16 @@ local function resting(memory: Memory, skill: Bots.Skill, wants: boolean, dt: nu
 		end
 	end
 	return false
+end
+
+-- Whether it throws a blow now, and when it may again.
+local function strikes(memory: Memory, sense: Sense, skill: Bots.Skill, roll: () -> number): boolean
+	local fight, distance = Bots.FIGHT, sense.distance
+	if memory.blowIn > 0 or distance == nil or distance > fight.blowReach or sense.off > fight.blowAimed then
+		return false
+	end
+	memory.blowIn = skill.blow * (1 + fight.blowVary * (2 * roll() - 1))
+	return true
 end
 
 -- One decision, `dt` seconds after the last. `roll` returns a number from 0 to 1. `level`: how good a pilot
@@ -122,6 +145,15 @@ function BotBrain.think(mode: Mode, memory: Memory, sense: Sense, dt: number, ro
 	local may = distance ~= nil and sense.visible and sense.reacted
 	hands.fire = may and sense.off <= fight.aimed
 	if mode == "Shoot" then
+		return hands
+	end
+	memory.blowIn -= dt
+	if mode == "Brawl" then
+		hands.fire = false
+		if distance then
+			hands.moveY = if distance > fight.closeNear + 5 then 1 else 0
+			hands.melee = may and strikes(memory, sense, BotBrain.skill(#Bots.SKILL), roll)
+		end
 		return hands
 	end
 
@@ -177,6 +209,8 @@ function BotBrain.think(mode: Mode, memory: Memory, sense: Sense, dt: number, ro
 			and memory.shoulderIn <= 0
 			and not hands.tactical
 			and (if sense.shoulderLocks then sense.lock >= 1 else sense.off <= fight.aimed)
+		-- One thing at a time: a blow drops whatever the arms were at.
+		hands.melee = not (hands.tactical or hands.shoulder) and strikes(memory, sense, skill, roll)
 		if hands.shoulder then
 			memory.shoulderIn = (fight.shoulderMin + (fight.shoulderMax - fight.shoulderMin) * roll()) * skill.calm
 		end

@@ -347,6 +347,7 @@ Añadido el 21 de diciembre de 2026 a petición de RAccess17: probar combate ent
 | Quieto | Nada: un muñeco de tiro |
 | Lado a lado | Camina 1,4 s a cada lado |
 | Quieto y dispara | Apunta y dispara sin moverse |
+| Golpea | Camina hasta ti y te golpea cada 2,5 a 4,5 s, sin disparar: para practicar cómo esquivarlo |
 | Combate | Se mantiene entre 70 y 120 studs, se mueve de lado, usa dash cada 2,5 a 5 s, dispara el Hombro con la fijación llena y usa el Repulsor si te acercas a 24 studs o le llega un cohete |
 
 - **Juego limpio.** 0,7 s de reacción, como los enemigos. Lo demás depende del nivel del piloto (`Bots.SKILL`; RAccess17, 23 de diciembre de 2026: eran demasiado buenos). Los bots de prueba usan el nivel 1 y el mecha hostil, el de la amenaza de su misión:
@@ -359,6 +360,7 @@ Añadido el 21 de diciembre de 2026 a petición de RAccess17: probar combate ent
   | 4 | 30 a 70 % | 200°/s | 80 % | 2,4 s y 0,4 s |
 
   Contra un dash acierta el 40 % de eso. Un tiro fallado pasa al lado del rival a cualquier distancia; antes el desvío era un ángulo fijo y de cerca pegaba igual. El Hombro espera 3 s al empezar y de 13 a 17 s más entre usos, ya recargado, más en los niveles bajos.
+- **Golpe de los bots** (RAccess17, 24 de diciembre de 2026). En combate golpean a quien tengan a 34 studs o menos, casi de frente, a la vista y ya pasada su reacción; nunca al Relé, ni camuflados, ni a la vez que otra habilidad. Entre dos golpes esperan unos 7 s en el nivel 1, 5,5 en el 2, 4,5 en el 3 y 3,5 en el 4, un 30 % arriba o abajo. Los de Escopeta pelean a esa distancia, así que lo usan seguido; los demás, solo si te acercas. Medido en Studio con un Medio: un dash 0,2 a 0,3 s después de que empiecen esquiva 21 de 22, y el Ligero de nivel 1 destruye a un blanco quieto en unos 23 s, como antes.
 - **Reaparición:** a los 3 s, donde empezó. Máximo 7, que con el jugador suman los 8 Armazones medidos en cada dispositivo.
 - **Arena PvP, abierta a todos.** Terminal "ARN-01 · ARENA PVP" junto a la plataforma de despliegue. Despliega en `ArenaPrueba`, todos contra todos. En la Fase 2 el PvP pasa a su propio place.
 - **Campo de tiro, abierto a todos.** Se entra por el cartel CDT-01. Tres Armazones diana (Medio quieto a 70 studs, Ligero de lado a lado a 110, Pesado quieto a 150) que nunca pierden Integridad, y el daño por segundo de la ráfaga en el HUD. Desde el 24 de diciembre de 2026 (RAccess17) también tres drones, uno quieto y dos en ronda, y una torreta: no disparan, sí caen y vuelven a los 3 s. Los jugadores ahí no se hacen daño entre sí. En Studio, `/campo` entra como un jugador normal.
@@ -367,7 +369,7 @@ Añadido el 21 de diciembre de 2026 a petición de RAccess17: probar combate ent
   | Orden | Qué hace |
   | --- | --- |
   | `/debug bot [ligero, medio o pesado] [cuántos] [distancia] [modo]` | Pone bots delante; hasta 7 |
-  | `/debug modo quieto`, `lado`, `dispara`, `guardia` o `combate` | Cambia lo que hacen los bots |
+  | `/debug modo quieto`, `lado`, `dispara`, `guardia`, `golpea` o `combate` | Cambia lo que hacen los bots |
   | `/debug dron` o `torreta [cuántos] [distancia] [quieto, ronda o ataca]` | Pone enemigos; hasta 30 |
   | `/debug limpiar [bots o enemigos]` · `reponer si/no` | Los quita · los que caen vuelven a los 3 s |
   | `/debug equipo ligero, medio o pesado [arma] [hombro]` | Cambia tu Armazón, sin guardar nada |

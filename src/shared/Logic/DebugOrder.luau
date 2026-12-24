@@ -37,7 +37,7 @@ export type Order = {
 
 DebugOrder.HELP = table.freeze({
 	"bot [ligero|medio|pesado] [cuántos] [distancia] [modo]",
-	"modo quieto|lado|dispara|guardia|combate",
+	"modo quieto|lado|dispara|guardia|golpea|combate",
 	"dron o torreta [cuántos] [distancia] [quieto|ronda|ataca]",
 	"limpiar [bots|enemigos] · reponer si|no",
 	"equipo ligero|medio|pesado [arma] [hombro]",
@@ -87,6 +87,7 @@ local MODES: { [string]: string } = {
 	lado = "Strafe",
 	dispara = "Shoot",
 	guardia = "Guard",
+	golpea = "Brawl",
 	combate = "Fight",
 }
 
@@ -147,7 +148,7 @@ function DebugOrder.parse(text: string): (Order?, string?)
 	if #order.numbers < (NEEDS[verb] or 0) then
 		return nil, `FALTAN NÚMEROS EN "{first}"`
 	elseif verb == "Mode" and order.mode == nil then
-		return nil, "FALTA EL MODO: QUIETO, LADO, DISPARA, GUARDIA O COMBATE"
+		return nil, "FALTA EL MODO: QUIETO, LADO, DISPARA, GUARDIA, GOLPEA O COMBATE"
 	elseif verb == "Equip" and order.chassis == nil and next(order.parts) == nil then
 		return nil, "FALTA QUÉ EQUIPAR"
 	end

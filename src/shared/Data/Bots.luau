@@ -21,13 +21,50 @@ export type Skill = {
 	read notices: number, -- share of the projectiles coming at it that it does something about
 	read burst: number, -- seconds it fires before a rest
 	read rest: number,
+	read blow: number, -- seconds, about, between two melee blows at a rival who stays in its reach
 	read calm: number, -- times the seconds between its dashes and between its Shoulder's uses
 }
 Bots.SKILL = table.freeze({
-	table.freeze({ from = 0.15, to = 0.45, turn = math.rad(120), notices = 0.35, burst = 1.1, rest = 0.9, calm = 1.6 }),
-	table.freeze({ from = 0.2, to = 0.52, turn = math.rad(140), notices = 0.5, burst = 1.4, rest = 0.75, calm = 1.3 }),
-	table.freeze({ from = 0.25, to = 0.6, turn = math.rad(165), notices = 0.65, burst = 1.8, rest = 0.6, calm = 1.1 }),
-	table.freeze({ from = 0.3, to = 0.7, turn = math.rad(200), notices = 0.8, burst = 2.4, rest = 0.4, calm = 1 }),
+	table.freeze({
+		from = 0.15,
+		to = 0.45,
+		turn = math.rad(120),
+		notices = 0.35,
+		burst = 1.1,
+		rest = 0.9,
+		blow = 7,
+		calm = 1.6,
+	}),
+	table.freeze({
+		from = 0.2,
+		to = 0.52,
+		turn = math.rad(140),
+		notices = 0.5,
+		burst = 1.4,
+		rest = 0.75,
+		blow = 5.5,
+		calm = 1.3,
+	}),
+	table.freeze({
+		from = 0.25,
+		to = 0.6,
+		turn = math.rad(165),
+		notices = 0.65,
+		burst = 1.8,
+		rest = 0.6,
+		blow = 4.5,
+		calm = 1.1,
+	}),
+	table.freeze({
+		from = 0.3,
+		to = 0.7,
+		turn = math.rad(200),
+		notices = 0.8,
+		burst = 2.4,
+		rest = 0.4,
+		blow = 3.5,
+		calm = 1,
+	}),
 }) :: { Skill }
 
 -- A dash cuts its share of hits. The shots that miss pass `miss` degrees beside the rival, past its `width`
@@ -57,6 +94,12 @@ Bots.FIGHT = table.freeze({
 	-- everyone (2026-12-24) and the bots are not to fire theirs any more often.
 	shoulderMin = 13,
 	shoulderMax = 17,
+	-- The melee blow (Data/Melee), at a rival this close, in studs, and this near its aim. Its throw ahead
+	-- covers the rest. The seconds between two vary by `blowVary` of them.
+	blowReach = 34,
+	blowAimed = math.rad(15),
+	blowFirst = 1.5, -- seconds into a fight before the first
+	blowVary = 0.3,
 	guard = 2, -- seconds it keeps its energy shield up against a projectile
 })
 

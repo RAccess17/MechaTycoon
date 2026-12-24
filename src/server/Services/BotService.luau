@@ -466,7 +466,7 @@ local function think(bot: Bot, root: BasePart)
 		end,
 		levelOf(bot)
 	)
-	bot.hands.move = if mode(bot) == "Fight"
+	bot.hands.move = if mode(bot) == "Fight" or mode(bot) == "Brawl"
 		then steer(bot, root, Vector2.new(hands.moveX, hands.moveY))
 		else Vector2.new(hands.moveX, hands.moveY)
 	bot.hands.down = {
@@ -475,13 +475,14 @@ local function think(bot: Bot, root: BasePart)
 		Fire = hands.fire,
 		Tactical = hands.tactical,
 		Shoulder = hands.shoulder,
+		Melee = hands.melee,
 	}
 end
 
 -- Turns the bot's look toward its rival, as fast as it may. The dummies keep looking their way.
 local function turn(bot: Bot, root: BasePart, dt: number)
 	local now = mode(bot)
-	local rival = if now == "Shoot" or now == "Guard" or now == "Fight" then bot.rival else nil
+	local rival = if now == "Shoot" or now == "Guard" or now == "Brawl" or now == "Fight" then bot.rival else nil
 	local other = relayOf(bot) or (rival and rivalRoot(rival))
 	local eye = FrameSimulation.eye(root)
 	local want = if other then CFrame.lookAt(eye, aimPoint(root, eye, other)).Rotation else bot.home.Rotation
