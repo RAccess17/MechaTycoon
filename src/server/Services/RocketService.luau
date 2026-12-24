@@ -23,6 +23,7 @@ local Frames = require(ReplicatedStorage.Shared.Frames)
 local ModuleData = require(ReplicatedStorage.Shared.Data.Modules)
 local Net = require(ReplicatedStorage.Shared.Net.Server)
 local Pilots = require(ReplicatedStorage.Shared.Pilots)
+local RocketPath = require(ReplicatedStorage.Shared.Logic.RocketPath)
 local ShotGroups = require(ReplicatedStorage.Shared.Simulation.ShotGroups)
 local Teams = require(ReplicatedStorage.Shared.Teams)
 local Weapons = require(ReplicatedStorage.Shared.Data.Weapons)
@@ -52,7 +53,9 @@ type Rocket = {
 	target: Target?,
 	limit: number, -- radians per second it may turn (Logic/Ability.arcLimit)
 	position: Vector3,
-	direction: Vector3,
+	line: Vector3, -- where it would be if it did not weave (Weapons.Wander); its position without
+	direction: Vector3, -- of that line
+	straight: boolean, -- turned back by a Repulsor, it no longer weaves
 	left: number, -- studs of flight left
 	power: number, -- times its damage: its pilot's Modules as it left
 	velocity: Vector3?, -- a lobbed shell's (Weapons.Arc); its direction follows it
@@ -106,6 +109,8 @@ function RocketService.launch(
 		target = target,
 		limit = 0,
 		position = origin,
+		line = origin,
+		straight = false,
 		direction = direction,
 		left = projectile.range,
 		power = CombatService.shareOf(player, source == "Weapon"),
@@ -224,6 +229,7 @@ local function deflect(rocket: Rocket)
 	rocket.direction = direction
 	rocket.velocity = nil
 	rocket.target = nil
+	rocket.straight, rocket.line = true, rocket.position
 	rocket.left = rocket.projectile.range
 	if rocket.shooter.Parent then
 		Net.RocketDeflected.FireAll({
@@ -236,6 +242,13 @@ local function deflect(rocket: Rocket)
 			Direction = direction,
 		})
 	end
+end
+
+-- Where a rocket that weaves is, `flown` studs along its line.
+local function woven(rocket: Rocket, flown: number, wander: Weapons.Wander): Vector3
+	local right, up = RocketPath.weave(RocketPath.seed(rocket.shot, rocket.index), flown, wander)
+	local frame = CFrame.lookAlong(rocket.line, rocket.direction)
+	return frame * Vector3.new(right, up, 0)
 end
 
 -- Moves a rocket for `dt` seconds. Returns where it explodes, if it does.
@@ -252,6 +265,15 @@ local function fly(rocket: Rocket, dt: number, sight: RaycastParams): Vector3?
 		direction = if step.Magnitude > 1e-6 then step.Unit else direction
 		rocket.direction = direction
 	end
+	local ahead = length -- along its line
+	local wander = rocket.projectile.wander
+	if wander and not rocket.straight then
+		local flown = rocket.projectile.range - rocket.left + length
+		rocket.line += rocket.direction * length
+		local step = woven(rocket, flown, wander) - from
+		length = step.Magnitude
+		direction = if length > 1e-6 then step.Unit else direction
+	end
 	if length > 0 then
 		local world = Workspace:Raycast(from, direction * length, sight)
 		local worldDistance = if world then (world.Position - from).Magnitude else math.huge
@@ -265,8 +287,20 @@ local function fly(rocket: Rocket, dt: number, sight: RaycastParams): Vector3?
 			return from + direction * math.max(0, worldDistance - SURFACE_BACKOFF)
 		end
 	end
+	local fuse = rocket.projectile.fuse
+	if fuse and length > 0 and rocket.owner:IsA("Player") then
+		local way = direction * length
+		local first = math.huge
+		for _, at in EnemyService.drones() do
+			local d = at - from
+			first = math.min(first, RocketPath.passes(way.X, way.Y, way.Z, d.X, d.Y, d.Z, fuse) or math.huge)
+		end
+		if first < 1 then
+			return from + way * first
+		end
+	end
 	rocket.position = from + direction * length
-	rocket.left -= length
+	rocket.left -= ahead
 	-- Out of range: it bursts in the air.
 	return if rocket.left <= 0 then rocket.position else nil
 end

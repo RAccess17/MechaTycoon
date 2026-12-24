@@ -70,9 +70,11 @@ export type Ability = {
 	read cloak: Cloak?,
 }
 
+-- No cooldown is over 12 s (RAccess17, 2026-12-24; they went from 10 to 22): the harder it hits, the
+-- longer it waits.
 local Abilities: { [string]: Ability } = {
 	tac_repulsor = {
-		cooldown = 12,
+		cooldown = 8,
 		charge = 0,
 		hold = 0.7, -- its window
 		repulse = table.freeze({
@@ -84,10 +86,10 @@ local Abilities: { [string]: Ability } = {
 			immunity = 3, -- docs: no control effect chains
 		}),
 	},
-	-- docs/combate-controles.md: up to 6 s, 28 % of the Heavy's Integrity, 10 s from its end. It covers
+	-- docs/combate-controles.md: up to 6 s, 28 % of the Heavy's Integrity, 7 s from its end. It covers
 	-- the whole front but the feet; the flanks stay open.
 	tac_energy_shield = {
-		cooldown = 10,
+		cooldown = 7,
 		charge = 0,
 		hold = 6,
 		guard = table.freeze({
@@ -101,41 +103,34 @@ local Abilities: { [string]: Ability } = {
 	},
 	-- docs/combate-controles.md. Its arm stays down: the pilot keeps the weapon in hand.
 	tac_cloak = {
-		cooldown = 18,
+		cooldown = 12,
 		charge = 0,
 		hold = 0,
 		cloak = table.freeze({ rise = 0.5, time = 4, reach = 60 }),
 	},
-	-- 720 damage if all six land: 18 % of a Medium. Two destroy a swarm drone.
+	-- 720 damage if all six land: 18 % of a Medium. Two destroy a swarm drone. Unguided since 2026-12-24
+	-- (RAccess17; the guided numbers are kept in Data/Guided): they scatter and weave, so up close nearly all
+	-- of them land and from afar whoever moves gets away.
 	sh_microrockets = {
-		cooldown = 18,
+		cooldown = 10,
 		charge = 0.2, -- the pod comes into view first
 		hold = 0.55, -- the salvo's 0.35 s and a moment to see it end
 		salvo = table.freeze({
 			count = 6,
 			interval = 0.07,
-			fan = 5,
+			fan = 0,
 			projectile = table.freeze({
 				damage = 120,
 				range = 300,
-				turn = math.rad(150),
-				turnMax = math.rad(270),
-				-- A dash just before the impact gets out of their way; an early one does not (RAccess17,
-				-- 2026-12-22).
-				shake = table.freeze({ window = 0.35, turn = math.rad(60) }),
+				turn = nil :: number?,
+				turnMax = nil :: number?,
+				shake = nil :: Weapons.Shake?,
 				arc = nil :: Weapons.Arc?,
+				fuse = 6.5, -- a drone is 5 across, and they weave 3 (RAccess17, 2026-12-24)
+				wander = table.freeze({ spread = 3.2, sway = 3.2, wave = 80, settle = 25 }),
 				rocket = table.freeze({ speed = 130, radius = 6, edge = 0.4, self = 0.25 }),
 			}),
-			lock = table.freeze({
-				time = 0.8,
-				decay = 0.3,
-				-- Enough for a quick flick: the salvo leaves along the aim and curves back. It was 1.5, which
-				-- let a pilot take cover first (RAccess17, 2026-12-22).
-				keep = 0.3,
-				range = 250,
-				angle = math.rad(6),
-				hold = math.rad(11),
-			}),
+			lock = nil :: Lock?,
 			bolt = false,
 			kick = 0.4,
 			width = 0.4,
@@ -147,7 +142,7 @@ local Abilities: { [string]: Ability } = {
 	-- a spot they hit it in turn, swept they cover a line (RAccess17, 2026-12-22, asked for more room
 	-- between shells, more damage and a steeper arc). All three on a Medium that stays: half of it.
 	sh_mortar = {
-		cooldown = 22,
+		cooldown = 12,
 		charge = 0.35,
 		hold = 1.2,
 		salvo = table.freeze({
@@ -160,6 +155,8 @@ local Abilities: { [string]: Ability } = {
 				turn = nil :: number?,
 				turnMax = nil :: number?,
 				shake = nil :: Weapons.Shake?,
+				wander = nil :: Weapons.Wander?,
+				fuse = nil :: number?,
 				arc = table.freeze({ gravity = 150, time = 1.9, perStud = 0.004, reach = 240 }),
 				rocket = table.freeze({ speed = 130, radius = 15, edge = 0.4, self = 0.25 }),
 			}),
@@ -172,7 +169,7 @@ local Abilities: { [string]: Ability } = {
 	},
 	-- 30 % of a Medium, announced by its charge.
 	sh_pulse_cannon = {
-		cooldown = 20,
+		cooldown = 11,
 		charge = 0.8,
 		hold = 0.35,
 		salvo = table.freeze({
@@ -185,6 +182,8 @@ local Abilities: { [string]: Ability } = {
 				turn = nil :: number?,
 				turnMax = nil :: number?,
 				shake = nil :: Weapons.Shake?,
+				wander = nil :: Weapons.Wander?,
+				fuse = nil :: number?,
 				arc = nil :: Weapons.Arc?,
 				rocket = table.freeze({ speed = 260, radius = 8, edge = 0.4, self = 0.25 }),
 			}),

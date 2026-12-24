@@ -19,8 +19,9 @@ Zones.ZONES = table.freeze({
 	-- The firing range, open to everyone (RAccess17, 2026-12-22): standing Frames that take every hit and
 	-- are never hurt, to try a build before a mission. Nobody there hurts anybody.
 	Range = table.freeze({ folder = "SalaPruebas", title = "CAMPO DE TIRO", asset = "Base/DevRoom", dev = false }),
-	-- The same room for the accounts of Data/DevAccess, with bots and debugging, never in the live game.
-	DevRoom = table.freeze({ folder = "SalaPruebas", title = "SALA DE PRUEBAS", asset = "Base/DevRoom", dev = true }),
+	-- For the accounts of Data/DevAccess, never in the live game: open ground on every side, ruled by the
+	-- /debug command and the panel (RAccess17, 2026-12-24; DebugService builds it).
+	DevRoom = table.freeze({ folder = "AreaDebug", title = "ÁREA DE DEBUG", asset = nil :: string?, dev = true }),
 }) :: { [string]: Zone }
 
 -- On the Player: the zone they are in.
@@ -46,6 +47,20 @@ Zones.TARGETS = table.freeze({
 	table.freeze({ chassis = "chassis_light_kestrel", ahead = 110, aside = 6, mode = "Strafe" }),
 	table.freeze({ chassis = "chassis_heavy_vardek", ahead = 150, aside = 40, mode = "Still" }),
 })
+
+-- And its drones, that go around a point `radius` studs away, and a turret; none of them shoots. One
+-- shot down comes back ENEMY_RESPAWN seconds later.
+Zones.TARGET_ENEMIES = table.freeze({
+	table.freeze({ kind = "Drone", ahead = 60, aside = 45, radius = 0 }),
+	table.freeze({ kind = "Drone", ahead = 100, aside = -55, radius = 18 }),
+	table.freeze({ kind = "Drone", ahead = 190, aside = 0, radius = 32 }),
+	table.freeze({ kind = "Turret", ahead = 210, aside = -60, radius = 0 }),
+})
+Zones.ENEMY_RESPAWN = 3
+
+-- The debug area: a square of open ground, its middle and its side in studs, far enough from the rest for
+-- neither to be drawn from the other. A line every GRID studs, and the distance written every MARK.
+Zones.DEBUG = table.freeze({ x = -2400, z = 0, side = 1200, grid = 50, mark = 100 })
 
 -- New bots stand this far ahead of the pilot, this far apart.
 Zones.BOT_AHEAD = 60

@@ -90,7 +90,7 @@ Objetivo: el loop completo (hangar → despliegue → defensa → botín → Tal
   - Medido por RAccess17 en la Tab S9 FE con 30 drones (`/mision` y `/oleada 30`): empieza en 36 FPS y se estabiliza en 58. Cumple los 45 FPS una vez estable; falta ver de dónde sale la caída del principio.
 - [ ] Llegada del Armazón (caída) y destrucción en tercera persona. **Hito 1:** la caída está hecha (estado `Arriving` en la simulación, golpe al aterrizar, estela y polvo; ver [combate](combate-controles.md)). Caer encima de otro Armazón lo destruye al instante; no hay daño de área ni empuje (RAccess17, 21 de diciembre de 2026).
 - [x] Presets de iluminación por zona (hito 7: `Data/LightingPresets`); AnalyticsService para la economía (hecho en el hito 3a: cada transacción de Créditos o Isótopos se registra en el juego publicado) y, desde el hito 7, embudo de los primeros pasos, final de cada misión y segundos en la base (`TelemetryService`).
-- [x] Tutorial: primer despliegue antes del minuto 2. **Hito 7:** dentro de la primera misión (`Logic/Tutorial`): flechas en el suelo hasta la plataforma y avisos cortos que se van al hacer cada cosa.
+- [x] Tutorial: primer despliegue antes del minuto 2. **Hito 7:** dentro de la primera misión (`Logic/Tutorial`): flechas en el suelo hasta la plataforma y avisos cortos que se van al hacer cada cosa, incluido el golpe cuerpo a cuerpo.
 
 **Criterio de salida:** se cumple el ritmo de [economía](economia.md#ritmo) (primer plano antes del minuto 10), 45 FPS en móvil en combate, y RAccess17 juega varias misiones seguidas sin pasar más de 2 minutos en la base.
 

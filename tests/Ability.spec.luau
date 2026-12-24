@@ -2,6 +2,7 @@
 local Abilities = require("../src/shared/Data/Abilities")
 local Ability = require("../src/shared/Logic/Ability")
 local Fairness = require("../src/shared/Logic/Fairness")
+local Guided = require("../src/shared/Data/Guided")
 local MechaParts = require("../src/shared/Data/MechaParts")
 local TestKit = require("./TestKit")
 local WeaponPoses = require("../src/shared/Data/WeaponPoses")
@@ -120,9 +121,7 @@ test("a salvo fans out evenly and a single shot goes straight", function()
 end)
 
 test("a lock fills in its time and falls faster than it filled", function()
-	local salvo = Abilities.sh_microrockets.salvo
-	local lock = salvo and salvo.lock
-	assert(lock, "the Micro-rockets lock")
+	local lock = Guided.LOCK
 	local progress, seconds = 0, 0
 	while progress < 1 do
 		progress = Ability.lockStep(progress, 0, true, lock, DT)
@@ -134,9 +133,7 @@ test("a lock fills in its time and falls faster than it filled", function()
 end)
 
 test("a full lock stays on for a while with the aim off the target, then is lost at once", function()
-	local salvo = Abilities.sh_microrockets.salvo
-	local lock = salvo and salvo.lock
-	assert(lock, "the Micro-rockets lock")
+	local lock = Guided.LOCK
 	local progress, kept = Ability.lockStep(0.999, 0, true, lock, DT)
 	equal(progress, 1)
 	equal(kept, lock.keep)
@@ -154,12 +151,10 @@ test("a full lock stays on for a while with the aim off the target, then is lost
 	equal(again, lock.keep, "looking back renews it")
 end)
 
--- Flies one Micro-rocket at a still target `distance` studs ahead, launched `degrees` to its side.
+-- Flies one guided rocket at a still target `distance` studs ahead, launched `degrees` to its side.
 -- Returns how close it got, the angle it came in at and how far aside it went.
 local function flyArc(distance: number, degrees: number): (number, number, number)
-	local salvo = Abilities.sh_microrockets.salvo
-	assert(salvo, "a salvo")
-	local shot = salvo.projectile
+	local shot = Guided.PROJECTILE
 	local speed, off = shot.rocket.speed, math.rad(degrees)
 	local limit = Ability.arcLimit(off, distance, speed, shot.turn :: number, shot.turnMax :: number)
 	local x, z, dx, dz = 0, 0, math.sin(off), math.cos(off)
@@ -185,14 +180,12 @@ local function flyArc(distance: number, degrees: number): (number, number, numbe
 end
 
 test("a guided rocket arrives from the side it was launched to", function()
-	local salvo = Abilities.sh_microrockets.salvo
-	assert(salvo, "a salvo")
 	local repulse = Abilities.tac_repulsor.repulse
 	assert(repulse, "a wave")
 	for _, distance in { 60, 100, 160 } do
 		for _, degrees in { 0, 5, 30, 50, 70 } do
 			local closest, angle = flyArc(distance, degrees)
-			equal(closest <= salvo.projectile.rocket.radius, true, `{degrees} degrees at {distance} studs: {closest}`)
+			equal(closest <= Guided.PROJECTILE.rocket.radius, true, `{degrees} degrees at {distance} studs: {closest}`)
 			equal(math.abs(angle - degrees) <= 12, true, `{degrees} degrees at {distance} studs came in at {angle}`)
 		end
 	end
@@ -202,21 +195,20 @@ test("a guided rocket arrives from the side it was launched to", function()
 	equal(aside > 30, true, `{aside} studs aside`)
 end)
 
--- Rockets of a salvo that hit a Frame dashing across their way with the first one `lead` seconds off.
+local COUNT, INTERVAL = 6, 0.07
+-- Rockets of a guided salvo that hit a Frame dashing across their way with the first one `lead` seconds off.
 local function hitsAgainstDash(lead: number): number
-	local salvo = Abilities.sh_microrockets.salvo
-	assert(salvo, "a salvo")
-	local shot = salvo.projectile
+	local shot = Guided.PROJECTILE
 	local speed = shot.rocket.speed
 	local hits = 0
-	for index = 1, salvo.count do
-		local x, z, dx, dz = 0, -(index - 1) * salvo.interval * speed, 0, 1
+	for index = 1, COUNT do
+		local x, z, dx, dz = 0, -(index - 1) * INTERVAL * speed, 0, 1
 		local tx, tz = 0, 100
 		local limit = shot.turn :: number
 		local moved = 0
 		for _ = 1, 180 do
 			-- The dash starts as the first rocket, not this one, gets `lead` seconds away.
-			local first = z + (index - 1) * salvo.interval * speed
+			local first = z + (index - 1) * INTERVAL * speed
 			local dashing = 100 - first <= lead * speed and moved < 24
 			if dashing then
 				tx += 90 * DT
@@ -244,6 +236,12 @@ end
 test("a dash just before the impact shakes the salvo off, an early one does not", function()
 	equal(hitsAgainstDash(0.15) <= 1, true, `{hitsAgainstDash(0.15)} hits`)
 	equal(hitsAgainstDash(0.7) >= 5, true, `{hitsAgainstDash(0.7)} hits`)
+end)
+
+test("no ability keeps its pilot waiting over 12 seconds", function()
+	for partId, ability in Abilities :: { [string]: Abilities.Ability } do
+		equal(ability.cooldown > 0 and ability.cooldown <= 12, true, partId)
+	end
 end)
 
 test("the camouflage rises, lasts and is over before it can be used again", function()

@@ -170,6 +170,7 @@ local function read(): Tutorial.State?
 		dashes = dashes,
 		tacticals = if root then number(root, Attr.TacUses) else 0,
 		shoulders = if root then number(root, Attr.ShoUses) else 0,
+		melees = if root then number(root, Attr.MeleeUses) else 0,
 		seen = seen,
 		near = near,
 		hull = hull,

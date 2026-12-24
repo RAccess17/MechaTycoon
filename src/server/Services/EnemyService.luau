@@ -47,6 +47,7 @@ local SIGHT_RANGE = 260 -- studs: farther Frames are not seen
 local HISTORY_SECONDS = 1
 local BLAST_RADIUS = 8 -- the drawn blast of a drone (EnemyExploded)
 local ID_RANGE = 65536 -- ids travel as u16
+local PATROL_SPEED = 20 -- studs/s of a practice drone on its beat
 local NOSE = 3.5 -- studs ahead of a drone's center its shots leave from
 
 export type Encounter = {
@@ -61,7 +62,11 @@ export type Encounter = {
 	onDamaged: (by: Instance, amount: number) -> (), -- health a player took off an enemy
 }
 
-type State = "Approach" | "Circle" | "Relay" | "Charge"
+type State = "Approach" | "Circle" | "Relay" | "Charge" | "Patrol"
+
+-- A practice enemy's beat: it hurts nobody and hunts nobody. A drone goes around `center`, `radius` studs
+-- away, and a turret just stands.
+export type Patrol = { read center: Vector3, read radius: number }
 
 -- A hitbox: it rides on the enemy's body, or on its head if it has one that turns.
 type Box = { offset: CFrame, half: Vector3, share: number, head: boolean }
@@ -80,6 +85,8 @@ type Turret = {
 
 type Drone = {
 	id: number,
+	encounter: Encounter,
+	patrol: Patrol?,
 	turret: Turret?,
 	boxes: { Box },
 	head: { boolean }, -- of `parts`: rides on the head
@@ -108,9 +115,9 @@ type Drone = {
 	shoveLeft: number,
 }
 
+-- The mission's. The firing range and the debug area keep theirs apart (ZoneService, DebugService).
 local encounter: Encounter? = nil
 local drones: { [number]: Drone } = {}
-local count = 0
 local nextId = 0
 local folder: Folder? = nil
 local random = Random.new()
@@ -163,8 +170,8 @@ end
 
 -- How many drones are shooting at `player` now, or turrets holding their laser on them: its attack
 -- turns taken. The hostile Frames count with the turrets, and go first.
-local function turnsTaken(player: Player, ranged: boolean): number
-	local taken = if ranged and encounter then encounter.engaging(player) else 0
+local function turnsTaken(player: Player, ranged: boolean, current: Encounter): number
+	local taken = if ranged then current.engaging(player) else 0
 	for _, drone in drones do
 		if drone.victim == player and (drone.turret ~= nil) == ranged then
 			taken += 1
@@ -190,15 +197,11 @@ local function remove(drone: Drone, exploded: boolean)
 		return
 	end
 	drones[drone.id] = nil
-	count -= 1
 	if exploded then
 		Net.EnemyExploded.FireAll({ At = drone.headCFrame.Position, Radius = BLAST_RADIUS })
 	end
 	drone.model:Destroy()
-	local current = encounter
-	if current then
-		current.onKilled(drone.id)
-	end
+	drone.encounter.onKilled(drone.id)
 end
 
 -- Ground height under `at`, for hovering.
@@ -211,6 +214,11 @@ end
 local function goal(drone: Drone, action: State, targetRoot: BasePart?, relay: BasePart?): (Vector3?, number)
 	local data = Enemies.DRONE
 	local here = drone.cframe.Position
+	local patrol = drone.patrol
+	if patrol then
+		local around = Vector3.new(math.cos(drone.orbitAngle), 0, math.sin(drone.orbitAngle))
+		return patrol.center + around * patrol.radius, data.speed
+	end
 	if action == "Relay" and relay then
 		drone.orbitAngle += data.orbitTurn * THINK_PERIOD
 		return relay.Position + Vector3.new(math.cos(drone.orbitAngle), 0, math.sin(drone.orbitAngle)) * data.relayOrbit,
@@ -290,6 +298,10 @@ local function think(drone: Drone, current: Encounter)
 	local fair = Enemies.FAIR
 	local here = drone.cframe.Position
 	drone.floor = groundBelow(here)
+	if drone.patrol then
+		drone.state = "Patrol"
+		return
+	end
 	local best, bestDistance = perceive(drone, current, here, SIGHT_RANGE)
 	drone.target = best
 	local ready = false
@@ -297,7 +309,7 @@ local function think(drone: Drone, current: Encounter)
 	if best then
 		ready = drone.cooldown <= 0 and reacted(drone, current, best, here)
 		local cap = fair.droneTurns[math.clamp(current.threat, 1, #fair.droneTurns)]
-		hasTurn = Fairness.mayTakeTurn(turnsTaken(best, false), cap)
+		hasTurn = Fairness.mayTakeTurn(turnsTaken(best, false, current), cap)
 	end
 	local action = EnemyBrain.drone({
 		targetDistance = if best then bestDistance else nil,
@@ -402,6 +414,10 @@ local function moveDrone(drone: Drone, dt: number, current: Encounter)
 	if drone.state == "Charge" then
 		return stepCharge(drone, dt, current)
 	end
+	local patrol = drone.patrol
+	if patrol and patrol.radius > 0 then
+		drone.orbitAngle += PATROL_SPEED / patrol.radius * dt
+	end
 	drone.cooldown -= dt
 	if drone.cooldown <= data.cooldown - data.turnTime then
 		drone.victim, drone.onRelay = nil, false -- someone else's turn
@@ -449,6 +465,10 @@ local function headOf(turret: Turret): CFrame
 end
 
 local function thinkTurret(drone: Drone, turret: Turret, current: Encounter)
+	if drone.patrol then
+		turret.aim = "Wait"
+		return
+	end
 	local eye = headOf(turret).Position
 	local best = perceive(drone, current, eye, Enemies.TURRET.range)
 	drone.target = best
@@ -457,7 +477,7 @@ local function thinkTurret(drone: Drone, turret: Turret, current: Encounter)
 	turret.aim = EnemyBrain.turret({
 		frame = best ~= nil,
 		ready = best ~= nil and reacted(drone, current, best, eye),
-		hasTurn = best ~= nil and Fairness.mayTakeTurn(turnsTaken(best, true), cap),
+		hasTurn = best ~= nil and Fairness.mayTakeTurn(turnsTaken(best, true, current), cap),
 		relay = current.relay ~= nil and seesRelay(eye, current.relay),
 		relayBias = drone.relayBias,
 	})
@@ -561,14 +581,11 @@ local applyQueued: () -> ()
 
 local function step(dt: number)
 	applyQueued()
-	local current = encounter
-	if current == nil then
-		return
-	end
 	local now = time()
 	local parts: { BasePart } = {}
 	local cframes: { CFrame } = {}
 	for _, drone in drones do
+		local current = drone.encounter
 		drone.think -= dt
 		local turret = drone.turret
 		if drone.think <= 0 and drone.state ~= "Charge" then
@@ -613,16 +630,34 @@ function EnemyService.setThreat(threat: number, damage: number)
 	end
 end
 
--- Removes every enemy and ends the encounter.
+-- Takes an encounter's enemies away, without a blast.
+function EnemyService.dismiss(which: Encounter)
+	for id, drone in drones do
+		if drone.encounter == which then
+			drone.model:Destroy()
+			drones[id] = nil
+		end
+	end
+end
+
+-- Removes the mission's enemies and ends its encounter.
 function EnemyService.clear()
+	local ended = encounter
 	encounter = nil
 	PlasmaService.clear()
-	table.clear(queued)
-	for _, drone in drones do
-		drone.model:Destroy()
+	if ended then
+		EnemyService.dismiss(ended)
 	end
-	table.clear(drones)
-	count = 0
+end
+
+local function countOf(which: Encounter?): number
+	local found = 0
+	for _, drone in drones do
+		if drone.encounter == which then
+			found += 1
+		end
+	end
+	return found
 end
 
 -- Every living enemy and where it is (AbilityService's locks).
@@ -637,6 +672,17 @@ end
 function EnemyService.positionOf(id: number): Vector3?
 	local drone = drones[id]
 	return if drone then drone.headCFrame.Position else nil
+end
+
+-- The middle of every drone, for what bursts beside them (RocketService).
+function EnemyService.drones(): { Vector3 }
+	local found: { Vector3 } = {}
+	for _, drone in drones do
+		if drone.turret == nil then
+			table.insert(found, drone.cframe.Position)
+		end
+	end
+	return found
 end
 
 -- Throws an enemy `distance` studs along the unit `direction` and breaks off its shot.
@@ -656,15 +702,24 @@ function EnemyService.repel(id: number, direction: Vector3, distance: number, se
 	drone.cooldown = Enemies.DRONE.cooldown
 end
 
-function EnemyService.alive(): number
-	return count
+-- The mission's, or those of `other`.
+function EnemyService.alive(other: Encounter?): number
+	return countOf(other or encounter)
 end
 
 -- Puts an enemy in the world with `health` (already scaled for the squad). Returns nil at the
 -- MAX_ACTIVE cap or without an encounter.
-local function spawn(path: string, at: CFrame, health: number, turret: Turret?): Drone?
+local function spawn(
+	path: string,
+	at: CFrame,
+	health: number,
+	turret: Turret?,
+	owner: Encounter?,
+	patrol: Patrol?
+): Drone?
 	local template = asset(path)
-	if encounter == nil or template == nil or count >= Enemies.MAX_ACTIVE then
+	local mine = owner or encounter
+	if mine == nil or template == nil or countOf(mine) >= Enemies.MAX_ACTIVE then
 		return nil
 	end
 	repeat
@@ -702,6 +757,8 @@ local function spawn(path: string, at: CFrame, health: number, turret: Turret?):
 	model.Parent = holder()
 	local drone: Drone = {
 		id = nextId,
+		encounter = mine,
+		patrol = patrol,
 		turret = turret,
 		boxes = boxes,
 		head = head,
@@ -730,20 +787,20 @@ local function spawn(path: string, at: CFrame, health: number, turret: Turret?):
 		shoveLeft = 0,
 	}
 	drones[nextId] = drone
-	count += 1
 	return drone
 end
 
--- A drone at `at`. Returns its id, or nil if it could not come.
-function EnemyService.spawnDrone(at: Vector3, health: number): number?
-	local drone = spawn(DRONE_ASSET, CFrame.new(at), health, nil)
+-- A drone at `at`, of the mission or of `owner`. Returns its id, or nil if it could not come.
+function EnemyService.spawnDrone(at: Vector3, health: number, owner: Encounter?, patrol: Patrol?): number?
+	local drone = spawn(DRONE_ASSET, CFrame.new(at), health, nil, owner, patrol)
 	return if drone then drone.id else nil
 end
 
 -- A turret that falls from the sky and stands at `at`, facing the Relay. The same.
-function EnemyService.spawnTurret(at: Vector3, health: number): number?
+function EnemyService.spawnTurret(at: Vector3, health: number, owner: Encounter?, patrol: Patrol?): number?
 	local data = Enemies.TURRET
-	local relay = encounter and encounter.relay
+	local mine = owner or encounter
+	local relay = mine and mine.relay
 	local flat = if relay then (relay.Position - at) * Vector3.new(1, 0, 1) else Vector3.zAxis
 	local ground = CFrame.lookAlong(at, if flat.Magnitude > 1e-3 then flat.Unit else Vector3.zAxis)
 	local drone = spawn(TURRET_ASSET, ground + Vector3.new(0, data.dropHeight, 0), health, {
@@ -753,7 +810,7 @@ function EnemyService.spawnTurret(at: Vector3, health: number): number?
 		aim = "Wait",
 		laser = nil,
 		cooldown = random:NextNumber(0.5, 1.5),
-	})
+	}, owner, patrol)
 	return if drone then drone.id else nil
 end
 
@@ -841,10 +898,8 @@ local function applyDamage(id: number, amount: number, by: Instance, at: Vector3
 	if drone == nil or amount <= 0 then
 		return
 	end
-	local current = encounter
-	if current then
-		current.onDamaged(by, math.min(amount, drone.health))
-	end
+	local current = drone.encounter
+	current.onDamaged(by, math.min(amount, drone.health))
 	drone.health -= amount
 	drone.model:SetAttribute(EnemyService.HEALTH_ATTRIBUTE, math.max(drone.health / drone.maxHealth, 0))
 	local killed = drone.health <= 0
@@ -857,9 +912,7 @@ local function applyDamage(id: number, amount: number, by: Instance, at: Vector3
 		Weak = weak,
 	})
 	if killed then
-		if current then
-			current.onKill(by, drone.headCFrame.Position)
-		end
+		current.onKill(by, drone.headCFrame.Position)
 		remove(drone, true)
 	end
 end

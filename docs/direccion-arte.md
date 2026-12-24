@@ -240,7 +240,7 @@ No hay fábrica ni droppers: la base es un servidor compartido y zona segura don
   - **Marcas de bahía** (`Bahias/Bahia_01` a `06`): tres al oeste (x = -70) y tres al este (x = 70), separadas 52 studs y mirando al patio.
   - **Estaciones aún vacías:** la Fabricadora al norte (sin cartel desde el hito 3b) y la tienda y el campo de tiro al sur, como bloques con su cartel ("TND-01 · TIENDA" y "CDT-01 · CAMPO DE TIRO").
   - **Terminal de la Arena** (`assets/Base/ArenaGate`, la clona el servidor): "ARN-01 · ARENA" en (27, 0, 380), mirando a la plataforma de despliegue (RAccess17, 21 de diciembre de 2026).
-  - **Sala de pruebas** (`assets/Base/DevRoom`, la clona el servidor, solo desarrollo): 240 × 360 studs con centro en (-720, 0, 0), líneas de distancia cada 50 studs, dos coberturas y una plataforma con rampa.
+  - **Campo de tiro** (`assets/Base/DevRoom`, lo clona el servidor): 240 × 360 studs con centro en (-720, 0, 0), líneas de distancia cada 50 studs, dos coberturas y una plataforma con rampa.
   - **La consola del Hangar** (hito 3b, 11 Parts dentro del modelo de la bahía): mesa inclinada sobre dos pilares entre el número y el pedestal, con asas amarillas, pantalla estarcida "HGR-01 · HANGAR" y un testigo naranja.
   - **La bahía** (31 Parts, sin contar la consola): 48 de ancho, 56 de fondo y 48 de alto, abierta al patio. Tiene pilares con guardas amarillas, una placa con el número y el nombre del Operador sobre la entrada y el número estarcido en el suelo. Dentro, un pedestal para el Armazón, una grúa puente amarilla, dos brazos de servicio y dos focos que lo iluminan.
   - Todo es blockout para que RAccess17 ponga el detalle.
