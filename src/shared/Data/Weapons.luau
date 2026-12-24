@@ -12,7 +12,8 @@ export type Weapon = {
 	falloffEnd: number, -- studs: minimum damage from here on
 	falloffMin: number, -- damage multiplier at falloffEnd
 	maxRange: number, -- studs: the server rejects hits farther than this
-	spread: number, -- degrees, radius of the cone around the crosshair
+	spread: number, -- degrees, radius of the cone around the crosshair with the weapon at rest
+	bloom: Bloom, -- and how firing opens it
 	recoil: Recoil, -- visual only: never changes where the shot goes
 	-- Projectile weapons only (docs/combate-controles.md, "Proyectiles"): the server flies the
 	-- rocket and decides the explosion. Their falloff fields stay flat: the blast has its own.
@@ -24,6 +25,11 @@ export type Weapon = {
 	-- (WarningService).
 	glare: boolean?,
 }
+
+-- Each shot opens the cone `step` degrees for the ones after it, up to `most`; it closes `recover` degrees a
+-- second once the weapon could fire again and does not, so a pause gives the aim back (RAccess17, 2026-12-24).
+-- The shots really scatter and the crosshair shows it; nothing on the screen kicks for it.
+export type Bloom = { read step: number, read most: number, read recover: number }
 
 -- Turning barrels: holding the trigger takes them to speed in `up` seconds, and only then do they
 -- fire; let go, they stop in `down`, so a short pause costs only part of the wait. They turn one
@@ -39,7 +45,12 @@ export type Rocket = {
 	read radius: number, -- studs
 	read edge: number, -- damage multiplier at the edge of the radius
 	read self: number, -- damage multiplier on the shooter's own Frame
+	read arm: Arm?,
 }
+
+-- A warhead that arms as it flies: up to `from` studs from where it left it does `share` of its damage, and all
+-- of it from `full` on. Turned back by a Repulsor it is armed already.
+export type Arm = { read from: number, read full: number, read share: number }
 
 -- How a target's dash shakes a guided projectile: one dashing with it `window` seconds away or less
 -- leaves it turning at most `turn` radians per second for the rest of its flight.
@@ -54,10 +65,29 @@ export type Arc = {
 	read reach: number,
 }
 
+-- Thermite a projectile leaves burning on the ground (RAccess17, 2026-12-24). It hurts whoever stands on it, and
+-- whoever the projectile itself met goes on burning for a while wherever they go. Pools and burns never add up.
+export type Pool = {
+	read radius: number, -- studs
+	read height: number, -- studs over it that it still burns
+	read life: number, -- seconds
+	read damage: number, -- a second
+	read burn: number, -- seconds it stays on whoever took a direct hit
+}
+
 -- An unguided rocket that does not fly in a ruler's line (Logic/RocketPath): it leaves up to `spread` degrees
 -- off the aim and weaves up to `sway` studs around its own line, about once every `wave` studs, after the
 -- `settle` studs it takes to come out of its tube.
-export type Wander = { read spread: number, read sway: number, read wave: number, read settle: number }
+-- From `gather` studs on they stop opening and fly side by side, and over `boost` they pick up speed: a salvo
+-- still reaches who it was aimed at from further away, and close up nothing changes (RAccess17, 2026-12-24).
+export type Wander = {
+	read spread: number,
+	read sway: number,
+	read wave: number,
+	read settle: number,
+	read gather: number,
+	read boost: { read from: number, read full: number, read speed: number }, -- studs, studs, studs/s
+}
 
 -- One projectile as the server flies it, from a weapon or a Shoulder part (Data/Abilities).
 export type Projectile = {
@@ -73,6 +103,7 @@ export type Projectile = {
 	-- what it meets. Frames never set it off.
 	read fuse: number?,
 	read arc: Arc?, -- nil flies straight; turned back by a Repulsor, it does from there
+	read pool: Pool?,
 	read rocket: Rocket,
 }
 
@@ -103,6 +134,7 @@ local Weapons: { [string]: Weapon } = {
 		falloffMin = 0.6,
 		maxRange = 300,
 		spread = 0.6,
+		bloom = table.freeze({ step = 0.1, most = 1.2, recover = 5 }),
 		recoil = table.freeze({
 			kickBack = 0.45,
 			kickPitch = 3,
@@ -127,6 +159,7 @@ local Weapons: { [string]: Weapon } = {
 		falloffMin = 1,
 		maxRange = 400, -- the rocket's flight: 2.2 s
 		spread = 0,
+		bloom = table.freeze({ step = 0.9, most = 1.8, recover = 1.5 }),
 		recoil = table.freeze({
 			kickBack = 1.2,
 			kickPitch = 7,
@@ -142,6 +175,9 @@ local Weapons: { [string]: Weapon } = {
 			radius = 12,
 			edge = 0.3,
 			self = 0.25,
+			-- Point blank it was worth more than any close weapon: a Light, which has to come close, went down in
+			-- 2.5 s (RAccess17, 2026-12-24). From 60 studs on nothing changes.
+			arm = table.freeze({ from = 20, full = 60, share = 0.35 }),
 		}),
 	},
 	-- The Light's own (RAccess17, 2026-12-22): two barrels, then a reload it spends moving. Starting
@@ -157,6 +193,7 @@ local Weapons: { [string]: Weapon } = {
 		falloffMin = 0.2,
 		maxRange = 140,
 		spread = 5,
+		bloom = table.freeze({ step = 1.5, most = 1.5, recover = 3 }),
 		recoil = table.freeze({
 			kickBack = 1.5,
 			kickPitch = 9,
@@ -182,6 +219,7 @@ local Weapons: { [string]: Weapon } = {
 		falloffMin = 0.4,
 		maxRange = 260,
 		spread = 1.4,
+		bloom = table.freeze({ step = 0.04, most = 1.1, recover = 3 }),
 		recoil = table.freeze({
 			kickBack = 0.2,
 			kickPitch = 0.8,

@@ -1,8 +1,8 @@
 --!strict
 -- Draws the Light's camouflage (Data/Abilities.Cloak; docs/direccion-arte.md, "Efectos de los
 -- Tácticos"): each part of the Frame turns into thin glass that bends what is behind it, in a wave from
--- the feet up while it comes on, its color, its lights and its shadow gone. It is never quite invisible: it
--- shows more the closer it is, below the reach within which it hides nothing, and the faster it moves.
+-- the feet up while it comes on, its color, its lights and its shadow gone. It is never quite invisible: the
+-- glass bends what is behind it, the same from any distance, and shows more the faster it moves.
 -- It all comes back at once when it ends, so a rival notices. The pilot sees their own arms and weapon
 -- as clearer glass. Everything here is only on this screen.
 
@@ -11,7 +11,6 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
-local Abilities = require(ReplicatedStorage.Shared.Data.Abilities)
 local Destruction = require(ReplicatedStorage.Shared.Data.Destruction)
 local FrameBudget = require(script.Parent.Parent.FrameBudget)
 local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
@@ -24,10 +23,7 @@ local Attr = FrameSimulation.Attr
 local player = Players.LocalPlayer
 
 -- Transparency of the glass.
-local FAR = 0.96 -- standing still, beyond its reach
-local EDGE = 0.94 -- right inside it
-local NEAR = 0.8 -- at NEAR_AT studs: it shows, but never plainly (RAccess17, 2026-12-22)
-local NEAR_AT = 20
+local STILL = 0.94 -- standing still, however close (RAccess17, 2026-12-24; it used to clear up close)
 local MOVING = 0.06 -- less at FAST studs per second
 local FAST = 38
 local OWN = 0.6
@@ -107,13 +103,10 @@ local function hide(model: Model, progress: number, transparency: number)
 	end
 end
 
--- How transparent another Frame is from here.
-local function glass(root: BasePart, cloak: Abilities.Cloak): number
-	local distance = (root.Position - Workspace.CurrentCamera.CFrame.Position).Magnitude
-	local near = math.clamp((distance - NEAR_AT) / (cloak.reach - NEAR_AT), 0, 1)
-	local still = if distance > cloak.reach then FAR else NEAR + (EDGE - NEAR) * near
+-- How transparent another Frame is.
+local function glass(root: BasePart): number
 	local speed = root.AssemblyLinearVelocity.Magnitude
-	return still - MOVING * math.min(speed / FAST, 1)
+	return STILL - MOVING * math.min(speed / FAST, 1)
 end
 
 local function update()
@@ -143,7 +136,7 @@ local function update()
 			end
 		else
 			seen[frame] = true
-			hide(frame, progress, glass(root, cloak))
+			hide(frame, progress, glass(root))
 		end
 	end
 	for model in cloaked do

@@ -56,9 +56,9 @@ export type Guard = {
 }
 
 -- Optical camouflage. After `rise` seconds, in which the Frame is still seen and aimed at, nothing that
--- aims on its own sees it from beyond `reach` studs for `time` seconds, and screens draw it as a
+-- aims on its own sees it for `time` seconds, and screens draw it as a
 -- distortion. Pressing the trigger or using the Shoulder ends it.
-export type Cloak = { read rise: number, read time: number, read reach: number }
+export type Cloak = { read rise: number, read time: number }
 
 export type Ability = {
 	read cooldown: number, -- seconds, from the moment it acts; a guard's, from the moment it ends
@@ -81,7 +81,8 @@ local Abilities: { [string]: Ability } = {
 			range = 25,
 			angle = math.rad(50),
 			window = 0.7, -- 0.5 at first: turning a salvo back asked for too much (RAccess17, 2026-12-22)
-			push = table.freeze({ distance = 20, time = 0.4 }),
+			-- Further than a blow brings anyone back, wind-up, lunge and reach (RAccess17, 2026-12-24; it was 20).
+			push = table.freeze({ distance = 34, time = 0.5 }),
 			recoil = table.freeze({ distance = 10, time = 0.35 }),
 			immunity = 3, -- docs: no control effect chains
 		}),
@@ -106,14 +107,14 @@ local Abilities: { [string]: Ability } = {
 		cooldown = 12,
 		charge = 0,
 		hold = 0,
-		cloak = table.freeze({ rise = 0.5, time = 4, reach = 60 }),
+		cloak = table.freeze({ rise = 0.5, time = 4 }),
 	},
 	-- 720 damage if all six land: 18 % of a Medium. Two destroy a swarm drone. Unguided since 2026-12-24
 	-- (RAccess17; the guided numbers are kept in Data/Guided): they scatter and weave, so up close nearly all
 	-- of them land and from afar whoever moves gets away.
 	sh_microrockets = {
 		cooldown = 10,
-		charge = 0.2, -- the pod comes into view first
+		charge = 0.35, -- it swings up from the back: a rival has to see it coming (RAccess17, 2026-12-24; it was 0.2)
 		hold = 0.55, -- the salvo's 0.35 s and a moment to see it end
 		salvo = table.freeze({
 			count = 6,
@@ -126,9 +127,17 @@ local Abilities: { [string]: Ability } = {
 				turnMax = nil :: number?,
 				shake = nil :: Weapons.Shake?,
 				arc = nil :: Weapons.Arc?,
+				pool = nil :: Weapons.Pool?,
 				fuse = 6.5, -- a drone is 5 across, and they weave 3 (RAccess17, 2026-12-24)
-				wander = table.freeze({ spread = 3.2, sway = 3.2, wave = 80, settle = 25 }),
-				rocket = table.freeze({ speed = 130, radius = 6, edge = 0.4, self = 0.25 }),
+				wander = table.freeze({
+					spread = 3.2,
+					sway = 3.2,
+					wave = 80,
+					settle = 25,
+					gather = 45,
+					boost = table.freeze({ from = 35, full = 55, speed = 400 }),
+				}),
+				rocket = table.freeze({ speed = 130, radius = 6, edge = 0.4, self = 0.25, arm = nil :: Weapons.Arm? }),
 			}),
 			lock = nil :: Lock?,
 			bolt = false,
@@ -140,7 +149,8 @@ local Abilities: { [string]: Ability } = {
 	-- Denies a place: three shells high over any cover, about two seconds in the air, with where they come
 	-- down marked for everyone. Each goes where the pilot aims as it leaves, half a second apart: held on
 	-- a spot they hit it in turn, swept they cover a line (RAccess17, 2026-12-22, asked for more room
-	-- between shells, more damage and a steeper arc). All three on a Medium that stays: half of it.
+	-- between shells, more damage and a steeper arc). Each leaves a pool of thermite where it lands. All three on a
+	-- Medium that then walks out: over half of it.
 	sh_mortar = {
 		cooldown = 12,
 		charge = 0.35,
@@ -150,7 +160,7 @@ local Abilities: { [string]: Ability } = {
 			interval = 0.45,
 			fan = 0,
 			projectile = table.freeze({
-				damage = 700,
+				damage = 550, -- 700 before its thermite
 				range = 1200, -- of path: its reach is the arc's
 				turn = nil :: number?,
 				turnMax = nil :: number?,
@@ -158,7 +168,8 @@ local Abilities: { [string]: Ability } = {
 				wander = nil :: Weapons.Wander?,
 				fuse = nil :: number?,
 				arc = table.freeze({ gravity = 150, time = 1.9, perStud = 0.004, reach = 240 }),
-				rocket = table.freeze({ speed = 130, radius = 15, edge = 0.4, self = 0.25 }),
+				pool = table.freeze({ radius = 16, height = 2.5, life = 7, damage = 160, burn = 3 }),
+				rocket = table.freeze({ speed = 130, radius = 15, edge = 0.4, self = 0.25, arm = nil :: Weapons.Arm? }),
 			}),
 			lock = nil :: Lock?,
 			bolt = false,
@@ -185,7 +196,8 @@ local Abilities: { [string]: Ability } = {
 				wander = nil :: Weapons.Wander?,
 				fuse = nil :: number?,
 				arc = nil :: Weapons.Arc?,
-				rocket = table.freeze({ speed = 260, radius = 8, edge = 0.4, self = 0.25 }),
+				pool = nil :: Weapons.Pool?,
+				rocket = table.freeze({ speed = 260, radius = 8, edge = 0.4, self = 0.25, arm = nil :: Weapons.Arm? }),
 			}),
 			lock = nil :: Lock?,
 			bolt = true,

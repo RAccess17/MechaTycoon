@@ -31,6 +31,7 @@ local LegPose = require(ReplicatedStorage.Shared.Simulation.LegPose)
 local MechaParts = require(ReplicatedStorage.Shared.Data.MechaParts)
 local Paint = require(ReplicatedStorage.Shared.Data.Paint)
 local ShotGroups = require(ReplicatedStorage.Shared.Simulation.ShotGroups)
+local ShoulderMount = require(ReplicatedStorage.Shared.Simulation.ShoulderMount)
 local Weapons = require(ReplicatedStorage.Shared.Data.Weapons)
 
 local FrameBuilder = {}
@@ -434,7 +435,13 @@ local function holdWeapon(frame: Model)
 		ArmPose.apply(rig, name, ArmPose.bones(rig, name, 0, 0))
 	end
 	local legs = frame:FindFirstChild("Legs")
-	local data = MechaParts[(frame.PrimaryPart :: BasePart):GetAttribute(Attr.Chassis) :: string]
+	local root = frame.PrimaryPart :: BasePart
+	local chassisId = root:GetAttribute(Attr.Chassis) :: string
+	local data = MechaParts[chassisId]
+	local pod = frame:FindFirstChild("ShoulderMount", true)
+	if pod and pod:IsA("Motor6D") then
+		pod.Transform = ShoulderMount.at(chassisId, root:GetAttribute(Attr.Shoulder) :: string, rig.scale, 0, 0)
+	end
 	if legs and legs:IsA("Model") and data and data.chassisClass then
 		LegPose.stand(legs, rig.waist, data.chassisClass)
 	end

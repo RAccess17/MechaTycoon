@@ -24,6 +24,7 @@ local Workspace = game:GetService("Workspace")
 local Abilities = require(ReplicatedStorage.Shared.Data.Abilities)
 local Ability = require(ReplicatedStorage.Shared.Logic.Ability)
 local CameraController = require(script.Parent.CameraController)
+local CombatFeedback = require(script.Parent.Parent.UI.State.CombatFeedback)
 local Fairness = require(ReplicatedStorage.Shared.Logic.Fairness)
 local FrameBudget = require(script.Parent.Parent.FrameBudget)
 local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
@@ -58,6 +59,7 @@ local FLAME_COLOR = Color3.fromHex("FF8A3D")
 local SMOKE_COLOR = Color3.fromHex("8A9096")
 local SMOKE_TIME = 0.6 -- seconds
 local SMOKE_WIDTH = 0.5 -- studs
+local PLUME_TIME = 1.6 -- of a mortar shell's
 local BOLT_COLOR = Color3.fromHex("FFE3CF")
 local BLAST_COLOR = Color3.fromHex("FF8A3D")
 local BLAST_TIME = 0.22
@@ -75,6 +77,7 @@ local MARK_LIFT = 0.15 -- studs off the ground
 local MARK_FLAT = 0.6 -- of the ground's normal, up: steeper is a wall
 local MARK_STEP = 0.05 -- seconds between two looks along its path
 local MARK_STEPS = 80
+local SHELL_WARNING = 20 -- studs past its blast: whoever is this near where a rival's comes down is told
 local LOB_MEET = 30 -- studs of flight in which a shell goes from its tube onto its true arc
 
 type Source = "Weapon" | "Shoulder"
@@ -102,7 +105,8 @@ type Drawn = {
 	flame: Part?,
 	length: number,
 	velocity: Vector3?, -- a lobbed shell's
-	mark: { Part }?, -- where it comes down
+	mark: { Part }?, -- drawn where it comes down
+	lands: Vector3?, -- where that is
 }
 
 local drawn: { [string]: Drawn } = {}
@@ -180,15 +184,20 @@ local function unmark(rocket: Drawn)
 	for _, part in rocket.mark or {} do
 		part:Destroy()
 	end
-	rocket.mark = nil
+	rocket.mark, rocket.lands = nil, nil
 end
 
--- Marks the ground where a shell comes down, as wide as its blast: a faint disc and a bright rim,
+-- Marks the ground where a shell comes down, and returns that point: as wide as its blast: a faint disc and a bright rim,
 -- alarm red under a rival's. Everyone sees it, so everyone can leave.
-local function markLanding(owner: Pilot, origin: Vector3, velocity: Vector3, projectile: Weapons.Projectile): { Part }?
+local function markLanding(
+	owner: Pilot,
+	origin: Vector3,
+	velocity: Vector3,
+	projectile: Weapons.Projectile
+): ({ Part }?, Vector3?)
 	local arc = projectile.arc
 	if arc == nil then
-		return nil
+		return nil, nil
 	end
 	local params = ShotGroups.params(ShotGroups.SIGHT)
 	local at, v = origin, velocity
@@ -203,7 +212,7 @@ local function markLanding(owner: Pilot, origin: Vector3, velocity: Vector3, pro
 		v -= Vector3.new(0, arc.gravity * MARK_STEP, 0)
 	end
 	if landing == nil or landing.Normal.Y < MARK_FLAT then
-		return nil -- against a wall: nothing to mark
+		return nil, landing and landing.Position -- against a wall: nothing to mark
 	end
 	local friendly = owner == player or Teams.allies(owner, player)
 	local color = if friendly then MARK_OWN else MARK_RIVAL
@@ -221,13 +230,23 @@ local function markLanding(owner: Pilot, origin: Vector3, velocity: Vector3, pro
 		rim.CFrame = center * CFrame.Angles(0, 2 * math.pi * index / MARK_SIDES, 0) * CFrame.new(0, 0, -radius)
 		table.insert(parts, rim)
 	end
-	return parts
+	return parts, landing.Position
 end
 
 local function remove(key: string)
 	local rocket = drawn[key]
 	if rocket then
-		rocket.body:Destroy()
+		local trail = rocket.body:FindFirstChildOfClass("Trail")
+		if trail then
+			rocket.body.Transparency = 1
+			local puffs = rocket.body:FindFirstChildWhichIsA("ParticleEmitter", true)
+			if puffs then
+				puffs.Enabled = false
+			end
+			task.delay(if puffs then PLUME_TIME else trail.Lifetime, rocket.body.Destroy, rocket.body)
+		else
+			rocket.body:Destroy()
+		end
 		if rocket.flame then
 			rocket.flame:Destroy()
 		end
@@ -247,7 +266,7 @@ local function targetPoint(target: Pilot?, enemy: number?): Vector3?
 	return frame and frame.PrimaryPart and Frames.chest(frame.PrimaryPart)
 end
 
--- Goes with its body when it bursts.
+-- What each leaves behind stays a moment after its body bursts (remove).
 local function smoke(body: Part)
 	local from, to = Instance.new("Attachment"), Instance.new("Attachment")
 	from.Position = Vector3.new(0, SMOKE_WIDTH / 2, body.Size.Z / 2)
@@ -261,6 +280,41 @@ local function smoke(body: Part)
 	trail.FaceCamera = true
 	trail.LightInfluence = 0.6
 	trail.Parent = body
+end
+
+-- A shell's: a hot streak in a column of smoke that opens, so whoever it goes to can follow it down.
+local function plume(body: Part)
+	smoke(body)
+	local streak = body:FindFirstChildOfClass("Trail") :: Trail
+	streak.Color = ColorSequence.new(BOLT_COLOR, FLAME_COLOR)
+	streak.Transparency = NumberSequence.new(0, 1)
+	streak.WidthScale = NumberSequence.new(1.6, 0.2)
+	streak.LightEmission = 1
+	streak.LightInfluence = 0
+	local tail = Instance.new("Attachment")
+	tail.Position = Vector3.new(0, 0, body.Size.Z / 2)
+	tail.Parent = body
+	local puffs = Instance.new("ParticleEmitter")
+	puffs.Texture = "rbxasset://textures/particles/smoke_main.dds" -- the engine's own
+	puffs.Rate = 70
+	puffs.Lifetime = NumberRange.new(PLUME_TIME * 0.7, PLUME_TIME)
+	puffs.Speed = NumberRange.new(0, 2)
+	puffs.SpreadAngle = Vector2.new(180, 180)
+	puffs.Rotation = NumberRange.new(0, 360)
+	puffs.RotSpeed = NumberRange.new(-40, 40)
+	puffs.Size = NumberSequence.new(1.4, 4.5)
+	puffs.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, FLAME_COLOR),
+		ColorSequenceKeypoint.new(0.12, SMOKE_COLOR),
+		ColorSequenceKeypoint.new(1, BODY_COLOR),
+	})
+	puffs.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.25),
+		NumberSequenceKeypoint.new(0.3, 0.45),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	puffs.LightInfluence = 0.7
+	puffs.Parent = tail
 end
 
 local function start(
@@ -331,6 +385,10 @@ local function start(
 		)
 	end
 	local size = Vector3.new(look.width, look.width, look.length)
+	local mark: { Part }?, lands: Vector3? = nil, nil
+	if velocity then
+		mark, lands = markLanding(shooter, origin, velocity, projectile)
+	end
 	drawn[key] = {
 		owner = shooter,
 		at = origin,
@@ -354,9 +412,14 @@ local function start(
 		flame = if look.bolt then nil else piece(Vector3.one * look.width * 0.75, FLAME_COLOR, Enum.Material.Neon),
 		length = look.length,
 		velocity = velocity,
-		mark = if velocity then markLanding(shooter, origin, velocity, projectile) else nil,
+		mark = mark,
+		lands = lands,
 	}
-	if projectile.wander then
+	-- In its tube before it has a trail, or the trail would start at the middle of the map.
+	drawn[key].body.CFrame = CFrame.lookAlong(muzzle, direction)
+	if velocity then
+		plume(drawn[key].body)
+	elseif projectile.wander then
 		smoke(drawn[key].body)
 	end
 end
@@ -367,7 +430,8 @@ function RocketController.predict(root: BasePart, shot: number)
 	if weapon == nil then
 		return
 	end
-	local origin, direction = FrameSimulation.shotRay(root, Workspace.CurrentCamera.CFrame, shot, weapon.spread)
+	local origin, direction =
+		FrameSimulation.shotRay(root, Workspace.CurrentCamera.CFrame, shot, FrameSimulation.coneOf(root, shot))
 	start(keyOf(player, "Weapon", shot, 1), player, "Weapon", shot, 1, origin, direction, nil, nil)
 end
 
@@ -538,7 +602,8 @@ local function draw(key: string, rocket: Drawn, now: number, dt: number)
 		rocket.direction = Vector3.new(Fairness.steer(d.X, d.Y, d.Z, want.X, want.Y, want.Z, rate * dt))
 	end
 	local before = rocket.at
-	local length = math.min(rocket.projectile.rocket.speed * dt, rocket.left)
+	local speed = RocketPath.speed(rocket.projectile, rocket.projectile.range - rocket.left)
+	local length = math.min(speed * dt, rocket.left)
 	local arc, velocity = rocket.projectile.arc, rocket.velocity
 	if arc and velocity then
 		local fall = velocity * dt - Vector3.new(0, arc.gravity * dt * dt / 2, 0)
@@ -597,11 +662,43 @@ local function draw(key: string, rocket: Drawn, now: number, dt: number)
 	end
 end
 
+-- Tells the pilot of a rival's shell that will come down close: a line, and a beep until the last one lands.
+local threatened = false
+local beepAt = 0
+local function warnOfShells(now: number)
+	local frame = Frames.of(player)
+	local root = frame and frame.PrimaryPart
+	local near = false
+	if root then
+		for _, rocket in drawn do
+			local lands = rocket.lands
+			if
+				lands
+				and rocket.endedAt == nil
+				and rocket.owner ~= player
+				and not Teams.allies(rocket.owner, player)
+			then
+				local away = (lands - root.Position) * Vector3.new(1, 0, 1)
+				near = near or away.Magnitude <= rocket.projectile.rocket.radius + SHELL_WARNING
+			end
+		end
+	end
+	if near and not threatened then
+		CombatFeedback.addLine("ALERTA", "MORTERO EN CAMINO", true)
+	end
+	threatened = near
+	if near and now >= beepAt then
+		beepAt = now + Sounds.INCOMING_PERIOD
+		SoundController.play(Sounds.INCOMING)
+	end
+end
+
 local function update(dt: number)
 	local now = os.clock()
 	for key, rocket in drawn do
 		draw(key, rocket, now, dt)
 	end
+	warnOfShells(now)
 end
 
 function RocketController.Init() end

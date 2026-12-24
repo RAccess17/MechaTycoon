@@ -99,6 +99,14 @@ Sounds.RELOAD_END = table.freeze({
 	length = 0.4,
 	pitch = table.freeze({ min = 0.85, max = 0.9 }),
 }) :: Sound
+-- Metal on metal, at each knock of the hands (Data/Reloads).
+Sounds.RELOAD_KNOCK = table.freeze({
+	ids = table.freeze({ "rbxassetid://9116545827" }),
+	volume = 0.55,
+	start = 1.12,
+	length = 0.3,
+	pitch = table.freeze({ min = 0.68, max = 0.76 }),
+}) :: Sound
 -- Weapons that open some other way.
 Sounds.RELOAD = table.freeze({
 	shotgun_double_kestrel = table.freeze({
@@ -199,6 +207,31 @@ Sounds.GUARD_HIT = table.freeze({
 	pitch = table.freeze({ min = 0.9, max = 1.1 }),
 }) :: Sound
 
+-- A Frame's shield breaking.
+Sounds.SHIELD_BREAK = table.freeze({
+	ids = table.freeze({ "rbxassetid://9116276946" }),
+	volume = 0.9,
+	start = 0.05,
+	length = 1.1,
+	pitch = table.freeze({ min = 1.15, max = 1.25 }),
+}) :: Sound
+
+-- It starts to come back, and it is whole again.
+Sounds.SHIELD_RISE = table.freeze({
+	ids = table.freeze({ "rbxassetid://9117406326" }),
+	volume = 0.3,
+	start = 0,
+	length = 0.75,
+	pitch = table.freeze({ min = 1.0, max = 1.0 }),
+}) :: Sound
+Sounds.SHIELD_FULL = table.freeze({
+	ids = table.freeze({ "rbxassetid://9117406326" }),
+	volume = 0.55,
+	start = 0,
+	length = 0.45,
+	pitch = table.freeze({ min = 1.6, max = 1.6 }),
+}) :: Sound
+
 -- A turret's laser, and its shot.
 Sounds.TURRET_AIM = table.freeze({
 	ids = table.freeze({ "rbxassetid://9118808396" }),
@@ -247,6 +280,24 @@ Sounds.CRITICAL = table.freeze({
 	pitch = table.freeze({ min = 0.8, max = 0.8 }),
 }) :: Sound
 
+-- A rival's mortar shell is coming down close (RocketController), every INCOMING_PERIOD seconds until it lands.
+Sounds.INCOMING = table.freeze({
+	ids = table.freeze({ "rbxassetid://9118808396" }),
+	volume = 0.7,
+	start = 0.5,
+	length = 0.12,
+	pitch = table.freeze({ min = 1.7, max = 1.7 }),
+}) :: Sound
+Sounds.INCOMING_PERIOD = 0.35
+-- Burning thermite, on a loop: rain on asphalt, which sizzles.
+Sounds.THERMITE = table.freeze({
+	ids = table.freeze({ "rbxassetid://9112876167" }),
+	volume = 0.5,
+	start = 2,
+	length = 6,
+	pitch = table.freeze({ min = 0.8, max = 0.8 }),
+}) :: Sound
+
 -- A drone's plasma leaving.
 Sounds.PLASMA = table.freeze({
 	ids = table.freeze({ "rbxassetid://9114315051" }),
@@ -270,7 +321,7 @@ Sounds.CLOAK_OFF = table.freeze({
 	length = 0.5,
 	pitch = table.freeze({ min = 0.9, max = 1.0 }),
 }) :: Sound
--- No further than the camouflage's own reach (Data/Abilities): beyond it, nothing gives it away.
+-- Only heard from close: from afar, nothing gives it away.
 Sounds.CLOAK_ROLL_OFF = table.freeze({ min = 10, max = 60 }) :: RollOff
 
 return table.freeze(Sounds)

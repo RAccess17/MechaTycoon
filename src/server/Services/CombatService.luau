@@ -136,6 +136,7 @@ type ShotRecord = {
 	origin: Vector3,
 	direction: Vector3,
 	weapon: string,
+	cone: number, -- degrees, as firing had opened it
 	used: { [number]: true }, -- its rays that already hit something
 	claimed: { [any]: true }, -- whom it was already reported to hit
 }
@@ -264,13 +265,7 @@ local function recordHistory()
 				pose = WeaponPose.new()
 				poses[player] = pose
 			end
-			local shotCount = root:GetAttribute(Attr.Shots)
-			local alpha = WeaponPose.step(
-				pose,
-				if type(shotCount) == "number" then shotCount else 0,
-				now,
-				FrameSimulation.weaponLowered(root)
-			)
+			local alpha = WeaponPose.step(pose, FrameSimulation.weaponCarried(root), now)
 			local aim = root:GetAttribute(Attr.AimPitch)
 			local last = samples[#samples]
 			local run = RunPose.blend(
@@ -538,7 +533,14 @@ end
 
 -- Takes `damage` off `target`'s shield, then its hull (Data/Shield), and tells everyone (the
 -- shooter's marker, the victim's damage direction). At 0 hull the Frame is destroyed.
-local function applyDamage(shooter: Pilot, target: Pilot, zone: HitZones.Zone, damage: number, at: Vector3)
+local function applyDamage(
+	shooter: Pilot,
+	target: Pilot,
+	zone: HitZones.Zone,
+	damage: number,
+	at: Vector3,
+	burn: boolean?
+)
 	damage *= scaleOf(shooter, CombatService.POWER) / scaleOf(target, CombatService.TOUGHNESS)
 	-- Friendly fire is off (Shared/Teams): a squad member's shots, rockets and landing never hurt
 	-- another member. A Frame's own rocket still hurts itself (its self share).
@@ -561,13 +563,17 @@ local function applyDamage(shooter: Pilot, target: Pilot, zone: HitZones.Zone, d
 	for _, handler in damagedHandlers do
 		handler(shooter, target, taken * scaleOf(target, CombatService.TOUGHNESS))
 	end
-	Net.Hit.FireAll({
-		Shooter = shooter,
-		Victim = target,
-		Zone = zone,
-		Damage = damage,
-		At = at,
-	})
+	if burn then
+		Net.Burned.FireAll({ Shooter = shooter, Victim = target, At = at })
+	else
+		Net.Hit.FireAll({
+			Shooter = shooter,
+			Victim = target,
+			Zone = zone,
+			Damage = damage,
+			At = at,
+		})
+	end
 	tellShield(target, shield, shieldLeft, left)
 	if left <= 0 then
 		shutDown(target, shooter)
@@ -605,14 +611,14 @@ local function clearSight(shot: ShotRecord, origin: Vector3, ray: Vector3, dista
 end
 
 -- Every ray of a shot along `direction`: one, or a shotgun's pellets, the same the shooter's screen threw.
-local function raysOf(weapon: Weapons.Weapon, shotId: number, direction: Vector3): { Vector3 }
+local function raysOf(weapon: Weapons.Weapon, shotId: number, direction: Vector3, cone: number): { Vector3 }
 	local pellets = weapon.pellets
 	if pellets == nil then
 		return { direction }
 	end
 	local rays: { Vector3 } = {}
 	for index = 1, pellets do
-		rays[index] = FrameSimulation.pelletRay(direction, shotId, index, pellets, weapon.spread)
+		rays[index] = FrameSimulation.pelletRay(direction, shotId, index, pellets, cone)
 	end
 	return rays
 end
@@ -665,7 +671,7 @@ local function resolveEnemy(shooter: Pilot, shot: ShotRecord, report: Report, id
 	local total = 0
 	local at: Vector3? = nil
 	local problem = "the shot's ray misses the rewound enemy"
-	for index, ray in raysOf(weapon, shot.id, report.direction) do
+	for index, ray in raysOf(weapon, shot.id, report.direction, shot.cone) do
 		local share: number?, distance = nil, math.huge
 		for _, box in boxes do
 			local _, reach = castBoxes({ { zone = "Front", cframe = box.cframe, half = box.half } }, report.origin, ray)
@@ -745,7 +751,7 @@ local function resolve(shooter: Pilot, shot: ShotRecord, report: Report)
 	local hit: { zone: HitZones.Zone, at: Vector3 }? = nil
 	local plateAt: Vector3? = nil
 	local problem = "the shot's ray misses the rewound hitboxes"
-	for index, ray in raysOf(weapon, shot.id, reported) do
+	for index, ray in raysOf(weapon, shot.id, reported, shot.cone) do
 		if shot.used[index] then
 			continue
 		end
@@ -798,7 +804,7 @@ end
 
 -- A bot's instant shot, against the Frames as they are now: the bot sees what the server sees, so
 -- there is nothing to rewind.
-local function botShot(bot: Pilot, shotId: number, origin: Vector3, direction: Vector3, weaponId: string)
+local function botShot(bot: Pilot, shotId: number, origin: Vector3, direction: Vector3, weaponId: string, cone: number)
 	local weapon = Weapons[weaponId]
 	if weapon == nil then
 		return
@@ -807,7 +813,7 @@ local function botShot(bot: Pilot, shotId: number, origin: Vector3, direction: V
 	local sight = ShotGroups.params(ShotGroups.SIGHT)
 	-- One hit for each rival, however many pellets struck it.
 	local hits: { [Pilot]: { damage: number, stopped: number, zone: HitZones.Zone, at: Vector3 } } = {}
-	for _, ray in raysOf(weapon, shotId, direction) do
+	for _, ray in raysOf(weapon, shotId, direction, cone) do
 		local world = Workspace:Raycast(origin, ray * weapon.maxRange, sight)
 		local reach = if world then (world.Position - origin).Magnitude else weapon.maxRange
 		local target, zone, distance, guarded = CombatService.castFrames(origin, ray, reach, bot)
@@ -837,15 +843,15 @@ local function botShot(bot: Pilot, shotId: number, origin: Vector3, direction: V
 	end
 end
 
-local botShots: { { bot: Pilot, id: number, origin: Vector3, direction: Vector3, weapon: string } } = {}
+local botShots: { { bot: Pilot, id: number, origin: Vector3, direction: Vector3, weapon: string, cone: number } } = {}
 local function judgeBotShots()
 	for _, shot in botShots do
-		botShot(shot.bot, shot.id, shot.origin, shot.direction, shot.weapon)
+		botShot(shot.bot, shot.id, shot.origin, shot.direction, shot.weapon, shot.cone)
 	end
 	table.clear(botShots)
 end
 
-local function onShot(player: Pilot, shotId: number, origin: Vector3, direction: Vector3)
+local function onShot(player: Pilot, shotId: number, origin: Vector3, direction: Vector3, cone: number)
 	local root = rootOf(player)
 	if root == nil then
 		return
@@ -863,7 +869,10 @@ local function onShot(player: Pilot, shotId: number, origin: Vector3, direction:
 		-- Judged after the step: a hit tells everyone, and remotes cannot fire inside it.
 		direction = if botAim then botAim(player, origin, direction) else direction
 		table.insert(shotFx, { player = player, origin = origin, direction = direction })
-		table.insert(botShots, { bot = player, id = shotId, origin = origin, direction = direction, weapon = weaponId })
+		table.insert(
+			botShots,
+			{ bot = player, id = shotId, origin = origin, direction = direction, weapon = weaponId, cone = cone }
+		)
 		return
 	end
 	-- Every other client draws this shot's tracer; the shooter already drew it. Remotes cannot
@@ -875,6 +884,7 @@ local function onShot(player: Pilot, shotId: number, origin: Vector3, direction:
 		origin = origin,
 		direction = direction,
 		weapon = weaponId,
+		cone = cone,
 		used = {},
 		claimed = {},
 	}
@@ -1156,6 +1166,28 @@ function CombatService.blast(
 		end
 	end
 	return struck
+end
+
+-- Thermite on `target`'s Frame (ThermiteService).
+function CombatService.burn(owner: Pilot, target: Pilot, damage: number, at: Vector3)
+	applyDamage(owner, target, "Legs", damage, at, true)
+end
+
+-- Thermite on the enemies over a pool at `at` and not yet in `done`, once each.
+function CombatService.scorch(owner: Pilot, at: Vector3, pool: Weapons.Pool, damage: number, done: { [number]: true })
+	local targets = enemyTargets
+	for _, found in if targets then targets.near(at, pool.radius) else {} do
+		if targets and not done[found.id] and found.point.Y - at.Y <= pool.height then
+			done[found.id] = true
+			targets.damage(found.id, damage, owner, found.point, false)
+		end
+	end
+end
+
+-- Whether a pilot's Frame is up, not destroyed.
+function CombatService.standing(pilot: Pilot): boolean
+	local hull = pilot:GetAttribute(INTEGRITY)
+	return type(hull) == "number" and hull > 0
 end
 
 -- Hurts whatever is within `radius` of `owner`'s Frame at `center` and not yet in `done`, once each: the

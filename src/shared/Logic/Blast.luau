@@ -34,6 +34,15 @@ function Blast.damageAt(damage: number, shape: Shape, distance: number, multipli
 	return math.floor(damage * Blast.falloff(shape, distance) * multiplier + 0.5)
 end
 
+-- What share of its damage a warhead does after flying `flown` studs (Weapons.Arm).
+function Blast.armed(arm: Weapons.Arm?, flown: number): number
+	if arm == nil then
+		return 1
+	end
+	local t = math.clamp((flown - arm.from) / (arm.full - arm.from), 0, 1)
+	return arm.share + (1 - arm.share) * t
+end
+
 -- Closest point of a box centered on the origin with half sizes (hx, hy, hz) to the point
 -- (px, py, pz), in the box's own space, and the distance to it (0 inside the box).
 function Blast.closestOnBox(

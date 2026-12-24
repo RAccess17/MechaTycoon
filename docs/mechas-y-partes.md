@@ -39,7 +39,7 @@ Catálogo por chasis (en negrita, lo que entra en el MVP):
 | Medio | **Repulsor**, Pulso EMP, Dron dirigido | **Microcohetes**, **Cañón de Pulso** | Fuego concentrado (daño) |
 | Pesado | **Escudo de Energía**, Barrera desplegable, Embestida | **Mortero**, **Cañón de Pulso** | Bastión (escudo) |
 
-Los nombres de Núcleo son provisionales y no copian los de Titanfall. El Camuflaje óptico solo funciona a distancia (más de 60 studs), dura pocos segundos y se rompe al disparar, para que no sea frustrante en PvP.
+Los nombres de Núcleo son provisionales y no copian los de Titanfall. El Camuflaje óptico funciona a cualquier distancia, dura pocos segundos y se rompe al disparar, para que no sea frustrante en PvP.
 
 ### Tácticos por chasis
 
@@ -47,7 +47,7 @@ Cada chasis tiene 3 Tácticos exclusivos que refuerzan su papel. El MVP trae uno
 
 | Táctico | Chasis | Qué hace | Papel | Fase |
 | --- | --- | --- | --- | --- |
-| Camuflaje óptico | Ligero | Casi invisible a distancia unos 4 s; se rompe al disparar; el aim assist lo ignora | Flanquear | MVP |
+| Camuflaje óptico | Ligero | Casi invisible unos 4 s; se rompe al disparar; el aim assist lo ignora | Flanquear | MVP |
 | Pulso de escaneo | Ligero | Revela a los enemigos en 120 studs a través de paredes durante 3 s, para todo el equipo | Información | Fase 2 |
 | Blink | Ligero | Teletransporte corto en línea de vista; deja una estela del color del equipo que delata dónde terminó | Movilidad | Fase 3 |
 | Repulsor | Medio | Onda que empuja Armazones y desvía proyectiles simulados; también te impulsa | Control | MVP |
@@ -146,12 +146,12 @@ El MVP trae 16 piezas: 3 chasis, 4 Armas, 3 Tácticos, 3 Hombros y 3 Sistemas. L
 | Minigun | Arma | 14 | 18 | Fuego sostenido de cerca; tarda en girar (Pesado) |
 | Lanzacohetes | Arma | 20 | 22 | Daño en área, recarga larga |
 | Repulsor | Táctico | 10 | 8 | Onda que empuja Armazones y desvía proyectiles simulados; también impulsa al usuario |
-| Camuflaje óptico | Táctico | 12 | 6 | Casi invisible a distancia por pocos segundos; se rompe al disparar |
+| Camuflaje óptico | Táctico | 12 | 6 | Casi invisible por pocos segundos; se rompe al disparar |
 | Escudo de Energía | Táctico | 10 | 16 | Bloquea daño frontal mientras se mantiene; se agota y se recarga |
 | Microcohetes | Hombro | 10 | 8 | Salva de seis cohetes que se dispersan en vuelo |
 | Cañón de Pulso | Hombro | 14 | 14 | Disparo cargado de alto daño |
-| Mortero | Hombro | 14 | 18 | Tiro parabólico en área, para negar zonas |
-| Supercapacitores | Sistema | 10 | 6 | +25 % de escudo; tarda 7 s en empezar a volver en lugar de 5 |
+| Mortero | Hombro | 14 | 18 | Tiro parabólico que deja termita ardiendo, para negar zonas |
+| Supercapacitores | Sistema | 10 | 6 | +25 % de escudo; tarda 6,3 s en empezar a volver en lugar de 4,5 |
 | Motor Turbo | Sistema | 14 | 7 | +1 carga de dash; cada carga tarda un 35 % más |
 | Refrigeración | Sistema | 12 | 6 | Táctico y Hombro recargan un 15 % antes; −10 % de escudo |
 
@@ -220,12 +220,12 @@ Cada pieza es un Model hecho con Parts, con un Attachment `Montaje`. El Armazón
 - **Piernas:** cada chasis lleva las suyas, a su escala (campo `legs` de su definición).
 - **Sistema:** su `Montaje` va en `Anclaje_Sistema`, en la espalda baja del chasis.
 - **Brazos cosméticos:** Model aparte con un hombro estándar desde el MVP, para abrir la ranura cosmética en Fase 2 sin rehacer chasis.
-- **Arma:** se usa a dos manos (decidido por RAccess17 el 2026-12-14). Se suelda al Attachment `Agarre` de la mano derecha, y la mano izquierda toma el agarre delantero, marcado con el Attachment `Agarre_Apoyo` del arma. El arma tiene una pose de descanso (cruzada en la panza, la que guardan los modelos) y una de disparo (al hombro derecho); las dos están en `src/shared/Data/WeaponPoses.luau`. Los dos brazos llegan a la empuñadura y a `Agarre_Apoyo` con IK de dos huesos, para que cualquier brazo sostenga cualquier arma.
+- **Arma:** se usa a dos manos (decidido por RAccess17 el 2026-12-14). Se suelda al Attachment `Agarre` de la mano derecha, y la mano izquierda toma el agarre delantero, marcado con el Attachment `Agarre_Apoyo` del arma. El arma tiene una pose de descanso (cruzada en la panza, la que guardan los modelos) y una de disparo (al hombro derecho), que es la normal en combate; las dos están en `src/shared/Data/WeaponPoses.luau`. Los dos brazos llegan a la empuñadura y a `Agarre_Apoyo` con IK de dos huesos, para que cualquier brazo sostenga cualquier arma.
 - **Táctico:** `Montaje_Tactico` en el antebrazo izquierdo, fijo en la cara que mira al rival con el brazo levantado.
 - **Partes visuales:** `CanCollide`, `CanQuery` y `CanTouch` en falso, `Massless` en verdadero, `CastShadow` en falso en piezas pequeñas.
 - **Hitbox:** Parts invisibles por chasis. Mismo chasis, misma hitbox, sin importar Sistema ni cosméticos.
 - **Pintura:** atributo `PaintZone` (`Primario`, `Secundario`, `Acento`, `Luz`); calcomanías en Attachments `Calco_1`, `Calco_2`.
-- **Presupuesto:** máximo 265 Parts por Armazón (chasis 90, piernas 60, cada brazo 40, Arma 25, Táctico 10, Hombro 15, Sistema 10), más 150 para la cabina interior, que solo renderiza su piloto. Decidido en el thread de arte; se valida en Fase 0.
+- **Presupuesto:** máximo 265 Parts por Armazón (chasis 90, piernas 60, cada brazo 40, Arma 27, Táctico 10, Hombro 15, Sistema 10), más 150 para la cabina interior, que solo renderiza su piloto. Decidido en el thread de arte; se valida en Fase 0.
 
 Quién arma el modelo y cómo se replica lo cierra el thread de arquitectura.
 

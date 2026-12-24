@@ -177,7 +177,7 @@ local function update(dt: number)
 			end
 			continue
 		end
-		if FrameSimulation.hides(body, eye) then
+		if FrameSimulation.cloaked(body) then
 			continue
 		end
 		seen[pilot] = true

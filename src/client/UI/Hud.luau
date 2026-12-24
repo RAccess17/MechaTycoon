@@ -7,6 +7,7 @@
 -- out in Offset at the 1920 x 1080 reference inside one root UIScale.
 
 local GuiService = game:GetService("GuiService")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
@@ -18,6 +19,7 @@ local CriticalGlass = require(script.Parent.Components.CriticalGlass)
 local DamageDirection = require(script.Parent.Components.DamageDirection)
 local DamageState = require(script.Parent.State.DamageState)
 local FramePanels = require(script.Parent.Components.FramePanels)
+local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
 local FrameStatus = require(script.Parent.State.FrameStatus)
 local Frames = require(ReplicatedStorage.Shared.Frames)
 local HintPanel = require(script.Parent.Components.HintPanel)
@@ -37,7 +39,9 @@ local ScreenShade = require(script.Parent.Components.ScreenShade)
 local ScreenStatic = require(script.Parent.Components.ScreenStatic)
 local SensorOverlay = require(script.Parent.Components.SensorOverlay)
 local SettingsState = require(script.Parent.State.SettingsState)
+local ShieldGlass = require(script.Parent.Components.ShieldGlass)
 local StationPrompt = require(script.Parent.Components.StationPrompt)
+local ThermiteGlass = require(script.Parent.Components.ThermiteGlass)
 local Tokens = require(script.Parent.Styles.Tokens)
 local TutorialState = require(script.Parent.State.TutorialState)
 local ZoneState = require(script.Parent.State.ZoneState)
@@ -115,13 +119,22 @@ local function lockPoint(lock: LockState.Lock, scale: number): (Vector2?, number
 	return Vector2.new(point.X, point.Y) / scale, half * perStud / scale
 end
 
--- HUD pixels from the center of the view for a direction whose tangent off it is 1.
-local function perTangent(scale: number): number
+-- HUD pixels from the center of the view to a direction `degrees` off it; by default, to the edge of the cone the
+-- own weapon's next shot goes in, as firing has opened it.
+local function reticleRadius(degrees: number?): number
 	local camera = Workspace.CurrentCamera
 	if camera == nil then
 		return 0
 	end
-	return camera.ViewportSize.Y / (2 * math.tan(math.rad(camera.FieldOfView) / 2)) / scale
+	local angle = degrees
+	if angle == nil then
+		local frame = Frames.of(Players.LocalPlayer)
+		local root = frame and frame.PrimaryPart
+		angle = if root then FrameSimulation.coneNow(root) else 0
+	end
+	return math.tan(math.rad(angle :: number))
+		* Tokens.REFERENCE_HEIGHT
+		/ (2 * math.tan(math.rad(camera.FieldOfView) / 2))
 end
 
 -- All the HUD's layout needs of the mission: its panel reads the rest (FramePanels.Mission).
@@ -143,6 +156,8 @@ local function Hud(props: Props)
 	local status = if down then nil else outline
 	local critical = status ~= nil and status.critical
 	local viewGlass = useAtom(CockpitScreens.view)
+	local burn = useAtom(CombatFeedback.burn)
+	local shieldBroke = useAtom(CombatFeedback.shieldBroke)
 	local onFoot = useAtom(BaseStatus.onFoot)
 	local wallet = useAtom(BaseStatus.wallet)
 	local prompt = useAtom(BaseStatus.prompt)
@@ -204,6 +219,14 @@ local function Hud(props: Props)
 				Sensors = if down or onFoot
 					then nil
 					else e(SensorOverlay, { scale = scale, reduced = options.hudDensity == 2 }),
+				Reticle = if down
+						or onFoot
+						or (status and status.atEase)
+					then nil
+					else e(
+						FramePanels.Reticle,
+						{ clock = clock, cone = status ~= nil and status.cone, radius = reticleRadius }
+					),
 				Damage = if down or onFoot then nil else e(DamageDirection, { ways = DamageState.ways }),
 			}),
 			props.moving
@@ -213,6 +236,19 @@ local function Hud(props: Props)
 				e(CriticalGlass, { clock = clock, height = CockpitScreens.VIEW_HEIGHT }),
 				viewGlass
 			)
+			else nil,
+		Thermite = if burn
+				and status
+				and viewGlass
+			then ReactRoblox.createPortal(
+				e(ThermiteGlass, { clock = clock, at = burn.at, cooledAt = burn.cooledAt }),
+				viewGlass
+			)
+			else nil,
+		ShieldBroke = if shieldBroke
+				and status
+				and viewGlass
+			then ReactRoblox.createPortal(e(ShieldGlass, { clock = clock, at = shieldBroke }), viewGlass)
 			else nil,
 		Static = if status then e(ScreenStatic, { shock = CockpitScreens.shock, bands = STATIC_BANDS }) else nil,
 		MapGlass = screens
@@ -263,14 +299,6 @@ local function Hud(props: Props)
 				}),
 			})
 			else nil,
-		Reticle = if down or onFoot
-			then nil
-			else e(FramePanels.Reticle, {
-				clock = clock,
-				spread = if status then status.spread else 0,
-				cone = status ~= nil and status.cone,
-				perTangent = perTangent(scale),
-			}),
 		SystemLog = e(FramePanels.Log, { clock = clock, scale = scale, down = down, out = out }),
 		Integrity = status and e("Frame", {
 			AnchorPoint = Vector2.new(0, 1),

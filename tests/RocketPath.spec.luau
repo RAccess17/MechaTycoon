@@ -36,7 +36,10 @@ test("it leaves its tube on its line and never strays far from it, nor jumps", f
 		local most = 0
 		for flown = 1, shot.range do
 			local x, y = RocketPath.weave(seed, flown, wander)
-			equal(math.abs(x) <= wander.sway and math.abs(y) <= wander.sway, true)
+			local yaw, pitch = RocketPath.scatter(seed, wander)
+			local past = math.max(flown - wander.gather, 0)
+			equal(math.abs(x - math.tan(yaw) * past) <= wander.sway + 1e-9, true)
+			equal(math.abs(y + math.tan(pitch) * past) <= wander.sway + 1e-9, true)
 			equal(math.abs(x - lastX) < 0.5 and math.abs(y - lastY) < 0.5, true, `a jump at {flown}`)
 			most = math.max(most, math.abs(x), math.abs(y))
 			lastX, lastY = x, y
@@ -45,54 +48,78 @@ test("it leaves its tube on its line and never strays far from it, nor jumps", f
 	end
 end)
 
--- Rockets of a salvo, on average, whose blast reaches a Medium `distance` studs away. Its shooter keeps the
--- aim on it all along; it does `what` `reaction` seconds after the first one leaves.
-local HALF_WIDTH = 5
-local function hits(distance: number, what: "Stand" | "Walk" | "Dash", reaction: number): number
+-- Rockets of a salvo, on average, that touch a Medium `distance` studs away: one that passes beside it flies on,
+-- its blast counts for nothing (measured in Studio on 2026-12-24). What the shooter sees is SEEN seconds old.
+-- "Walk": it goes on at its pace and the shooter aims ahead of it by `lead` of what is needed. "Dash": it dashes
+-- 0.3 s after the first one leaves, and the shooter keeps the aim on it.
+local HALF_WIDTH, HALF_HEIGHT, SEEN, REACTION = 5, 8, 0.1, 0.3
+local function flight(distance: number): number
+	local seconds, flown = 0, 0
+	while flown < distance do
+		flown += RocketPath.speed(shot, flown) / 480
+		seconds += 1 / 480
+	end
+	return seconds
+end
+local function hits(distance: number, what: "Stand" | "Walk" | "Dash", lead: number): number
 	local stats = Locomotion.Chassis.Medium
-	local function aside(now: number): number
-		local since = now - reaction
-		if since <= 0 or what == "Stand" then
-			return 0
-		elseif what == "Walk" then
-			return stats.walkSpeed * math.max(since - 0.175, 0) -- 0.35 s to its pace
-		end
+	local function dashed(now: number): number
+		local since = math.max(now - REACTION, 0)
 		local dash = Locomotion.DASH_DURATION
 		return stats.dashDistance * math.min(since / dash, 1) + stats.walkSpeed * math.max(since - dash, 0)
 	end
-	local count = 0
+	local count, seconds = 0, flight(distance)
 	for use = 1, USES do
 		for index = 1, salvo.count do
-			local leaves = (index - 1) * salvo.interval
 			local seed = RocketPath.seed(use, index)
-			local yaw = RocketPath.scatter(seed, wander)
-			local at = aside(leaves) + math.tan(yaw) * distance + RocketPath.weave(seed, distance, wander)
-			local off = math.abs(at - aside(leaves + distance / shot.rocket.speed)) - HALF_WIDTH
-			count += if off <= shot.rocket.radius then 1 else 0
+			local yaw, pitch = RocketPath.scatter(seed, wander)
+			local x, y = RocketPath.weave(seed, distance, wander)
+			local leaves = (index - 1) * salvo.interval
+			local moved = 0
+			if what == "Walk" then
+				moved = stats.walkSpeed * (seconds * (1 - lead) + SEEN)
+			elseif what == "Dash" then
+				moved = dashed(leaves + seconds) - dashed(leaves - SEEN)
+			end
+			local aside = math.abs(x - math.tan(yaw) * distance - moved)
+			local above = math.abs(y + math.tan(pitch) * distance)
+			count += if aside <= HALF_WIDTH and above <= HALF_HEIGHT then 1 else 0
 		end
 	end
 	return count / USES
 end
 
-test("up close it is hard to get away, from afar there is time to", function()
-	-- 0.3 s: a person seeing the first one leave.
-	local reaction = 0.3
-	equal(hits(30, "Dash", reaction) >= 3, true, "30 studs: half the salvo at least")
-	equal(hits(50, "Walk", reaction) >= 5, true, "50 studs: walking is not enough")
-	equal(hits(50, "Dash", reaction) <= 2, true, "50 studs: a quick dash takes most of it away")
-	equal(hits(70, "Dash", reaction) <= 0.5, true, "70 studs: all of it")
-	equal(hits(140, "Walk", reaction) <= 1, true, "140 studs: walking is enough")
-	local last = math.huge
-	for _, distance in { 30, 50, 70, 100, 140 } do
-		local now = hits(distance, "Dash", reaction)
-		equal(now <= last + 0.1, true, `{distance} studs`)
-		last = now
+test("up close it is hard to get away, from afar a dash does it", function()
+	equal(hits(30, "Dash", 0) >= 2, true, "30 studs: some of it always")
+	equal(hits(50, "Dash", 0) <= 1.5, true, "50 studs: a quick dash takes most of it away")
+	equal(hits(70, "Dash", 0) <= 0.5, true, "70 studs: all of it")
+	equal(hits(100, "Dash", 0) <= 0.1, true, "100 studs: all of it")
+end)
+
+test("at medium range, whoever leads a walking rival gets most of the salvo in", function()
+	for _, distance in { 50, 70, 100, 140 } do
+		equal(hits(distance, "Walk", 1) >= 4.8, true, `{distance} studs`)
 	end
+	equal(flight(100) <= 0.5, true, "little to lead by")
+	equal(hits(100, "Walk", 0) <= 1, true, "aimed right at it, it still misses")
 end)
 
 test("whoever stands still takes nearly all of it at the range it is meant for", function()
-	equal(hits(60, "Stand", 0) >= 5.9, true)
-	equal(hits(120, "Stand", 0) >= 5, true)
+	equal(hits(60, "Stand", 0) >= 5.5, true)
+	equal(hits(120, "Stand", 0) >= 5.5, true)
+end)
+
+test("past `gather` a salvo stops opening, and it flies faster the further it goes", function()
+	for index = 1, salvo.count do
+		local seed = RocketPath.seed(3, index)
+		local yaw = RocketPath.scatter(seed, wander)
+		local function off(distance: number): number
+			return -math.tan(yaw) * distance + RocketPath.weave(seed, distance, wander)
+		end
+		equal(math.abs(off(200)) <= math.tan(math.rad(wander.spread)) * wander.gather + wander.sway + 1e-6, true)
+	end
+	equal(RocketPath.speed(shot, 30), shot.rocket.speed, "as ever up close")
+	equal(RocketPath.speed(shot, 200), wander.boost.speed)
 end)
 
 test("the fuse goes off beside a drone, where it is nearest, and only once", function()

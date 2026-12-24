@@ -3,7 +3,9 @@
 -- acierto ... distinto para el punto débil"; docs/mockups/hud-cabina.html). A center dot, four
 -- ticks, and when the server confirms a hit, four diagonal marks that fade in
 -- GameFeel.HIT_MARKER_TIME: longer and in `alarma` on a weak spot (Cabina or Núcleo).
--- The ticks stand at the weapon's real spread. A shotgun draws its whole cone, four arcs, and after a
+-- The ticks stand at the real spread of the next shot: they open as the weapon fires and close as it rests
+-- (Weapons.Bloom; RAccess17, 2026-12-24), painted on each frame (Hooks/usePainter). A shotgun draws its whole cone,
+-- four arcs, and after a
 -- shot a mark for each pellet where it went: lit if it struck, `alarma` on a weak spot, dim if not
 -- (asked by RAccess17 on 2026-12-22).
 
@@ -12,6 +14,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local GameFeel = require(ReplicatedStorage.Shared.Data.GameFeel)
 local React = require(ReplicatedStorage.Packages.React)
 local Tokens = require(script.Parent.Parent.Styles.Tokens)
+local usePainter = require(script.Parent.Parent.Hooks.usePainter)
 
 local e = React.createElement
 local color = Tokens.color
@@ -24,10 +27,10 @@ export type Props = {
 	clock: any, -- binding of os.clock() (Hooks/useClock)
 	hit: HitConfirm?,
 	kill: number?, -- os.clock() of the last kill the server confirmed
-	spread: number, -- degrees, radius of the weapon's cone
 	cone: boolean, -- a shotgun: draws all of it
 	pellets: Pellets?, -- where the last shot's went
-	perTangent: number, -- HUD pixels from the center for a tangent of 1: the camera's zoom
+	-- HUD pixels from the center to `degrees` off it at this zoom; without them, to the edge of the cone now.
+	radius: (degrees: number?) -> number,
 }
 
 local TICK_GAP = Tokens.space.s8 -- from the center to the first pixel of a tick
@@ -39,6 +42,20 @@ local KILL_RADIUS = Tokens.space.s24
 local KILL_LENGTH = Tokens.space.s24
 local ARC_PIECES = 5 -- bars in each of the cone's four arcs
 local ARC_SPAN = math.rad(56)
+local ARC_STEP = ARC_SPAN / ARC_PIECES
+local GLIDE = 30 -- 1/s: how fast the ticks follow the cone
+local TICKS: { [string]: Vector2 } = {
+	Up = Vector2.new(0, -1),
+	Down = Vector2.new(0, 1),
+	Left = Vector2.new(-1, 0),
+	Right = Vector2.new(1, 0),
+}
+local ARCS: { [string]: number } = {} -- each bar of the cone's arcs, and its angle
+for quarter = 0, 3 do
+	for index = 1, ARC_PIECES do
+		ARCS[`Arc{quarter}_{index}`] = math.rad(45 + 90 * quarter) + (index - (ARC_PIECES + 1) / 2) * ARC_STEP
+	end
+end
 local PELLET_HIT = 6
 local PELLET_MISS = 4
 local MISS_FAINT = 0.35 -- transparency a miss starts from
@@ -59,29 +76,36 @@ end
 
 local function Reticle(props: Props)
 	local hit = props.hit
-	local radius = math.tan(math.rad(props.spread)) * props.perTangent
-	local gap = math.max(TICK_GAP, radius)
-	local children: { [string]: any } = {
-		Center = bar(0, 0, 3, 3),
-		Up = bar(0, -(gap + TICK_LENGTH / 2), 2, TICK_LENGTH),
-		Down = bar(0, gap + TICK_LENGTH / 2, 2, TICK_LENGTH),
-		Left = bar(-(gap + TICK_LENGTH / 2), 0, TICK_LENGTH, 2),
-		Right = bar(gap + TICK_LENGTH / 2, 0, TICK_LENGTH, 2),
-	}
-	if props.cone then
-		local step = ARC_SPAN / ARC_PIECES
-		local length = 2 * radius * math.tan(step / 2) + 1
-		for quarter = 0, 3 do
-			for index = 1, ARC_PIECES do
-				local angle = math.rad(45 + 90 * quarter) + (index - (ARC_PIECES + 1) / 2) * step
-				children[`Arc{quarter}_{index}`] = bar(
-					math.cos(angle) * radius,
-					math.sin(angle) * radius,
-					length,
-					2,
-					{ Rotation = math.deg(angle) + 90 }
-				)
+	local eased = React.useRef({ radius = -1, at = 0 }).current :: any
+	local ref = usePainter(function(set, now)
+		-- The simulation opens it a step at a time: it glides between them.
+		local want = props.radius()
+		local radius = if eased.radius < 0
+			then want
+			else eased.radius + (want - eased.radius) * (1 - math.exp(-GLIDE * (now - eased.at)))
+		eased.radius, eased.at = radius, now
+		local gap = math.round(math.max(TICK_GAP, radius) * 2) / 2 + TICK_LENGTH / 2
+		for name, way in TICKS do
+			set(name, "Position", UDim2.new(0.5, way.X * gap, 0.5, way.Y * gap))
+		end
+		if props.cone then
+			local shown = math.round(radius * 2) / 2
+			local length = 2 * shown * math.tan(ARC_STEP / 2) + 1
+			for name, angle in ARCS do
+				set(name, "Position", UDim2.new(0.5, math.cos(angle) * shown, 0.5, math.sin(angle) * shown))
+				set(name, "Size", UDim2.fromOffset(length, 2))
 			end
+		end
+	end)
+	local children: { [string]: any } = { Center = bar(0, 0, 3, 3) }
+	for name, way in TICKS do
+		local across = way.X ~= 0
+		children[name] =
+			bar(0, 0, if across then TICK_LENGTH else 2, if across then 2 else TICK_LENGTH, { ref = ref(name) })
+	end
+	if props.cone then
+		for name, angle in ARCS do
+			children[name] = bar(0, 0, 0, 2, { Rotation = math.deg(angle) + 90, ref = ref(name) })
 		end
 	end
 	local pellets = props.pellets
@@ -95,7 +119,7 @@ local function Reticle(props: Props)
 		for index, pellet in pellets.list do
 			local size = if pellet.hit then PELLET_HIT else PELLET_MISS
 			children[`Pellet{index}`] =
-				bar(math.tan(pellet.x) * props.perTangent, -math.tan(pellet.y) * props.perTangent, size, size, {
+				bar(props.radius(math.deg(pellet.x)), -props.radius(math.deg(pellet.y)), size, size, {
 					ZIndex = 2,
 					BackgroundColor3 = if not pellet.hit
 						then color.hudContorno

@@ -30,6 +30,11 @@ export type Down = { by: string?, at: number, respawnAt: number }
 export type Pellet = { x: number, y: number, hit: boolean, weakSpot: boolean }
 export type Pellets = { at: number, list: { Pellet } }
 
+-- Thermite on this player's Frame (ThermiteFxController): since when, and since when it cools down.
+export type Burn = { at: number, cooledAt: number? }
+
+CombatFeedback.burn = Charm.atom(nil :: Burn?)
+CombatFeedback.shieldBroke = Charm.atom(nil :: number?) -- os.clock() of when this player's last did
 CombatFeedback.pellets = Charm.atom(nil :: Pellets?)
 CombatFeedback.hitConfirm = Charm.atom(nil :: HitConfirm?)
 CombatFeedback.zoneHit = Charm.atom(nil :: ZoneHit?)

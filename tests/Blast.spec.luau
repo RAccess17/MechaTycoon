@@ -50,4 +50,14 @@ test("closest point on a box: inside is 0, outside measures to the nearest face 
 	near(corner, 5, "to a corner")
 end)
 
+test("the rocket arms as it flies: a third of its damage point blank, all of it from afar", function()
+	local rocket = Weapons.launcher_rocket_shrike.rocket :: any
+	equal(Blast.armed(rocket.arm, 0), 0.35)
+	equal(Blast.armed(rocket.arm, rocket.arm.from), 0.35)
+	equal(math.abs(Blast.armed(rocket.arm, 40) - 0.675) < 1e-9, true)
+	equal(Blast.armed(rocket.arm, rocket.arm.full), 1)
+	equal(Blast.armed(rocket.arm, math.huge), 1)
+	equal(Blast.armed(nil, 0), 1, "the others always are")
+end)
+
 TestKit.finish()

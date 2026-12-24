@@ -24,6 +24,11 @@ Tokens.color = table.freeze({
 	-- The shield's bar, as in the mock-up: lit and empty.
 	hudEscudo = Color3.fromHex("9FD3EE"),
 	hudEscudoVacio = Color3.fromHex("1F3A47"),
+	-- Thermite on the big screen, from its edge in.
+	termitaBorde = Color3.fromHex("4A1608"),
+	termita = Color3.fromHex("C8430F"),
+	termitaBrillo = Color3.fromHex("FF9A3D"),
+	termitaNucleo = Color3.fromHex("FFD9A0"),
 	-- The cockpit monitors' lit glass, warm or Kestrel's cold, its shade and its text.
 	cristalCalido = Color3.fromHex("5A3214"),
 	cristalFrio = Color3.fromHex("1F4452"),

@@ -22,7 +22,7 @@ local EFFECTS: { [string]: Effects } = {
 		dashCharges = 0,
 		dashRecharge = 1,
 		shield = 1.25,
-		shieldDelay = 1.4, -- 5 s to 7 s
+		shieldDelay = 1.4, -- 4.5 s to 6.3 s
 		cooldown = 1,
 	}),
 	sys_cooling = table.freeze({ dashCharges = 0, dashRecharge = 1, shield = 0.9, shieldDelay = 1, cooldown = 0.85 }),

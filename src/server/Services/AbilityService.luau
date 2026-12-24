@@ -23,6 +23,7 @@ local Destruction = require(ReplicatedStorage.Shared.Data.Destruction)
 local EnemyService = require(script.Parent.EnemyService)
 local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
 local Frames = require(ReplicatedStorage.Shared.Frames)
+local LobAim = require(ReplicatedStorage.Shared.Simulation.LobAim)
 local Net = require(ReplicatedStorage.Shared.Net.Server)
 local Pilots = require(ReplicatedStorage.Shared.Pilots)
 local PlasmaService = require(script.Parent.PlasmaService)
@@ -37,7 +38,6 @@ type Pilot = Pilots.Pilot
 local AbilityService = {}
 
 local Attr = FrameSimulation.Attr
-local GROUND_DEPTH = 300 -- studs below the aim where a lobbed salvo looks for the ground
 local GUIDED_WARNING = 2.5 -- seconds a guided salvo's target stays warned once it leaves
 local LOCK_PERIOD = 0.05 -- seconds between two looks for each pilot's target
 
@@ -201,9 +201,7 @@ local function groundAt(player: Pilot, eye: Vector3, look: Vector3, reach: numbe
 	local rival, _, rivalFar = CombatService.castFrames(eye, look, far, player)
 	local enemy, enemyFar = CombatService.castEnemies(eye, look, far)
 	far = math.min(far, if rival then rivalFar else far, if enemy then enemyFar else far)
-	local at = eye + look * far
-	local ground = Workspace:Raycast(at - look + Vector3.yAxis, Vector3.new(0, -GROUND_DEPTH, 0), sight)
-	return if ground then ground.Position else at
+	return (LobAim.ground(eye, look, far))
 end
 
 -- Launches what is due. Returns whether the salvo is over.
@@ -284,7 +282,7 @@ local function acquire(player: Pilot, lock: Abilities.Lock, eye: Vector3, look: 
 	end
 	for _, other in Pilots.all() do
 		local root = if other ~= player and not Teams.allies(player, other) then liveRoot(other) else nil
-		if root and not FrameSimulation.hides(root, eye) then
+		if root and not FrameSimulation.cloaked(root) then
 			local chest = Frames.chest(root)
 			local ok, off = aimedAt(lock, eye, look, chest, lock.angle)
 			if ok then
@@ -356,7 +354,7 @@ local function stepLock(player: Pilot, dt: number)
 	local target = state.target
 	local point = target and pointOf(target)
 	local prey = target and target.player and liveRoot(target.player)
-	if prey and FrameSimulation.hides(prey, eye) then
+	if prey and FrameSimulation.cloaked(prey) then
 		point = nil -- camouflaged: as good as gone
 	end
 	local held = false
