@@ -22,6 +22,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local ArmJoints = require(ReplicatedStorage.Shared.Logic.ArmJoints)
 local ArmLimits = require(ReplicatedStorage.Shared.Data.ArmLimits)
+local Attr = require(ReplicatedStorage.Shared.Data.FrameState).Attr
 local HitZones = require(ReplicatedStorage.Shared.Data.HitZones)
 local MechaParts = require(ReplicatedStorage.Shared.Data.MechaParts)
 local ViewmodelFraming = require(ReplicatedStorage.Shared.Logic.ViewmodelFraming)
@@ -304,7 +305,8 @@ function ArmPose.read(frame: Model): Rig?
 	-- Right hand: its Agarre is the weapon's Montaje.
 	right.hold = agarre.CFrame:Inverse()
 	-- Left hand: its Apoyo is the weapon's Agarre_Apoyo.
-	local hold = WeaponPoses.HOLDS[(root and root:GetAttribute("Weapon") or "") :: string] or WeaponPoses.DEFAULT_HOLD
+	local hold = WeaponPoses.HOLDS[(root and root:GetAttribute(Attr.Weapon) or "") :: string]
+		or WeaponPoses.DEFAULT_HOLD
 	left.socket = turnGrip(montaje.CFrame:Inverse() * apoyo.CFrame, hold.turn)
 	left.hold = palm.CFrame:Inverse()
 	left.slides = true
@@ -325,7 +327,7 @@ function ArmPose.read(frame: Model): Rig?
 			end
 		end
 	end
-	local data = root and MechaParts[root:GetAttribute("Chassis") :: string] -- FrameSimulation.Attr
+	local data = root and MechaParts[root:GetAttribute(Attr.Chassis) :: string]
 	local scale = (data and data.armScale) or 1
 	right.scale, left.scale = scale, scale
 	return {
@@ -684,10 +686,22 @@ local function vector(v: { read x: number, read y: number, read z: number }): Ve
 	return Vector3.new(v.x, v.y, v.z)
 end
 
+-- The left Clavicle swung `degrees` forward about its pivot, in the chassis's own space.
+local function protracted(arm: Arm, degrees: number): CFrame
+	local rest = arm.rest.Clavicle
+	return rest * CFrame.fromAxisAngle(rest:VectorToObjectSpace(UP), -math.rad(degrees))
+end
+
 -- An arm `amount` of the way from `bones` to pointing its upper arm and forearm the ways in `ways`
 -- (chassis space), the wrist straight.
 type Way = { read x: number, read y: number, read z: number }
-local function pointArm(arm: Arm, bones: Bones, ways: { read upper: Way, read fore: Way }, amount: number): Bones
+local function pointArm(
+	arm: Arm,
+	bones: Bones,
+	ways: { read upper: Way, read fore: Way },
+	amount: number,
+	protract: number? -- degrees the shoulder goes ahead on its girdle
+): Bones
 	if amount <= 0 then
 		return bones
 	end
@@ -702,7 +716,7 @@ local function pointArm(arm: Arm, bones: Bones, ways: { read upper: Way, read fo
 		UpperArm = frame(upperWay, arm.neutral.UpperArm),
 		Forearm = frame(foreWay, arm.neutral.Forearm),
 		Hand = frame(foreWay, arm.neutral.Hand),
-	}, amount)
+	}, amount, if protract then protracted(arm, protract) else nil)
 end
 
 -- The left arm `amount` of the way from `bones` to raised for the Tactical (WeaponPoses.RAISED), in
@@ -720,14 +734,11 @@ function ArmPose.raise(rig: Rig, bones: Bones, amount: number, guard: boolean): 
 		return plumb:Inverse() * CFrame.fromMatrix(Vector3.zero, x, -way) * plumb * arm.rest[bone].Rotation
 	end
 	local level = (-fore):Cross(-Vector3.zAxis).Unit
-	-- The girdle swings the shoulder forward about its pivot, in the chassis's own space.
-	local rest = arm.rest.Clavicle
-	local swung = rest * CFrame.fromAxisAngle(rest:VectorToObjectSpace(UP), -math.rad(ways.protract))
 	return turnBones(arm, bones, {
 		UpperArm = frame(upper:Cross(fore).Unit, upper, "UpperArm"),
 		Forearm = frame(level, fore, "Forearm"),
 		Hand = frame(level, fore, "Hand"),
-	}, amount, swung)
+	}, amount, protracted(arm, ways.protract))
 end
 
 -- The right arm `amount` of the way to its side, the weapon in it, behind an energy shield
@@ -787,20 +798,41 @@ end
 function ArmPose.punch(rig: Rig, bones: Bones, away: number, out: number): Bones
 	local back, ahead = WeaponPoses.PUNCH.back, WeaponPoses.PUNCH.ahead
 	local ways = { upper = between(back.upper, ahead.upper, out), fore = between(back.fore, ahead.fore, out) }
-	return pointArm(rig.arms.ArmL, bones, ways, away)
+	return pointArm(rig.arms.ArmL, bones, ways, away, back.protract + (ahead.protract - back.protract) * out)
 end
 
--- The same from the own cockpit (WeaponPoses.PUNCH_VIEW).
+-- The torso's move at the hip behind that arm, for Logic/Melee.pose's `turn`: on every other screen and,
+-- the same, under the server's hitboxes.
+function ArmPose.blow(rig: Rig, turn: number): CFrame
+	local body = if turn > 0 then WeaponPoses.PUNCH_BODY.back else WeaponPoses.PUNCH_BODY.ahead
+	local share = math.abs(turn)
+	return CFrame.new(0, -body.drop * rig.scale * share, 0)
+		* CFrame.Angles(0, math.rad(body.yaw) * share, 0)
+		* CFrame.Angles(math.rad(body.lean) * share, 0, 0)
+end
+
+-- The same from the own cockpit (WeaponPoses.PUNCH_VIEW), its upper arm in sight too.
 function ArmPose.punchInView(rig: Rig, eye: Vector3, bones: Bones, away: number, out: number): Bones
 	if away <= 0 then
 		return bones
 	end
 	local back, ahead = WeaponPoses.PUNCH_VIEW.back, WeaponPoses.PUNCH_VIEW.ahead
-	return placeInView(rig, eye, bones, away, {
+	local outer = between(back.outer, ahead.outer, out)
+	local placed = placeInView(rig, eye, bones, away, {
 		elbow = between(back.elbow, ahead.elbow, out),
 		fore = between(back.fore, ahead.fore, out),
-		outer = between(back.outer, ahead.outer, out),
+		outer = outer,
 	}, false)
+	-- The viewmodel's shoulder is not where this arm comes from: the upper arm hangs from its elbow.
+	local arm = rig.arms.ArmL
+	local fromEye = ArmPose.chassis(rig, 0):Inverse() * CFrame.new(eye)
+	local y = -vector(between(back.upper, ahead.upper, out)).Unit
+	local side = -vector(outer).Unit
+	local x = (side - y * side:Dot(y)).Unit
+	local turn = fromEye.Rotation * CFrame.fromMatrix(Vector3.zero, x, y) * arm.base.Rotation * arm.neutral.UpperArm
+	local elbow = placed.Forearm.Position
+	placed.UpperArm = CFrame.new(elbow) * turn * CFrame.new(-arm.rest.UpperArm:ToObjectSpace(arm.rest.Forearm).Position)
+	return placed
 end
 
 -- An arm, with whatever its hand holds, moved `offset` studs (of the poses' own size) as the pilot's eye sees it.

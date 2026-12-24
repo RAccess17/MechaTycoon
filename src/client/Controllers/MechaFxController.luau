@@ -37,7 +37,6 @@ local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulat
 local Frames = require(ReplicatedStorage.Shared.Frames)
 local GameFeel = require(ReplicatedStorage.Shared.Data.GameFeel)
 local LegsController = require(script.Parent.LegsController)
-local Melee = require(ReplicatedStorage.Shared.Logic.Melee)
 local Pilots = require(ReplicatedStorage.Shared.Pilots)
 local Recoil = require(ReplicatedStorage.Shared.Logic.Recoil)
 local ViewmodelController = require(script.Parent.ViewmodelController)
@@ -75,7 +74,7 @@ type Tracked = {
 	bones: { [ArmPose.ArmName]: ArmPose.Bones }, -- as last solved, before the ability's move
 	raise: number, -- 0 to 1, the left arm up (Ability.reach)
 	launcher: number, -- 0 to 1, the launcher out
-	punch: number, -- 0 to 1, the left arm in a melee blow, and how far stretched (Logic/Melee.arm)
+	punch: number, -- 0 to 1, the left arm in a melee blow, and how far stretched (Logic/Melee.pose)
 	reach: number,
 	pod: Motor6D?, -- the launcher's joint on the chassis
 	barrels: Motor6D?, -- a rotary weapon's turning barrels
@@ -183,19 +182,15 @@ local function step(entry: Tracked, now: number)
 	entry.raise = Ability.reach(entry.raise, FrameSimulation.tacticalBusy(entry.source), dt)
 	entry.launcher = Ability.reach(entry.launcher, FrameSimulation.shoulderBusy(entry.source), dt)
 	local raise, launcher = WeaponPose.ease(entry.raise), WeaponPose.ease(entry.launcher)
-	local blow, left = FrameSimulation.blowOf(entry.source), entry.source:GetAttribute(Attr.Melee)
-	local punch, reach = 0, 0
-	if blow and type(left) == "number" then
-		local drawn, out = Melee.arm(left, blow)
-		punch = WeaponPose.ease(drawn)
-		reach = WeaponPose.ease(out or 0)
-	end
+	local drawn, reach, turn = FrameSimulation.blowPose(entry.source)
+	local punch = WeaponPose.ease(drawn)
 	local struck = entry.punch ~= punch or entry.reach ~= reach
 	entry.punch, entry.reach = punch, reach
 	local away = math.max(raise, launcher, punch)
 	local podKick = launcherKick(entry, now)
 	if entry.eye then
 		ViewmodelController.placeLauncher(launcher, podKick)
+		ViewmodelController.showUpperArm(punch > 0)
 	elseif entry.pod then
 		local at = CFrame.new(0, WeaponPoses.LAUNCHER_LIFT * entry.rig.scale * launcher, podKick)
 		if entry.appliedPod ~= at then
@@ -240,6 +235,9 @@ local function step(entry: Tracked, now: number)
 		local r = weapon.recoil
 		local wobble = math.rad(r.torsoShudder) * shudder
 		body *= CFrame.Angles(math.rad(r.torsoPitch) * kick, -math.rad(r.torsoYaw) * kick + wobble, wobble * 0.5)
+	end
+	if body and turn ~= 0 then
+		body *= ArmPose.blow(entry.rig, turn) -- all its weight goes behind the fist
 	end
 	-- Running they lean into the run's stance, as the server tilts their hitboxes.
 	local stance = if entry.eye then nil else LegsController.stance(entry.root.Parent :: Model)

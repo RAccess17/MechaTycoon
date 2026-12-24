@@ -126,6 +126,21 @@ event RocketExploded {
 	},
 }
 
+-- What a melee blow's own pilot saw it strike (MeleeController), so a hit on their screen is a hit: the
+-- server strikes by itself what its own blow meets, and with this what it met on theirs, if it was there
+-- a moment ago (MeleeService).
+event MeleeReport {
+	From: Client,
+	Type: Reliable,
+	Call: SingleSync,
+	Data: struct {
+		Blow: u16, -- the Frame's MeleeUses
+		Target: Instance?, -- a Frame's pilot, or nil for an enemy
+		Enemy: u16?,
+		Seen: vector, -- where the target's Root (an enemy's pivot) was on that screen
+	},
+}
+
 -- A melee blow struck something (MeleeService), to everyone: the sparks and the sound. Damage goes out as
 -- Hit or EnemyHit events. No Victim: an enemy that is no Frame.
 event MeleeHit {
@@ -135,6 +150,7 @@ event MeleeHit {
 	Data: struct {
 		Shooter: Instance,
 		Victim: Instance?,
+		Enemy: u16?, -- its id, when it is no Frame
 		At: vector,
 	},
 }

@@ -31,7 +31,10 @@ local CockpitController = {}
 local player = Players.LocalPlayer
 
 local DEPTH = 0.3 -- studs before the camera: past its near plane, nearer than the weapon
-local VIEW_DEPTH = 0.45 -- of the big screen: just past the farthest of the cockpit
+local VIEW_BEHIND = 1.5 -- times the cockpit's depth, the big screen's: just past its farthest piece
+local SLANT = 0.005 -- of half the screen's height: more than this off its place is seen
+local PANEL = 0.04 -- of a piece's shortest side: how thick its panels are
+local CORE = 0.9 -- of a piece: what is under them
 local AUTHORED = 10 -- studs that are half the screen's height in the models
 local REDUCED_OUT = 0.45 -- how far the reduced one draws back, in shares of a post's width
 local POST = 1.7 -- studs, as authored
@@ -47,6 +50,13 @@ local SCREEN_LIGHT = 1.5 -- the glass's brightness
 local MOST_GROWN = 1.5 -- how many times bigger the monitors get on a small screen
 local COLD = "chassis_light_kestrel" -- whose light is blue
 
+type Piece = {
+	part: BasePart,
+	offset: CFrame, -- from the point DEPTH ahead of the camera, without zoom
+	size: Vector3,
+	round: boolean,
+}
+
 type Shown = {
 	model: Model,
 	chassis: string,
@@ -54,7 +64,9 @@ type Shown = {
 	aspect: number,
 	grow: number,
 	parts: { BasePart },
-	offsets: { CFrame }, -- of each, from the point DEPTH ahead of the camera
+	pieces: { Piece }, -- the same, as the zoom needs to place them again
+	offsets: { CFrame }, -- of each, from the point `deeper` times DEPTH ahead of the camera
+	deeper: number,
 	lamps: { BasePart },
 	lights: { { part: BasePart, color: Color3 } }, -- the light along the screen's frame, and its own color
 	lit: boolean,
@@ -133,14 +145,15 @@ local function newView(camera: Camera): Part
 	return part
 end
 
-local function moveView(camera: Camera, aspect: number)
+local function moveView(camera: Camera, aspect: number, depth: number)
 	local found = viewPart
 	if found and found.Parent ~= camera then
 		hideView()
 		found = nil
 	end
 	local part = found or newView(camera)
-	local high = 2 * VIEW_DEPTH * math.tan(math.rad(camera.FieldOfView) / 2)
+	local ahead = VIEW_BEHIND * depth
+	local high = 2 * ahead * math.tan(math.rad(camera.FieldOfView) / 2)
 	local size = Vector3.new(high * aspect, high, 0.05)
 	if not part.Size:FuzzyEq(size, 1e-3) then
 		part.Size = size
@@ -148,7 +161,7 @@ local function moveView(camera: Camera, aspect: number)
 			viewGui.CanvasSize = Vector2.new(CockpitScreens.VIEW_HEIGHT * aspect, CockpitScreens.VIEW_HEIGHT)
 		end
 	end
-	part.CFrame = camera.CFrame * CFrame.new(0, 0, -VIEW_DEPTH - 0.025)
+	part.CFrame = camera.CFrame * CFrame.new(0, 0, -ahead - 0.025)
 end
 
 local function remove()
@@ -156,6 +169,78 @@ local function remove()
 		light(nil, "")
 		shown.model:Destroy()
 		shown = nil
+	end
+end
+
+-- A piece as it must be for a view `deeper` times as deep: every point of it that much farther and no
+-- wider falls on the same spot of the screen. A tilted box would come out slanted, which a Part cannot
+-- be: its longest side is exact, the next one squared to it and the shortest takes what is left. Also
+-- returns how far off, in studs, that leaves the faces across its shortest side.
+type Side = { axis: number, way: Vector3, long: number }
+local function deepen(offset: CFrame, size: Vector3, round: boolean, deeper: number): (CFrame, Vector3, number)
+	local stretch = Vector3.new(1, 1, deeper)
+	local sides: { Side } = {
+		{ axis = 1, way = offset.XVector, long = size.X },
+		{ axis = 2, way = offset.YVector, long = size.Y },
+		{ axis = 3, way = offset.ZVector, long = size.Z },
+	}
+	table.sort(sides, function(p: Side, q: Side): boolean
+		return p.long > q.long
+	end)
+	local ways: { Vector3 }, longs = { Vector3.xAxis, Vector3.yAxis, Vector3.zAxis }, { 0, 0, 0 }
+	local done: { Vector3 } = {}
+	local slant = 0
+	for _, side in sides do
+		local whole = side.way * stretch
+		local way = whole
+		for _, other in done do
+			way -= other * way:Dot(other)
+		end
+		table.insert(done, way.Unit)
+		ways[side.axis] = way.Unit
+		-- A cylinder stays round.
+		longs[side.axis] = if round and side.axis ~= 1 then side.long else side.long * way.Magnitude
+		slant = (whole - way).Magnitude * side.long / 2
+	end
+	local at = CFrame.fromMatrix(offset.Position * stretch, ways[1], ways[2], ways[3])
+	return at, Vector3.new(longs[1], longs[2], longs[3]), if round then 0 else slant
+end
+
+-- A thick tilted piece, a monitor's casing, would show that slant with the zoom. It is built as six
+-- panels, one for each face, that keep their shape far better, over a core that closes their corners.
+-- Returns where each one is on the piece, and its size: the piece itself when it needs none of this.
+local FULL_ZOOM = math.tan(math.rad(CockpitZoom.fieldOfView(0)) / 2)
+	/ math.tan(math.rad(CockpitZoom.fieldOfView(1)) / 2)
+local AXES = { Vector3.xAxis, Vector3.yAxis, Vector3.zAxis }
+local function shell(offset: CFrame, size: Vector3, round: boolean, unit: number): { { at: Vector3, size: Vector3 } }
+	local _, _, slant = deepen(offset, size, round, FULL_ZOOM)
+	if slant <= SLANT * unit then
+		return { { at = Vector3.zero, size = size } }
+	end
+	local built = { { at = Vector3.zero, size = size * CORE } }
+	local thick = math.min(size.X, size.Y, size.Z) * PANEL
+	for _, axis in AXES do
+		local out = axis * ((size:Dot(axis) - thick) / 2)
+		for _, side in { -1, 1 } do
+			table.insert(built, { at = out * side, size = size * (Vector3.one - axis) + axis * thick })
+		end
+	end
+	return built
+end
+
+-- Puts the pieces `deeper` times DEPTH ahead. Zoomed in the camera sees a narrower cone, so the cockpit
+-- goes deeper by as much and looks the same: only what is on its screen comes closer (RAccess17,
+-- 2026-12-23).
+local function arrange(current: Shown, deeper: number)
+	current.deeper = deeper
+	for index, piece in current.pieces do
+		local offset, size = piece.offset, piece.size
+		if deeper > 1 then
+			local at, stretched = deepen(offset, size, piece.round, deeper)
+			offset, size = at, stretched
+		end
+		current.offsets[index] = offset
+		piece.part.Size = size
 	end
 end
 
@@ -169,7 +254,7 @@ local function build(chassis: string, full: boolean, unit: number, aspect: numbe
 	local model = source:Clone()
 	model.Name = "Cockpit"
 	local parts: { BasePart } = {}
-	local offsets: { CFrame } = {}
+	local pieces: { Piece } = {}
 	local out = if full then 0 else REDUCED_OUT * POST / AUTHORED * unit
 	local lamps: { BasePart } = {}
 	local lights: { { part: BasePart, color: Color3 } } = {}
@@ -197,12 +282,22 @@ local function build(chassis: string, full: boolean, unit: number, aspect: numbe
 			local offset = at.Rotation + at.Position * size
 			local near = (DEPTH - offset.Z) / DEPTH
 			local x, y = edge.X * (aspect * unit * near + out), edge.Y * (unit * near + out)
-			table.insert(parts, part)
-			table.insert(offsets, offset + Vector3.new(x, y, 0))
-			if part:GetAttribute("Lamp") == true then
-				table.insert(lamps, part)
-			elseif part.Material == Enum.Material.Neon and part:GetAttribute("Extra") ~= true then
-				table.insert(lights, { part = part, color = part.Color })
+			local whole, round = part.Size, part:IsA("Part") and part.Shape == Enum.PartType.Cylinder
+			local place = offset + Vector3.new(x, y, 0)
+			for index, built in shell(place, whole, round, unit) do
+				local one = if index == 1 then part else part:Clone()
+				one.Size = built.size
+				one.Parent = group
+				table.insert(parts, one)
+				table.insert(
+					pieces,
+					{ part = one, offset = place * CFrame.new(built.at), size = built.size, round = round }
+				)
+				if part:GetAttribute("Lamp") == true then
+					table.insert(lamps, one)
+				elseif part.Material == Enum.Material.Neon and part:GetAttribute("Extra") ~= true then
+					table.insert(lights, { part = one, color = part.Color })
+				end
 			end
 		end
 	end
@@ -215,7 +310,9 @@ local function build(chassis: string, full: boolean, unit: number, aspect: numbe
 		aspect = aspect,
 		grow = grow,
 		parts = parts,
-		offsets = offsets,
+		pieces = pieces,
+		offsets = {},
+		deeper = 0,
 		lamps = lamps,
 		lights = lights,
 		lit = false,
@@ -312,15 +409,18 @@ local function update(dt: number)
 		return remove()
 	end
 	local aspect = camera.ViewportSize.X / math.max(camera.ViewportSize.Y, 1)
-	moveView(camera, aspect)
+	-- Its size is for the view without zoom; `deeper` keeps it so at any zoom (arrange).
+	local wide = math.tan(math.rad(CockpitZoom.fieldOfView(0)) / 2)
+	local unit = DEPTH * wide
+	local deeper = wide / math.tan(math.rad(camera.FieldOfView) / 2)
+	local depth = DEPTH * deeper
+	moveView(camera, aspect, depth)
 	if choice == 3 then
 		clearSparks()
 		return remove()
 	end
 	local chassis = root:GetAttribute(FrameSimulation.Attr.Chassis) :: string
 	local full = choice == 1 and camera.ViewportSize.Y >= SMALL_SCREEN
-	-- Its size is for the view without zoom: zoomed in, it leaves the view by its edges.
-	local unit = DEPTH * math.tan(math.rad(CockpitZoom.fieldOfView(0)) / 2)
 	local shrunk = camera.ViewportSize.Y / Tokens.REFERENCE_HEIGHT
 	local grow = math.clamp(Tokens.MIN_PANEL_SCALE / shrunk, 1, MOST_GROWN)
 	local current = shown
@@ -339,14 +439,25 @@ local function update(dt: number)
 	if current == nil then
 		return
 	end
+	if math.abs(current.deeper - deeper) > 1e-4 then
+		arrange(current, deeper)
+	end
 	local sway = CameraController.weaponSway().Position * SWAY
 	local now = os.clock()
 	local shock = CockpitShock.level(CockpitScreens.shock, now)
 	local shake = shock * SettingsState.get("shake")
 	local jolt = GameFeel.SHOCK_JOLT * shake * unit / AUTHORED
+	-- In a melee blow it lags behind the view as it winds up and is thrown past with the fist.
+	local thrown = FrameSimulation.blowTurn(root) * SettingsState.get("shake")
+	local swing = thrown * GameFeel.MELEE_COCKPIT.x * unit / AUTHORED
+	local sink = math.abs(thrown) * GameFeel.MELEE_COCKPIT.y * unit / AUTHORED
 	local base = camera.CFrame
-		* CFrame.new(sway.X + math.sin(now * 61) * jolt, sway.Y + math.sin(now * 83 + 1) * jolt, -DEPTH)
-		* CFrame.Angles(0, 0, math.sin(now * 47 + 2) * GameFeel.SHOCK_ROLL * shake)
+		* CFrame.new(sway.X + swing + math.sin(now * 61) * jolt, sway.Y + sink + math.sin(now * 83 + 1) * jolt, -depth)
+		* CFrame.Angles(
+			0,
+			0,
+			math.sin(now * 47 + 2) * GameFeel.SHOCK_ROLL * shake - thrown * math.rad(GameFeel.MELEE_COCKPIT.roll)
+		)
 	moveSparks(base, unit / AUTHORED, dt)
 	local places: { CFrame } = {}
 	for index, offset in current.offsets do

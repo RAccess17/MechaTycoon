@@ -52,7 +52,10 @@ local LAUNCH_TRAUMA = 0.12 -- each projectile leaving the own shoulder
 local PULSE_TRAUMA = 0.4
 
 type Effect = { part: Part, born: number, life: number, update: (t: number) -> () }
-type Watch = { tactical: number, shoulder: number, melee: number, glow: Part? }
+local FORESEEN_LIFE = 0.8 -- seconds
+local foreseen: { [any]: number } = {} -- struck by the own blow on this screen, and when
+
+type Watch = { tactical: number, shoulder: number, melee: number, swinging: boolean, glow: Part? }
 local SPARK_COLOR = Color3.fromHex("FFC27A")
 local SPARKS = 14
 local SPARK_TIME = 0.4
@@ -143,7 +146,7 @@ local function watch(frame: Model, root: BasePart, own: boolean)
 	local melee = number(root, Attr.MeleeUses)
 	local entry = watched[root]
 	if entry == nil then
-		watched[root] = { tactical = tactical, shoulder = shoulder, melee = melee, glow = nil }
+		watched[root] = { tactical = tactical, shoulder = shoulder, melee = melee, swinging = false, glow = nil }
 		return
 	end
 	-- A correction may take a predicted use back: then the count goes down and nothing shows.
@@ -162,13 +165,24 @@ local function watch(frame: Model, root: BasePart, own: boolean)
 	entry.tactical = tactical
 	if melee > entry.melee then
 		if own then
+			SoundController.play(Sounds.MELEE_WINDUP, Sounds.OWN_VOLUME)
+		else
+			-- A rival must hear it coming.
+			SoundController.playAt(Sounds.MELEE_WINDUP, root.Position, Sounds.NEAR)
+		end
+	end
+	entry.melee = melee
+	local _, out = FrameSimulation.blowPose(root)
+	local swinging = out > 0
+	if swinging and not entry.swinging then
+		if own then
 			SoundController.play(Sounds.MELEE_SWING, Sounds.OWN_VOLUME)
 			CameraController.addTrauma(GameFeel.MELEE_SWING_TRAUMA)
 		else
 			SoundController.playAt(Sounds.MELEE_SWING, root.Position, Sounds.NEAR)
 		end
 	end
-	entry.melee = melee
+	entry.swinging = swinging
 	local ability = Abilities[root:GetAttribute(Attr.Shoulder) :: string]
 	if shoulder > entry.shoulder and own and ability and ability.salvo then
 		RocketController.predictShoulder(root, shoulder)
@@ -238,10 +252,25 @@ local function update()
 	end
 end
 
+-- The own blow met `key` (a pilot or an enemy's id) at `at` on this screen: it is shown at once, and not
+-- again when the server says so.
+function AbilityFxController.foresee(key: any, at: Vector3)
+	foreseen[key] = os.clock()
+	sparks(at)
+	SoundController.play(Sounds.MELEE_HIT)
+	CameraController.addTrauma(GameFeel.MELEE_TRAUMA)
+end
+
 function AbilityFxController.Init() end
 
 function AbilityFxController.Start()
-	Net.MeleeHit.On(function(value: { Shooter: Pilot, Victim: Pilot?, At: Vector3 })
+	Net.MeleeHit.On(function(value: { Shooter: Pilot, Victim: Pilot?, Enemy: number?, At: Vector3 })
+		local key: any = value.Victim or value.Enemy
+		local shownAt = if value.Shooter == player and key ~= nil then foreseen[key] else nil
+		if shownAt and os.clock() - shownAt < FORESEEN_LIFE then
+			foreseen[key] = nil
+			return -- already seen the moment it struck
+		end
 		sparks(value.At)
 		if value.Shooter == player or value.Victim == player then
 			SoundController.play(Sounds.MELEE_HIT)

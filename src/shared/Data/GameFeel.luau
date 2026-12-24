@@ -301,6 +301,15 @@ end
 
 -- What a melee blow does to the pilots' cameras.
 GameFeel.MELEE_TRAUMA = 0.35 -- to whoever lands it
-GameFeel.MELEE_SWING_TRAUMA = 0.12
+GameFeel.MELEE_SWING_TRAUMA = 0.2
+-- And how its own pilot's view goes with the body (Logic/Melee.pose's `turn`), wound up behind the arm and
+-- thrown past it: studs right, up and back, degrees of pitch (up) and roll (left). It never yaws, so the
+-- blow goes where the pilot looks. The cockpit, looser, swings around the view: of 10 to half the
+-- screen's height to the right, and degrees.
+GameFeel.MELEE_VIEW = table.freeze({
+	back = table.freeze({ x = -0.9, y = -0.5, z = 0.8, pitch = 2, roll = 5 }),
+	ahead = table.freeze({ x = 0.8, y = -0.6, z = -1.3, pitch = -4.5, roll = -6 }),
+})
+GameFeel.MELEE_COCKPIT = table.freeze({ x = 0.55, y = -0.3, roll = 2.4 })
 
 return table.freeze(GameFeel)

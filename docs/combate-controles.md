@@ -148,7 +148,7 @@ La cámara va dentro de la cabina, a la altura de la cabeza del chasis. Cada cha
 - **Brazos a la vista.** El Arma asoma abajo a la derecha y el Táctico abajo a la izquierda, con retroceso y animación propios (pose de Disparo en cabina sobre un viewmodel, una copia de los brazos y las armas pegada a la cámara; ver "Armas a dos manos" en [direccion-arte.md](direccion-arte.md)). Es la forma de ver la build desde dentro.
 - **Convergencia de disparo.** La boca del Arma está desplazada respecto a los ojos, así que sigue haciendo falta: un rayo desde la cámara por el centro de la mira, y el Arma dispara hacia ese punto.
 - **Boca tapada.** Si hay un obstáculo cercano entre la boca del Arma y el punto de mira, la mira muestra un aviso de "bloqueado".
-- **Zoom.** Reduce el campo de visión de 80° a 50° y la sensibilidad al 60 %.
+- **Zoom.** Reduce el campo de visión de 80° a 50° y la sensibilidad al 60 %. Solo acerca lo que se ve en la pantalla: la cabina no cambia de sitio, tamaño ni forma (RAccess17, 23 de diciembre de 2026).
 - **Campo de visión.** 80° por defecto; ajustable entre 70° y 100° en PC y mando; fijo en 80° en móvil.
 - **Mareo.** La primera persona marea más, así que el balanceo de los pasos es solo vertical y de 0,3 studs como máximo. La sacudida de impactos y aterrizajes tiene un ajuste de intensidad con opción de apagarla (hoy `SHAKE_SCALE` en `Data/GameFeel`; el ajuste llega con Ajustes en la Fase 2). La sensación solo desplaza la cámara o la gira sobre su propia vista, nunca cambia hacia dónde apunta: la puntería, la dispersión y la validación del servidor no cambian.
 - **Momentos en tercera persona.** La llegada, la destrucción, la killcam, el modo espectador, el hangar y el campo de tiro usan una cámara exterior. Ahí luce la build.
@@ -209,19 +209,32 @@ Reglas:
 
 ### Cuerpo a cuerpo
 
-Pedido por RAccess17 el 23 de diciembre de 2026. Todo Armazón golpea con el puño izquierdo, sin ocupar ranura ni CR. Números de partida en `Data/Melee`:
+Pedido por RAccess17 el 23 de diciembre de 2026. Todo Armazón golpea con el puño izquierdo, sin ocupar ranura ni CR. Es un golpe con todo su peso: se anuncia, se puede responder y deja expuesto a quien lo lanza. Números de partida en `Data/Melee`:
 
-| Chasis | Daño | Aviso | Recarga | Avance propio | Empuje al rival |
-| --- | --- | --- | --- | --- | --- |
-| Ligero | 380 | 0,14 s | 1,4 s | 14 studs | 18 studs |
-| Medio | 480 | 0,18 s | 1,8 s | 11 studs | 24 studs |
-| Pesado | 620 | 0,26 s | 2,4 s | 8 studs | 32 studs |
+| Chasis | Daño | Preparación | Golpe | Recuperación | Un golpe cada | Avance propio | Empuje al rival |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Ligero | 480 | 0,26 s | 0,13 s | 0,40 s | 0,79 s | 20 studs | 18 studs |
+| Medio | 620 | 0,36 s | 0,14 s | 0,50 s | 1,00 s | 18 studs | 24 studs |
+| Pesado | 820 | 0,50 s | 0,17 s | 0,65 s | 1,32 s | 16 studs | 32 studs |
 
-- Alcanza lo que haya a 30 studs y a menos de 50° del frente, sin pared de por medio. Lo decide el servidor al acabar el aviso (`MeleeService`).
+- **Sin recarga ni medidor.** Se puede encadenar, pero la espera entre golpes es la propia animación. Pulsar durante un golpe no guarda otro.
+- **Manda sobre los demás controles.** Al empezar suelta el Escudo de Energía, corta la carga del Hombro y quita el zoom. Hasta que acaba no se puede disparar, correr, saltar, hacer dash ni usar habilidades. Solo la estabilización tras un dash en carrera lo impide. Un dash pulsado en los últimos 0,3 s no se pierde: sale al acabar el golpe.
+- **Compromete.** En la preparación camina al 70 % y gira a 110°/s como máximo; después, al 30 % y a 40°/s.
+- **El puño golpea mientras está fuera** (unos 0,25 a 0,4 s), no en un solo instante: todo lo que encuentra en 25 studs al frente y 10 a cada lado, sin pared de por medio, y cada cosa una sola vez por golpe. En la preparación no hace daño.
+- **Enganche suave.** Al empezar elige lo más cercano a la mira, a 48 studs y 32° como máximo y a la vista, y lleva la mirada hacia donde estará. Funciona con cualquier control. Un dash o el Camuflaje lo rompen, y nunca sigue a nadie a través de una pared.
+- **Se puede responder.** El puño no alcanza a quien está en pleno dash. El Repulsor, u otro golpe que llegue antes, lo cortan: no hace daño y paga la recuperación entera.
 - También golpea drones y torretas. A los drones los aparta.
 - El Escudo de Energía para el golpe: absorbe el daño y deja el empuje en la mitad.
-- Mientras golpea no dispara. No se puede golpear durante la estabilización ni con el Táctico o el Hombro en uso, y golpear rompe el Camuflaje.
+- Golpear rompe el Camuflaje.
 - Los bots y el mecha hostil no lo usan por ahora.
+
+**Registro de impactos** (`MeleeService`, `MeleeController`). Reglas tomadas de cómo lo resuelven otros juegos de acción en línea:
+
+- El enganche solo mueve la mirada, que viaja con los controles. Así el avance del cliente y el del servidor van al mismo sitio y nadie "atraviesa" al rival.
+- Juzgan dos ojos: el servidor, en cada paso, con las posiciones actuales, y el atacante, que informa de lo que tocó en su pantalla. El servidor solo acepta el informe si el objetivo estuvo ahí en los últimos 250 ms, al alcance y a la vista.
+- La esquiva manda: si el rival ya estaba en dash en el servidor, el informe se descarta, aunque el atacante aún no lo viera.
+- Las chispas y el sonido propios salen al instante, sin esperar al servidor. Con mucho ping pueden verse en un golpe que el rival esquivó.
+- Medido en Studio con una diana Ligera que camina de lado: 12 de 12 golpes sin latencia y 13 de 14 con 160 ms. Con un dash a los 0,28 s, 0 de 12 y 1 de 14.
 
 ### Despliegue y destrucción
 
@@ -285,7 +298,7 @@ El servidor es la única fuente de verdad del daño; el cliente solo pide y dibu
 - Workspace con AuthorityMode = Server, simulación fija, StreamingEnabled y el Input Action System en los PlayerScripts.
 - La lógica de movimiento (velocidad, dash, propulsor) vive en un ModuleScript compartido, ligado con RunService:BindToSimulation(), que corre igual en cliente y servidor.
 - Las entradas que afectan a la simulación llegan por InputActions, nunca por UserInputService.InputBegan.
-- Cargas de dash, estado de carrera y estabilización van en atributos del Armazón (menos de 64 atributos, nombres cortos) para que se predigan y corrijan solos.
+- Cargas de dash, estado de carrera y estabilización van en atributos del Armazón para que se predigan y corrijan solos. Están todos en `Data/FrameState`, con nombres de dos letras. El motor admite como máximo 64 atributos y 1024 bytes entre todos: si se pasa, la escritura da error, el paso de simulación se corta y el Armazón queda clavado o con rubberbanding (ocurrió el 24 de diciembre de 2026 al añadir el golpe). `tests/FrameState.spec.luau` calcula el peor caso, 882 bytes hoy, y falla por encima de 940.
 - Prueba de la Fase 0: dos clientes con 150 ms de ping simulado haciendo dash a la vez sin tirones visibles. Si falla, se pasa a C3 = A.
 
 ### Armas instantáneas (cliente reporta, servidor valida)

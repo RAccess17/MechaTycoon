@@ -126,6 +126,7 @@ local function push(wave: Wave)
 			shovedAt[other] = now
 			local away = flat(otherRoot.Position - root.Position, flat(look, Vector3.zAxis))
 			FrameSimulation.shove(otherRoot, away, repulse.push.distance, repulse.push.time)
+			FrameSimulation.breakBlow(otherRoot)
 		end
 	end
 	for id, position in EnemyService.positions() do

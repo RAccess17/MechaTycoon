@@ -16,6 +16,7 @@ local CockpitCamera = require("../Data/CockpitCamera")
 local CombatInputs = require("./CombatInputs")
 local Deploy = require("../Data/Deploy")
 local Destruction = require("../Data/Destruction")
+local FrameState = require("../Data/FrameState")
 local Frames = require("../Frames")
 local Locomotion = require("../Data/Locomotion")
 local MechaParts = require("../Data/MechaParts")
@@ -36,66 +37,8 @@ type Pilot = Pilots.Pilot
 
 local FrameSimulation = {}
 
--- Attribute names on the Root part (short, well under the 64-attribute limit).
-FrameSimulation.Attr = table.freeze({
-	-- Set by the server when the Frame is built
-	System = "System", -- part id; none with the slot empty
-	Chassis = "Chassis", -- part id
-	Weight = "Weight",
-	Weapon = "Weapon", -- part id
-	Modules = "Modules", -- this mission's (Logic/Modules); none outside one
-	-- Simulation state
-	VelX = "VelX", -- planned horizontal velocity, studs/s
-	VelZ = "VelZ",
-	Charges = "DashCharges",
-	Recharge = "DashRecharge", -- seconds toward the next charge
-	DashLeft = "DashLeft", -- seconds of dash remaining
-	DashAge = "DashAge", -- seconds since the dash started (damage reduction window)
-	DashX = "DashX", -- dash velocity
-	DashZ = "DashZ",
-	RunDash = "RunDash", -- the current dash is a run-dash
-	Buffer = "DashBuffer", -- seconds a dash press stays queued
-	RunTime = "RunTime", -- seconds at full run speed
-	Running = "Running",
-	Stabilize = "Stabilize", -- seconds of post-run-dash stabilization left
-	AirLock = "AirLock", -- seconds after a jump before the ground controller may take over
-	DashWas = "DashWas", -- previous frame's Dash input, for edge detection
-	JumpWas = "JumpWas",
-	-- Weapon state
-	Ammo = "Ammo",
-	FireCd = "FireCd", -- seconds until the next shot may fire
-	Reload = "Reload", -- seconds of reload left
-	Spin = "Spin", -- 0 to 1, a rotary weapon's barrels (Weapon.State)
-	Shots = "Shots", -- shots fired since deploy; also the shot's id and spread seed
-	AimPitch = "AimPitch", -- radians, up positive: the pilot's vertical aim, for the body's pose
-	ReloadWas = "ReloadWas",
-	AimIn = "AimIn", -- seconds until the lowered weapon is aimed again (Weapon.aimIn)
-	-- Tactical and Shoulder (Data/Abilities)
-	Tactical = "Tactical", -- part id, set by the server
-	Shoulder = "Shoulder", -- part id, set by the server
-	TacCd = "TacCd", -- seconds until it can be used again
-	TacLeft = "TacLeft", -- seconds it still acts, the left arm up
-	TacUses = "TacUses", -- times used since deploy; also the use's id
-	TacWas = "TacWas",
-	Cloak = "Cloak", -- seconds its camouflage still lasts, its rise included
-	ShoCd = "ShoCd",
-	ShoCharge = "ShoCharge", -- seconds until a charging one fires
-	ShoLeft = "ShoLeft", -- seconds the launcher still stays out after firing
-	ShoUses = "ShoUses",
-	ShoWas = "ShoWas",
-	-- The melee blow (Data/Melee)
-	Melee = "Melee", -- seconds it still lasts
-	MeleeCd = "MeleeCd", -- seconds until another
-	MeleeUses = "MeleeUses", -- since deploy
-	MeleeWas = "MeleeWas",
-	-- A shove along the ground (Ability.shoveSpeed): the Repulsor's, on its user or on a rival
-	ShoveX = "ShoveX", -- direction times distance, studs
-	ShoveZ = "ShoveZ",
-	ShoveTime = "ShoveTime",
-	ShoveLeft = "ShoveLeft",
-	-- Deploy
-	Arriving = "Arriving", -- dropping from the sky until it touches the ground (Data/Deploy)
-})
+-- The names of the Root's attributes, which hold all of the simulation's state (Data/FrameState).
+FrameSimulation.Attr = FrameState.Attr
 local Attr = FrameSimulation.Attr
 
 -- On the pilot, written by the server (CombatService): what its energy shield still takes. At 0 it is
@@ -116,9 +59,6 @@ local abilityListener: AbilityListener? = nil
 export type LandListener = (player: Pilot, at: Vector3) -> ()
 -- Server only: told when a dropping Frame touches the ground.
 local landListener: LandListener? = nil
-export type MeleeListener = (player: Pilot) -> ()
--- Server only: told of every melee blow, on the step it lands.
-local meleeListener: MeleeListener? = nil
 local JUMP_AIR_LOCK = 0.2
 
 -- Server only: the bots' hands, by bot (setVirtual).
@@ -224,6 +164,41 @@ end
 
 function FrameSimulation.striking(root: BasePart): boolean
 	return number(root, Attr.Melee) > 0
+end
+
+-- Whether its fist is out, striking whatever it meets, and which way it goes.
+function FrameSimulation.blowActive(root: BasePart): (boolean, Vector3)
+	local blow = FrameSimulation.blowOf(root)
+	local heading = number(root, Attr.MeleeYaw)
+	local way = Vector3.new(-math.sin(heading), 0, -math.cos(heading))
+	if blow == nil or root:GetAttribute(Attr.MeleeBroken) == true then
+		return false, way
+	end
+	return Melee.active(number(root, Attr.Melee), blow), way
+end
+
+-- How the body is in its blow now (Logic/Melee.pose): at rest without one.
+function FrameSimulation.blowPose(root: BasePart): (number, number, number)
+	local blow, left = FrameSimulation.blowOf(root), number(root, Attr.Melee)
+	if blow == nil or left <= 0 then
+		return 0, 0, 0
+	end
+	return Melee.pose(left, blow, root:GetAttribute(Attr.MeleeBroken) == true)
+end
+
+function FrameSimulation.blowTurn(root: BasePart): number
+	local _, _, turn = FrameSimulation.blowPose(root)
+	return turn
+end
+
+-- Server only: a shove from a rival cuts the blow this Frame is winding up (Logic/Melee.broken).
+function FrameSimulation.breakBlow(root: BasePart)
+	local blow = FrameSimulation.blowOf(root)
+	local left = blow and Melee.broken(number(root, Attr.Melee), blow)
+	if left then
+		root:SetAttribute(Attr.Melee, left)
+		root:SetAttribute(Attr.MeleeBroken, true)
+	end
 end
 
 -- Whether an ability or a blow keeps the weapon away.
@@ -497,40 +472,51 @@ local function stepGuard(player: Pilot, root: BasePart, context: Instance | Comb
 	)
 end
 
--- The melee blow: its button, its times and the step ahead it takes. Returns whether one begins now.
+-- The melee blow: its button, its times, its heading and the throw ahead. It comes before every other
+-- input: as it begins it drops whatever the arms were doing, and until it ends nothing else can start.
+-- Only the stabilization after a run-dash holds it. Returns its phase now, whether it began on this
+-- step and which way it faces.
 local function stepMelee(
-	player: Pilot,
 	root: BasePart,
 	context: Instance | CombatInputs.Virtual,
 	forward: Vector3,
 	locked: boolean,
-	barred: boolean,
 	dt: number
-): boolean
+): (Melee.Phase?, boolean, Vector3)
 	local blow = FrameSimulation.blowOf(root)
 	if blow == nil then
-		return false
+		return nil, false, forward
 	end
 	local down = not locked and CombatInputs.isDown(context, "Melee")
-	local pressed = down and not barred and root:GetAttribute(Attr.MeleeWas) ~= true
+	local pressed = down and number(root, Attr.Stabilize) <= 0 and root:GetAttribute(Attr.MeleeWas) ~= true
 	root:SetAttribute(Attr.MeleeWas, down)
-	local state, begins, lands = Melee.step(
-		{ left = number(root, Attr.Melee), cooldown = number(root, Attr.MeleeCd) },
-		blow,
-		pressed,
-		locked,
-		dt
-	)
-	root:SetAttribute(Attr.Melee, state.left)
-	root:SetAttribute(Attr.MeleeCd, state.cooldown)
-	if begins then
+	local left, event = Melee.step(number(root, Attr.Melee), blow, pressed, locked, dt)
+	root:SetAttribute(Attr.Melee, left)
+	local phase = Melee.phase(left, blow)
+	if phase == nil then
+		return nil, false, forward
+	end
+	-- Its heading follows the pilot's look, slowly, and only from the inputs (see `planned` below).
+	local wanted = math.atan2(-forward.X, -forward.Z)
+	local heading = wanted
+	if event ~= "Begins" then
+		local turn = if phase == "Windup" then MeleeData.WINDUP.turn else MeleeData.AFTER.turn
+		heading = Melee.turn(number(root, Attr.MeleeYaw), wanted, turn * dt)
+	end
+	root:SetAttribute(Attr.MeleeYaw, heading)
+	local facing = Vector3.new(-math.sin(heading), 0, -math.cos(heading))
+	if event == "Begins" then
 		root:SetAttribute(Attr.MeleeUses, (number(root, Attr.MeleeUses) + 1) % SHOT_ID_RANGE)
-		FrameSimulation.shove(root, forward, blow.lunge, MeleeData.LUNGE_TIME)
+		root:SetAttribute(Attr.MeleeBroken, false)
+		root:SetAttribute(Attr.TacLeft, 0)
+		root:SetAttribute(Attr.ShoLeft, 0)
+		if number(root, Attr.ShoCharge) > 0 then
+			root:SetAttribute(Attr.ShoCharge, 0)
+		end
+	elseif event == "Swings" then
+		FrameSimulation.shove(root, facing, blow.lunge, MeleeData.LUNGE_TIME)
 	end
-	if lands and meleeListener then
-		meleeListener(player)
-	end
-	return begins
+	return phase, event == "Begins", facing
 end
 
 local function stepFrame(player: Pilot, frame: FrameParts, dt: number)
@@ -564,11 +550,6 @@ local function stepFrame(player: Pilot, frame: FrameParts, dt: number)
 	if locked then
 		move = Vector2.zero
 	end
-	-- Behind its shield a Frame only walks (and dashes).
-	local runHeld = not locked and not FrameSimulation.guarding(root) and CombatInputs.isDown(context, "Run")
-	local triggerHeld = not locked and CombatInputs.isDown(context, "Fire")
-	local dashDown = not locked and CombatInputs.isDown(context, "Dash")
-	local jumpDown = not locked and CombatInputs.isDown(context, "Jump")
 	-- Down, it keeps facing where it fell: the destruction camera orbits the wreck with the
 	-- mouse, and the Frame turning and aiming after it spun the wreck around.
 	local look = if down then root.CFrame else FrameSimulation.lookOf(player)
@@ -576,6 +557,17 @@ local function stepFrame(player: Pilot, frame: FrameParts, dt: number)
 	if forward == Vector3.zero then
 		forward = flat(root.CFrame.LookVector)
 	end
+	-- Committed to a blow, a Frame barely walks and does nothing else.
+	local striking, struck, facing = stepMelee(root, context, forward, locked, dt)
+	if striking then
+		move *= if striking == "Windup" then MeleeData.WINDUP.pace else MeleeData.AFTER.pace
+	end
+	local free = not locked and striking == nil
+	-- Behind its shield a Frame only walks (and dashes).
+	local runHeld = free and not FrameSimulation.guarding(root) and CombatInputs.isDown(context, "Run")
+	local triggerHeld = free and CombatInputs.isDown(context, "Fire")
+	local dashDown = not locked and CombatInputs.isDown(context, "Dash")
+	local jumpDown = free and CombatInputs.isDown(context, "Jump")
 	local right = Vector3.new(-forward.Z, 0, forward.X)
 	local wish = right * move.X + forward * move.Y
 
@@ -591,7 +583,10 @@ local function stepFrame(player: Pilot, frame: FrameParts, dt: number)
 	local dashLeft = math.max(0, number(root, Attr.DashLeft) - dt)
 	local stabilize = math.max(0, number(root, Attr.Stabilize) - dt)
 	local airLock = math.max(0, number(root, Attr.AirLock) - dt)
-	local buffer = if dashPressed then Locomotion.INPUT_BUFFER else math.max(0, number(root, Attr.Buffer) - dt)
+	-- Pressed while a blow recovers, a dash waits for its end (Data/Locomotion).
+	local buffer = if dashPressed
+		then (if striking then Locomotion.BLOW_BUFFER else Locomotion.INPUT_BUFFER)
+		else math.max(0, number(root, Attr.Buffer) - dt)
 	local dashAge = number(root, Attr.DashAge) + dt
 
 	-- Planned horizontal velocity (X, Z in a Vector2). It depends only on inputs and time,
@@ -615,7 +610,7 @@ local function stepFrame(player: Pilot, frame: FrameParts, dt: number)
 	end
 
 	-- Start a dash (also from the 150 ms buffer when the previous dash just ended).
-	if buffer > 0 and dashLeft <= 0 and charges >= 1 then
+	if buffer > 0 and dashLeft <= 0 and charges >= 1 and striking == nil then
 		local runDash = Movement.isRunDash(number(root, Attr.RunTime), move.X, move.Y)
 		local direction = if wish.Magnitude > 1e-3 then wish.Unit else forward
 		local speed, duration = Movement.dashMotion(stats, runDash)
@@ -648,8 +643,7 @@ local function stepFrame(player: Pilot, frame: FrameParts, dt: number)
 	root:SetAttribute(Attr.ShoLeft, math.max(0, number(root, Attr.ShoLeft) - dt))
 	local cloak = FrameSimulation.cloakOf(root)
 	-- With the trigger down a camouflage would break as it starts: the press does nothing.
-	local striking = FrameSimulation.striking(root)
-	local barred = stabilize > 0 or striking or (cloak ~= nil and triggerHeld)
+	local barred = stabilize > 0 or striking ~= nil or (cloak ~= nil and triggerHeld)
 	local tactical = stepAbility(player, root, context, "Tactical", TACTICAL_NAMES, locked, barred, dt)
 	if tactical then
 		root:SetAttribute(Attr.TacLeft, tactical.hold)
@@ -659,16 +653,13 @@ local function stepFrame(player: Pilot, frame: FrameParts, dt: number)
 	if repulse then
 		FrameSimulation.shove(root, -forward, repulse.recoil.distance, repulse.recoil.time)
 	end
-	local shoulder = stepAbility(player, root, context, "Shoulder", SHOULDER_NAMES, locked, striking, dt)
+	local shoulder = stepAbility(player, root, context, "Shoulder", SHOULDER_NAMES, locked, striking ~= nil, dt)
 	if shoulder then
 		-- A longer salvo keeps the launcher out until its last projectile.
 		local salvo = shoulder.salvo
 		local more = if salvo then FrameSimulation.systemOf(root).salvo * salvo.interval else 0
 		root:SetAttribute(Attr.ShoLeft, shoulder.hold + more)
 	end
-	-- The left arm does one thing at a time, and the stabilization after a run-dash holds it too.
-	local busy = stabilize > 0 or FrameSimulation.tacticalBusy(root) or FrameSimulation.shoulderBusy(root)
-	local struck = stepMelee(player, root, context, forward, locked, busy, dt)
 	if cloak then
 		local left = math.max(0, number(root, Attr.Cloak) - dt)
 		if tactical then
@@ -721,7 +712,7 @@ local function stepFrame(player: Pilot, frame: FrameParts, dt: number)
 		manager.BaseMoveSpeed = 0
 	end
 	-- The legs follow the camera. During stabilization the camera itself turns at half rate.
-	manager.FacingDirection = forward
+	manager.FacingDirection = facing
 	manager.BaseTurnSpeed = math.rad(stats.turnRate)
 
 	local runDashing = dashing and root:GetAttribute(Attr.RunDash) == true
@@ -758,12 +749,6 @@ end
 function FrameSimulation.setAbilityListener(listener: AbilityListener)
 	assert(RunService:IsServer(), "abilities are only listened to on the server")
 	abilityListener = listener
-end
-
--- Server only. What a melee blow does is decided outside the simulation (MeleeService).
-function FrameSimulation.setMeleeListener(listener: MeleeListener)
-	assert(RunService:IsServer(), "blows are only listened to on the server")
-	meleeListener = listener
 end
 
 -- Server only. The landing's blast is applied outside the simulation (DeployService).

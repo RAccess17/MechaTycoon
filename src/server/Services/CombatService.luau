@@ -108,6 +108,7 @@ type Sample = {
 	lag: number,
 	drop: number,
 	standing: number, -- 0 walking to 1 in the shooter's stance (LegPose.settle)
+	blow: number, -- 1 to -1, the torso behind a melee blow (Melee.pose)
 }
 -- A hitbox read once from the assembled Frame, at `offset` from what carries it: the movement
 -- Root (legs), the chassis Root (tilts with the aim) or an arm bone (follows the pose).
@@ -344,6 +345,7 @@ local function recordHistory()
 				lag = lag,
 				drop = drop * GameFeel.AIR_TORSO_SHARE - GameFeel.STAND.drop[class] * inertia.standing,
 				standing = inertia.standing,
+				blow = FrameSimulation.blowTurn(root),
 			})
 			while samples[1] and samples[1].t < now - HISTORY_SECONDS do
 				table.remove(samples, 1)
@@ -380,6 +382,7 @@ local function rewind(player: Pilot, shotTime: number, seen: Vector3): (Sample?,
 					lag = a.lag + (b.lag - a.lag) * t,
 					drop = a.drop + (b.drop - a.drop) * t,
 					standing = a.standing + (b.standing - a.standing) * t,
+					blow = a.blow + (b.blow - a.blow) * t,
 				}
 				bestDistance = distance
 			end
@@ -399,6 +402,9 @@ local function placeBoxes(target: Pilot, at: Sample): { Placed }
 	local chassisPitch, weaponPitch = WeaponPose.splitPitch(at.pitch)
 	local stance = ArmPose.run(RunPose.shape(at.run, GameFeel.RUN_POSE))
 	local torso = CFrame.new(0, at.drop, 0) * CFrame.Angles(at.lean, at.lag, 0)
+	if rig and at.blow ~= 0 then
+		torso *= ArmPose.blow(rig, at.blow)
+	end
 	local carry = RunPose.ease(at.run)
 	local twist = if rig then ArmPose.twist(rig, pose) else 0
 	local chassis = if rig then root * ArmPose.chassis(rig, chassisPitch, stance, torso, twist) else root
@@ -1133,6 +1139,21 @@ function CombatService.ram(owner: Pilot, center: Vector3, radius: number, damage
 			applyDamage(owner, target, "Front", damage, Frames.chest(root))
 		end
 	end
+end
+
+-- Whether `target`, or the enemy `id`, was at `seen` at most MAX_REWIND ago: what a pilot reports of a
+-- melee blow (MeleeService).
+function CombatService.wasAt(target: Pilot?, id: number?, seen: Vector3): boolean
+	if not finite(seen) then
+		return false
+	elseif target then
+		local at, offset = rewind(target, time(), seen)
+		return at ~= nil and offset <= SEEN_TOLERANCE
+	elseif id and enemyTargets then
+		local boxes, offset = enemyTargets.rewind(id, time(), seen, MAX_REWIND)
+		return boxes ~= nil and offset <= ENEMY_SEEN_TOLERANCE
+	end
+	return false
 end
 
 -- `owner`'s fist strikes `target`'s Frame (MeleeService): full damage whatever the zone, half against a fresh
