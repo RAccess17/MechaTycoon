@@ -273,4 +273,17 @@ GameFeel.SYSTEM_LINES = 3
 -- destroyed a Frame (asked by RAccess17 on 2026-12-17: make a kill read for the killer).
 GameFeel.KILL_MARKER_TIME = 0.6
 
+-- The cockpit takes a heavy blow (Logic/CockpitShock; RAccess17, 2026-12-23): only when the Frame loses at
+-- least FROM of its shield and hull together within WINDOW seconds. A drone's plasma or
+-- a threat I turret does not; a rocket, a salvo or a shotgun up close does. At FULL it is as strong as it gets.
+GameFeel.SHOCK_FROM = 0.08
+GameFeel.SHOCK_FULL = 0.3
+GameFeel.SHOCK_LEAST = 0.4 -- how strong the weakest one that counts is
+GameFeel.SHOCK_WINDOW = 0.15 -- seconds
+GameFeel.SHOCK_TIME = 0.9 -- seconds until it is gone
+GameFeel.SHOCK_TRAUMA = 0.35 -- added to the camera's shake at full strength
+GameFeel.SHOCK_JOLT = 0.45 -- how far the cockpit jumps, of 10 to half the screen's height
+GameFeel.SHOCK_ROLL = math.rad(1.6)
+GameFeel.SHOCK_SPARKS = 8 -- at full strength
+
 return table.freeze(GameFeel)

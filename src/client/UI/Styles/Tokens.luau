@@ -24,6 +24,11 @@ Tokens.color = table.freeze({
 	-- The shield's bar, as in the mock-up: lit and empty.
 	hudEscudo = Color3.fromHex("9FD3EE"),
 	hudEscudoVacio = Color3.fromHex("1F3A47"),
+	-- The cockpit monitors' lit glass, warm or Kestrel's cold, its shade and its text.
+	cristalCalido = Color3.fromHex("5A3214"),
+	cristalFrio = Color3.fromHex("1F4452"),
+	cristalSombra = Color3.fromHex("060505"),
+	cristalTexto = Color3.fromHex("FFB98A"),
 })
 
 Tokens.font = table.freeze({

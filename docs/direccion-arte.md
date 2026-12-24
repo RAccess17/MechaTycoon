@@ -288,14 +288,17 @@ El combate se juega desde dentro de la cabina, así que hay 3 interiores, uno po
 - Presupuesto: 150 Parts por interior como máximo, sin luces con sombra. No cuenta para los demás jugadores porque no se replica en su vista.
 - El HUD se dibuja como si estuviera en esas pantallas; su diseño va en el thread de UI/UX. Se inspira en la idea de cabina con pantallas, no en el HUD de ningún juego concreto.
 
-**Hito 6** (`assets/Cockpits`, `CockpitController`; RAccess17 eligió una cabina marcada el 22 de diciembre de 2026):
+**Cabinas actuales** (`assets/Cockpits`, `CockpitController`; RAccess17 aprobó los tres diseños el 23 de diciembre de 2026). Reemplazan a las del hito 6, que parecían una rendija porque tapaban los cuatro bordes con losas rectas.
 
-- Cuatro piezas por cabina (izquierda, derecha, techo y tablero), cada una pegada a su borde, así que sirve para cualquier proporción de pantalla. 46 Parts el Ligero, 75 el Medio y 70 el Pesado. Va a 0,3 studs de la cámara: el arma se ve a través de la pantalla.
-- Detrás de cada dato del HUD hay un monitor físico: Integridad, munición, habilidades, misión y mapa.
-- **Ligero:** postes delgados, techo en tres planos y tablero bajo. **Medio:** cabina de grúa, con montantes que cuelgan del techo, palancas y relojes. **Pesado:** blindaje doble, refuerzos en diagonal, remaches, soldaduras y más instrumentos.
+- **Parece una pantalla:** un marco fino de esquinas cortadas flota sobre la vista y la imagen se oscurece un poco hacia los lados y arriba (`ScreenShade`). El interior queda oscuro y solo en los bordes.
+- **Abajo no hay cabina:** la pantalla sigue hasta el borde. Los postes y el marco se abren hacia afuera en una curva suave, por debajo de la mitad, y dejan libre la silueta del HUD.
+- **Tres monitores físicos encendidos,** atornillados arriba: mapa, misión y Módulos. Su contenido está en el cristal (ver [UI/UX](ui-ux.md)).
+- **Ligero (Kestrel):** una sola pantalla curva entre dos tubos delgados, esquinas rojas y luz fría. **Medio (Osric):** cabina de grúa, con cables, interruptores y relojes. **Pesado (Vardek):** blindaje en las esquinas, marco grueso con abrazaderas, tuberías y relojes.
+- 101 Parts el Ligero, 142 el Medio y 129 el Pesado, a 0,3 studs de la cámara. Cada pieza se sujeta a su borde o esquina según su profundidad, así que sirve para cualquier proporción de pantalla.
 - Se mece un poco con el arma y dos lámparas parpadean en rojo por debajo del 25 % de blindaje. Con zoom sale de la vista por los bordes.
-- En pantallas de menos de 500 píxeles de alto se reduce sola al marco. En Ajustes se puede reducir u ocultar.
-- Faltan la estática por daño y la suciedad del entorno.
+- En pantallas de menos de 500 píxeles de alto, o con la cabina reducida en Ajustes, queda solo el marco fino y el mapa y la misión se dibujan sobre la vista.
+- **Reacciona a los golpes fuertes, no a los pequeños** (RAccess17, 23 de diciembre de 2026; `Logic/CockpitShock`, números en `GameFeel.SHOCK_*`). Cuenta lo que el Armazón pierde en 0,15 s, así que una salva o una escopeta son un solo golpe. Desde el 8 % de su escudo y blindaje juntos, y al máximo con el 30 %: la cabina salta, los monitores se llenan de estática, caen chispas de una esquina, las lámparas se ponen rojas y unas líneas de interferencia cruzan la vista sin tapar la mira. Dura 0,9 s. El plasma de un dron o una torreta en amenaza I no la mueven. El salto sigue el ajuste de sacudida de cámara, y nunca parpadea la vista entera.
+- Falta la suciedad del entorno.
 
 ### Referencia: animación en primera persona de Bungie (GDC 2015)
 

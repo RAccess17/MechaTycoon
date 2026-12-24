@@ -33,6 +33,7 @@ export type Status = {
 	shoulderId: string,
 	shoulderReady: number,
 	shoulderCharging: boolean,
+	modules: string, -- this mission's, as Logic/Modules writes them
 }
 
 -- Recharges take many seconds: the HUD redraws at each of these steps, not on every frame.

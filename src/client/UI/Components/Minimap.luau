@@ -1,6 +1,6 @@
 --!strict
 -- The map around the Frame (docs/ui-ux.md, "AUX-1"), top left: north up, the pilot in the middle with
--- the cone they look through, the Relay, the repair stations, the squad and the enemies detected. It
+-- the cone they look through (on the cockpit's first monitor, or flat on the view), the Relay, the repair stations, the squad and the enemies detected. It
 -- reads UI/State/SensorState through the clock.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -12,7 +12,10 @@ local Tokens = require(script.Parent.Parent.Styles.Tokens)
 local e = React.createElement
 local color = Tokens.color
 
-export type Props = { clock: any } -- binding of os.clock()
+export type Props = {
+	clock: any, -- binding of os.clock()
+	bare: boolean?, -- on a monitor's glass: no ground nor border of its own
+}
 
 local SIZE = 176
 local CONE = 46 -- how far each side of the cone reaches
@@ -55,7 +58,7 @@ end
 
 local function Minimap(props: Props)
 	local children: { [string]: any } = {
-		Stroke = e("UIStroke", { Color = color.luzCabinaTenue, Thickness = 1 }),
+		Stroke = if props.bare then nil else e("UIStroke", { Color = color.luzCabinaTenue, Thickness = 1 }),
 		North = e("Frame", {
 			AnchorPoint = Vector2.new(0.5, 0),
 			Position = UDim2.fromScale(0.5, 0),
@@ -95,7 +98,7 @@ local function Minimap(props: Props)
 	return e("Frame", {
 		Size = UDim2.fromOffset(SIZE, SIZE),
 		BackgroundColor3 = color.acero900,
-		BackgroundTransparency = 0.35,
+		BackgroundTransparency = if props.bare then 1 else 0.35,
 		BorderSizePixel = 0,
 		ClipsDescendants = true,
 	}, children)

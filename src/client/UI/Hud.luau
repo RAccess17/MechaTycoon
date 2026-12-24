@@ -14,6 +14,7 @@ local AbilityBoxes = require(script.Parent.Components.AbilityBoxes)
 local ArmamentPanel = require(script.Parent.Components.ArmamentPanel)
 local BaseHud = require(script.Parent.Components.BaseHud)
 local BaseStatus = require(script.Parent.State.BaseStatus)
+local CockpitScreens = require(script.Parent.State.CockpitScreens)
 local CombatFeedback = require(script.Parent.State.CombatFeedback)
 local DamageDirection = require(script.Parent.Components.DamageDirection)
 local DashCharges = require(script.Parent.Components.DashCharges)
@@ -28,10 +29,16 @@ local MenuTag = require(script.Parent.Components.MenuTag)
 local Minimap = require(script.Parent.Components.Minimap)
 local MissionPanel = require(script.Parent.Components.MissionPanel)
 local MissionStatus = require(script.Parent.State.MissionStatus)
+local ModuleList = require(script.Parent.Components.ModuleList)
 local ModuleOffer = require(script.Parent.Components.ModuleOffer)
 local ModuleState = require(script.Parent.State.ModuleState)
+local Modules = require(ReplicatedStorage.Shared.Logic.Modules)
 local React = require(ReplicatedStorage.Packages.React)
+local ReactRoblox = require(ReplicatedStorage.Packages.ReactRoblox)
 local Reticle = require(script.Parent.Components.Reticle)
+local ScreenGlass = require(script.Parent.Components.ScreenGlass)
+local ScreenShade = require(script.Parent.Components.ScreenShade)
+local ScreenStatic = require(script.Parent.Components.ScreenStatic)
 local SensorOverlay = require(script.Parent.Components.SensorOverlay)
 local SettingsState = require(script.Parent.State.SettingsState)
 local StationPrompt = require(script.Parent.Components.StationPrompt)
@@ -72,6 +79,14 @@ local PROMPT_LIFT = 192
 local HINT_LIFT = 272
 local HINT_LIFT_BASE = 304
 local MENU_ASIDE = 148 -- from the middle of the screen: past half the mission's panel
+-- With the cockpit's monitors on (UI/State/CockpitScreens): the lower panels stand inside its frame, and
+-- what hangs from the top or the left hangs under a monitor.
+local SCREEN_EDGE = 64
+local SCREEN_EDGE_TOUCH = 112 -- raised over the thumbs, they meet the posts
+local SCREEN_MENU_ASIDE = 208
+local UNDER_MONITOR = 212
+local STATIC_BANDS = 10 -- of interference on the view, at a heavy blow
+local MODULES_AT, MODULES_AT_SCREEN = 0.42, 0.48 -- of the screen's height
 
 local function cameraForward(): (number, number)
 	local camera = Workspace.CurrentCamera
@@ -160,7 +175,41 @@ local function Hud(props: Props)
 	local grow = math.max(1, Tokens.MIN_PANEL_SCALE / scale)
 	-- The base panel hangs below Roblox's top bar, whose buttons sit in that corner.
 	local top = math.max(EDGE, GuiService.TopbarInset.Max.Y / scale + Tokens.space.s8)
-	local bottom = if input == Enum.PreferredInput.Touch then TOUCH_LIFT else EDGE
+	local screens = useAtom(CockpitScreens.shown)
+	local touch = input == Enum.PreferredInput.Touch
+	local side = if screens == nil then EDGE elseif touch then SCREEN_EDGE_TOUCH else SCREEN_EDGE
+	local bottom = if touch then TOUCH_LIFT else EDGE
+	local missionPanel = mission
+		and e(MissionPanel, {
+			clock = clock,
+			state = mission.state,
+			wave = mission.wave,
+			waves = mission.waves,
+			relay = mission.relay,
+			relayMax = mission.relayMax,
+			deadline = mission.deadline,
+			respawns = mission.respawns,
+			linkLost = mission.linkLost,
+			result = mission.result,
+			threat = mission.threat,
+		})
+	-- What a monitor shows, in the middle of its glass.
+	local function glass(id: number, content: any): any
+		return e(ScreenGlass, {
+			cold = screens ~= nil and screens.cold,
+			height = CockpitScreens.CANVAS[id].y,
+			clock = clock,
+			shock = CockpitScreens.shock,
+		}, content)
+	end
+	local function centered(content: any): any
+		return e("Frame", {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			AutomaticSize = Enum.AutomaticSize.XY,
+			BackgroundTransparency = 1,
+		}, { Content = content })
+	end
 	return e("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
@@ -171,7 +220,30 @@ local function Hud(props: Props)
 		Sensors = if down or onFoot
 			then nil
 			else e(SensorOverlay, { clock = clock, scale = scale, reduced = options.hudDensity == 2 }),
-		Map = if status and menu == nil
+		Shade = if screens then e(ScreenShade) else nil,
+		Static = if status
+			then e(ScreenStatic, { clock = clock, shock = CockpitScreens.shock, bands = STATIC_BANDS })
+			else nil,
+		MapGlass = screens and ReactRoblox.createPortal(
+			glass(1, { Map = centered(e(Minimap, { clock = clock, bare = true })) }),
+			screens.map
+		),
+		MissionGlass = screens and ReactRoblox.createPortal(
+			glass(2, { Mission = missionPanel and centered(missionPanel) }),
+			screens.mission
+		),
+		ModulesGlass = screens and ReactRoblox.createPortal(
+			glass(3, {
+				List = e(ModuleList, {
+					ids = Modules.parse(status and status.modules),
+					most = if mission then Modules.most(mission.threat) else nil,
+				}),
+			}),
+			screens.modules
+		),
+		Map = if status
+				and menu == nil
+				and screens == nil
 			then e("Frame", {
 				Position = UDim2.fromOffset(EDGE, top),
 				AutomaticSize = Enum.AutomaticSize.XY,
@@ -184,7 +256,12 @@ local function Hud(props: Props)
 				-- In the cockpit the zoom button has that corner: it goes beside the mission's panel.
 				Position = if onFoot
 					then UDim2.new(1, -EDGE, 0, top)
-					else UDim2.new(0.5, -MENU_ASIDE * grow, 0, Tokens.space.s16),
+					else UDim2.new(
+						0.5,
+						-(if screens then SCREEN_MENU_ASIDE else MENU_ASIDE) * grow,
+						0,
+						Tokens.space.s16
+					),
 				AutomaticSize = Enum.AutomaticSize.XY,
 				BackgroundTransparency = 1,
 				ZIndex = 2, -- over the touch area that turns the view
@@ -199,7 +276,10 @@ local function Hud(props: Props)
 			else nil,
 		DamageDirection = if down or onFoot
 			then nil
-			else e(DamageDirection, { clock = clock, marks = marks, forward = cameraForward }),
+			else e(
+				DamageDirection,
+				{ clock = clock, marks = marks, forward = cameraForward, clear = if screens then UNDER_MONITOR else 0 }
+			),
 		Reticle = if down or onFoot
 			then nil
 			else e(Reticle, {
@@ -217,7 +297,7 @@ local function Hud(props: Props)
 		),
 		Integrity = status and e("Frame", {
 			AnchorPoint = Vector2.new(0, 1),
-			Position = UDim2.new(0, EDGE, 1, -bottom),
+			Position = UDim2.new(0, side, 1, -bottom),
 			AutomaticSize = Enum.AutomaticSize.XY,
 			BackgroundTransparency = 1,
 		}, {
@@ -280,7 +360,7 @@ local function Hud(props: Props)
 			else nil,
 		Armament = status and e("Frame", {
 			AnchorPoint = Vector2.new(1, 1),
-			Position = UDim2.new(1, -EDGE, 1, -bottom),
+			Position = UDim2.new(1, -side, 1, -bottom),
 			AutomaticSize = Enum.AutomaticSize.XY,
 			BackgroundTransparency = 1,
 		}, {
@@ -293,7 +373,7 @@ local function Hud(props: Props)
 				reloadTime = status.reloadTime,
 			}),
 		}),
-		Mission = if mission
+		Mission = if mission and screens == nil
 			then e("Frame", {
 				AnchorPoint = Vector2.new(0.5, 0),
 				Position = UDim2.new(0.5, 0, 0, EDGE),
@@ -301,19 +381,7 @@ local function Hud(props: Props)
 				BackgroundTransparency = 1,
 			}, {
 				Scale = e("UIScale", { Scale = grow }),
-				Panel = e(MissionPanel, {
-					clock = clock,
-					state = mission.state,
-					wave = mission.wave,
-					waves = mission.waves,
-					relay = mission.relay,
-					relayMax = mission.relayMax,
-					deadline = mission.deadline,
-					respawns = mission.respawns,
-					linkLost = mission.linkLost,
-					result = mission.result,
-					threat = mission.threat,
-				}),
+				Panel = missionPanel,
 			})
 			else nil,
 		Modules = if offer
@@ -321,7 +389,7 @@ local function Hud(props: Props)
 				and menu == nil
 			then e("Frame", {
 				AnchorPoint = Vector2.new(0, 0.5),
-				Position = UDim2.new(0, EDGE, 0.42, 0),
+				Position = UDim2.new(0, side, if screens then MODULES_AT_SCREEN else MODULES_AT, 0),
 				AutomaticSize = Enum.AutomaticSize.XY,
 				BackgroundTransparency = 1,
 				ZIndex = 2, -- over the touch area that turns the view
@@ -358,7 +426,7 @@ local function Hud(props: Props)
 				and menu == nil
 			then e("Frame", {
 				AnchorPoint = Vector2.new(0.5, 0),
-				Position = UDim2.new(0.5, 0, 0, EDGE),
+				Position = UDim2.new(0.5, 0, 0, if screens then UNDER_MONITOR * grow else EDGE),
 				AutomaticSize = Enum.AutomaticSize.XY,
 				BackgroundTransparency = 1,
 				ZIndex = 2, -- over the touch area that turns the view

@@ -22,10 +22,12 @@ export type Props = {
 	clock: any, -- binding of os.clock() (Hooks/useClock)
 	marks: { DamageMark },
 	forward: () -> (number, number), -- the camera's forward on the ground (X, Z), unit length
+	clear: number?, -- HUD pixels the glow keeps from the top in the middle, where a monitor hangs
 }
 
 local GLOW_LENGTH = 220
 local GLOW_DEPTH = 70
+local MONITOR_HALF, MONITOR_EASE = 280, 120 -- HUD pixels: how far from the middle it keeps clear, and fades
 local ARC_RADIUS = 84
 local ARC_LENGTH = 52
 local ARC_INNER_RADIUS = 76
@@ -35,7 +37,7 @@ local ARROW_RADIUS = 92
 -- A mark's state this frame: its screen angle, where it meets the screen edge and its fade.
 type Placement = { angle: number, ex: number, ey: number, fade: number }
 
-local function Mark(props: { clock: any, mark: DamageMark, forward: () -> (number, number) })
+local function Mark(props: { clock: any, mark: DamageMark, forward: () -> (number, number), clear: number? })
 	local mark = props.mark
 	-- One map gives everything the mark needs this frame: its angle, edge point and fade.
 	local frame = props.clock:map(function(now: number): Placement
@@ -46,6 +48,9 @@ local function Mark(props: { clock: any, mark: DamageMark, forward: () -> (numbe
 		local halfH = Tokens.REFERENCE_HEIGHT / 2
 		local halfW = halfH * viewport.X / math.max(viewport.Y, 1)
 		local ex, ey = CameraFeel.edgePoint(angle, halfW, halfH)
+		if ey <= -halfH + 1 then
+			ey += (props.clear or 0) * math.clamp((MONITOR_HALF + MONITOR_EASE - math.abs(ex)) / MONITOR_EASE, 0, 1)
+		end
 		local fade = math.clamp((now - mark.at) / GameFeel.DAMAGE_TIME, 0, 1)
 		return { angle = angle, ex = ex, ey = ey, fade = fade }
 	end)
@@ -119,7 +124,8 @@ end
 local function DamageDirection(props: Props)
 	local children: { [string]: any } = {}
 	for _, mark in props.marks do
-		children[`Mark{mark.source}_{mark.at}`] = e(Mark, { clock = props.clock, mark = mark, forward = props.forward })
+		children[`Mark{mark.source}_{mark.at}`] =
+			e(Mark, { clock = props.clock, mark = mark, forward = props.forward, clear = props.clear })
 	end
 	return e("Frame", {
 		Size = UDim2.fromScale(1, 1),

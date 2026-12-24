@@ -126,6 +126,7 @@ local function read(): FrameStatus.Status?
 		shoulderId = text(root, Attr.Shoulder),
 		shoulderReady = ready(root, Attr.Shoulder, Attr.ShoCd),
 		shoulderCharging = number(root, Attr.ShoCharge) > 0,
+		modules = text(root, Attr.Modules),
 	}
 end
 
