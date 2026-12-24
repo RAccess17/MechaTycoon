@@ -43,7 +43,7 @@ Siete decisiones definen el combate. RAccess17 las cerró todas el 13 de diciemb
 | Medio | Repulsor | MVP | Cono de 25 studs: empuja y desvía proyectiles del servidor durante 0,7 s, con un impulso propio hacia atrás | 12 s |
 | Medio | Pulso EMP | F2 | Radio de 30 studs: ralentiza un 30 % y bloquea el Táctico enemigo durante 3 s | 20 s |
 | Medio | Dron dirigido | F3 | Apuntas a un aliado (cono de 10°, hasta 80 studs) y pulsas; el dron vuela hasta él y repara el 20 % de su Integridad en 6 s. Sin objetivo, o con doble pulsación, vuelve y te repara a ti. Se puede derribar (vida igual al 15 % de la Integridad del Medio) | 25 s desde que termina o lo derriban |
-| Pesado | Escudo de Energía | MVP | Escudo frontal mientras lo mantienes, 6 s como máximo; absorbe hasta el 30 % de la Integridad del Pesado y se rompe. Es una caja real de 26 × 21 studs delante del Armazón, más ancha que sus hombros: lo que la cruza se detiene, pero los pies y los costados quedan libres, y un cohete al piso daña por debajo. Mientras está arriba no se dispara el Arma ni se corre; sí se camina y se hace dash | 10 s desde que se agota o se suelta |
+| Pesado | Escudo de Energía | MVP | Escudo frontal mientras lo mantienes, 6 s como máximo; absorbe hasta el 28 % de la Integridad del Pesado (1624) y se rompe. Es una caja real de 26 × 21 studs delante del Armazón, más ancha que sus hombros: lo que la cruza se detiene, pero los pies y los costados quedan libres, y un cohete al piso daña por debajo. Mientras está arriba no se dispara el Arma ni se corre; sí se camina y se hace dash | 10 s desde que se agota o se suelta |
 | Pesado | Barrera | F2 | Muro de 20 × 12 studs que dura 8 s o hasta que lo destruyen | 22 s |
 | Pesado | Embestida | F2 | Carga de 25 studs en 0,6 s; empuja 15 studs y derriba 0,8 s a quien golpea; se detiene contra paredes | 16 s |
 
@@ -172,7 +172,7 @@ Cada ranura aporta algo distinto al combate. La mano derecha lleva el Arma, el a
 
 ### Daño
 
-- **Escudo + Blindaje.** La Integridad del chasis se reparte en escudo (azul en el HUD) y casco o blindaje (naranja); 30 % de escudo y 70 % de casco (decidido por RAccess17 el 21 de diciembre de 2026; en un Medio, 1200 y 2800). El escudo absorbe primero y se regenera tras 5 s sin recibir daño; se llena entero en 4 s (`Data/Shield`). El blindaje no se regenera durante la partida en PvP; en PvE hay estaciones de reparación.
+- **Escudo + Blindaje.** La Integridad del chasis se reparte en escudo (azul en el HUD) y casco o blindaje (naranja); la parte de escudo la fija el chasis (RAccess17, 23 de diciembre de 2026; antes era el 30 % en todos): Ligero 50 % (1500 y 1500), Medio 30 % (1200 y 2800), Pesado 18 % (1044 y 4756). El escudo absorbe primero y se regenera tras 5 s sin recibir daño; se llena entero en 4 s (`Data/Shield`). El blindaje no se regenera durante la partida en PvP; en PvE hay estaciones de reparación.
 - **Punto débil.** Una sola Integridad, pero cada zona del Armazón multiplica el daño de forma distinta (ver Zonas de impacto). El núcleo trasero es el punto débil y premia el flanqueo.
 - **Daño visible.** Al 50 % y 25 % de blindaje salen chispas y humo del Armazón, para que todos lean su estado sin barras.
 - **Tiempo para destruir (TTK) objetivo en PvP.** Unos 8 s (entre 7 y 9) con el Arma disparando sin parar al torso frontal. Las peleas de mechas deben durar lo suficiente para que el dash y el posicionamiento cuenten.
@@ -206,6 +206,22 @@ Reglas:
 - **Núcleo (Fase 3).** Una barra que se llena al hacer y recibir daño. Al llenarse, activa una habilidad fuerte durante 8 a 10 s. Se elige entre los Núcleos de tu chasis. Toma el principio de Titanfall con nombre y efectos propios.
 - **Torso.** Sin pasivos: los reemplaza la ranura Sistema, que no ocupa botón.
 - **Camuflaje (Táctico del Ligero).** Mientras está activo, la asistencia de apuntado ignora al objetivo y el modelo se ve como una distorsión, no invisible del todo. Los impactos se validan igual. Hay un límite: un tramposo puede ver su posición real, porque el cliente la recibe para dibujar la distorsión. Por eso dura poco (unos 4 s) y se rompe al disparar. Su sonido y sus pasos solo se oyen hasta los 60 studs de su alcance (RAccess17, 22 de diciembre de 2026); sin Camuflaje, los pasos se oyen hasta 260.
+
+### Cuerpo a cuerpo
+
+Pedido por RAccess17 el 23 de diciembre de 2026. Todo Armazón golpea con el puño izquierdo, sin ocupar ranura ni CR. Números de partida en `Data/Melee`:
+
+| Chasis | Daño | Aviso | Recarga | Avance propio | Empuje al rival |
+| --- | --- | --- | --- | --- | --- |
+| Ligero | 380 | 0,14 s | 1,4 s | 14 studs | 18 studs |
+| Medio | 480 | 0,18 s | 1,8 s | 11 studs | 24 studs |
+| Pesado | 620 | 0,26 s | 2,4 s | 8 studs | 32 studs |
+
+- Alcanza lo que haya a 30 studs y a menos de 50° del frente, sin pared de por medio. Lo decide el servidor al acabar el aviso (`MeleeService`).
+- También golpea drones y torretas. A los drones los aparta.
+- El Escudo de Energía para el golpe: absorbe el daño y deja el empuje en la mitad.
+- Mientras golpea no dispara. No se puede golpear durante la estabilización ni con el Táctico o el Hombro en uso, y golpear rompe el Camuflaje.
+- Los bots y el mecha hostil no lo usan por ahora.
 
 ### Despliegue y destrucción
 
@@ -323,6 +339,7 @@ Todo control se define una vez como InputAction dentro de un InputContext de com
 | Disparo (Arma) | Bool | Clic izquierdo | RT / R2 | Botón de disparo (también gira la cámara) |
 | Táctico | Bool | Q (pulsar o mantener, según el Táctico) | LT / L2 | Botón de Táctico |
 | Hombro | Bool | F | LB / L1 | Botón de Hombro |
+| Golpe | Bool | C | B / Círculo | Botón GOLPE |
 | Dash | Bool | E | RB / R1 | Botón de dash |
 | Salto | Bool | Espacio | A / Cruz | Botón de salto |
 | Núcleo (Fase 3) | Bool | V | Y / Triángulo | Pulsación larga en el botón de Hombro, que brilla cuando está listo |
@@ -337,7 +354,7 @@ Notas por plataforma:
 
 - **Mando.** El dash va en RB y no en B para no soltar el stick derecho mientras apuntas. Curva de respuesta del stick con zona muerta del 12 % y aceleración suave al llegar al borde. Sensibilidad horizontal y vertical separadas.
 - **Consola.** La UI de combate se lee a 3 m de una TV: textos de al menos 24 px a 1080p y ningún aviso que mencione teclas. El MVP solo se prueba en PC y móvil, pero los bindings de mando existen desde la Fase 0 porque cuestan poco.
-- **Táctil.** 6 botones fijos en pantalla (disparo, Táctico, Hombro, dash, salto y zoom), con recarga automática. El Núcleo (Fase 3) no tiene botón propio: cuando está cargado, el botón de Hombro brilla y una pulsación larga de 0,4 s lo activa. Correr se activa con el joystick por encima del 90 % de su recorrido, con un anillo visible en el borde, para que el Arma no baje por accidente. Los botones de disparo están donde reposa el pulgar derecho; al mantener y arrastrar, apuntan. Recarga automática al vaciar el cargador. En la Fase 2 se añade un editor para mover y escalar botones.
+- **Táctil.** 7 botones fijos en pantalla (disparo, Táctico, Hombro, dash, salto, zoom y golpe), con recarga automática. El Núcleo (Fase 3) no tiene botón propio: cuando está cargado, el botón de Hombro brilla y una pulsación larga de 0,4 s lo activa. Correr se activa con el joystick por encima del 90 % de su recorrido, con un anillo visible en el borde, para que el Arma no baje por accidente. Los botones de disparo están donde reposa el pulgar derecho; al mantener y arrastrar, apuntan. Recarga automática al vaciar el cargador. En la Fase 2 se añade un editor para mover y escalar botones.
   - **Fase 0.** Botones cuadrados con etiqueta: los iconos propios llegan con el set de iconos. El mínimo de 48 px reales se cumple haciendo crecer toda la disposición en pantallas pequeñas, para que nada se solape.
   - **Cómo se conectan.** Cada botón se liga a su acción con un `InputBinding` cuyo `UIButton` es el botón. El joystick mueve y hace correr con bindings `Scriptable` y `Fire()`. Esos bindings solo existen en el cliente, pero el estado de la acción llega al servidor como cualquier otro input (probado en Studio). Los números están en `Data/InputTuning`.
 - **Reasignar teclas.** El Input Action System expone los bindings como instancias, así que un menú puede cambiar su KeyCode; está previsto para la Fase 2 en PC y mando. La documentación no detalla una API específica de reasignación, así que hay que verificarlo en la Fase 0.

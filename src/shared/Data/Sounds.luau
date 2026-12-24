@@ -215,6 +215,31 @@ Sounds.TURRET_FIRE = table.freeze({
 	pitch = table.freeze({ min = 0.8, max = 0.86 }),
 }) :: Sound
 
+-- A melee blow: the arm's rush, and the metal it meets.
+Sounds.MELEE_SWING = table.freeze({
+	ids = table.freeze({ "rbxassetid://9120711172" }),
+	volume = 0.5,
+	start = 0.2,
+	length = 0.35,
+	pitch = table.freeze({ min = 1.35, max = 1.5 }),
+}) :: Sound
+Sounds.MELEE_HIT = table.freeze({
+	ids = table.freeze({ "rbxassetid://9116276946" }),
+	volume = 1.1,
+	start = 0.05,
+	length = 0.8,
+	pitch = table.freeze({ min = 0.5, max = 0.56 }),
+}) :: Sound
+
+-- The critical hull's alarm, once each beat.
+Sounds.CRITICAL = table.freeze({
+	ids = table.freeze({ "rbxassetid://9118808396" }),
+	volume = 0.55,
+	start = 0.5,
+	length = 0.16,
+	pitch = table.freeze({ min = 0.8, max = 0.8 }),
+}) :: Sound
+
 -- A drone's plasma leaving.
 Sounds.PLASMA = table.freeze({
 	ids = table.freeze({ "rbxassetid://9114315051" }),

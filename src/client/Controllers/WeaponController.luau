@@ -19,6 +19,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
+local CockpitController = require(script.Parent.CockpitController)
 local CombatFeedback = require(script.Parent.Parent.UI.State.CombatFeedback)
 local FrameBudget = require(script.Parent.Parent.FrameBudget)
 local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
@@ -330,6 +331,9 @@ local function onHit(value: { Shooter: Pilot, Victim: Pilot, Zone: HitZones.Zone
 	hitSeen:Fire(value.Shooter, value.Victim, value.Zone, value.Damage)
 	if value.Victim == player then
 		CombatFeedback.markZone(value.Zone)
+		local held = Frames.of(value.Shooter)
+		local weapon = held and held.PrimaryPart and FrameSimulation.weaponOf(held.PrimaryPart)
+		CockpitController.strike(value.Damage, weapon ~= nil and weapon.pellets ~= nil and value.Shooter ~= player)
 		-- Where it came from, frozen now: the shooter's Root at the moment of the hit.
 		local shooter = Frames.of(value.Shooter)
 		local from = shooter and shooter.PrimaryPart

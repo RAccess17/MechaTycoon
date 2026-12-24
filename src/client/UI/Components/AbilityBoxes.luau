@@ -1,5 +1,5 @@
 --!strict
--- The Tactical and Shoulder boxes, bottom center above the dash charges (docs/ui-ux.md,
+-- The Tactical, Shoulder and melee boxes, bottom center above the dash charges (docs/ui-ux.md,
 -- "Disposición del monitor"; docs/mockups/hud-cabina.html): only the part's icon, filled from the
 -- bottom as it recharges, with a light border when ready, and the key under it. While the Tactical
 -- waits out the stabilization the box is hatched in red. An energy shield or a camouflage, while it is up, empties from
@@ -28,6 +28,7 @@ export type Box = {
 export type Props = {
 	tactical: Box,
 	shoulder: Box,
+	melee: Box, -- partId "melee": every Frame has it
 	input: Enum.PreferredInput?, -- stories force one
 }
 
@@ -96,6 +97,17 @@ local ICONS: { [string]: (tone: Color3) -> { [string]: any } } = {
 			Wire3 = bar(24, 34, 24, LINE, tone),
 			Wire4 = bar(20, 24, LINE, 22, tone),
 			Wire5 = bar(28, 24, LINE, 22, tone),
+		}
+	end,
+	melee = function(tone)
+		return {
+			Fist = outline(29, 24, 14, 16, tone),
+			Knuckle1 = bar(38, 19, 4, 4, tone),
+			Knuckle2 = bar(38, 25, 4, 4, tone),
+			Knuckle3 = bar(38, 31, 4, 4, tone),
+			Rush1 = bar(14, 18, 10, LINE, tone),
+			Rush2 = bar(12, 24, 14, LINE, tone),
+			Rush3 = bar(14, 30, 10, LINE, tone),
 		}
 	end,
 	sh_microrockets = function(tone)
@@ -202,6 +214,7 @@ local function AbilityBoxes(props: Props)
 		}),
 		Tactical = box(1, props.tactical, "Q", Enum.KeyCode.ButtonL2, props.input),
 		Shoulder = box(2, props.shoulder, "F", Enum.KeyCode.ButtonL1, props.input),
+		Melee = box(3, props.melee, "C", Enum.KeyCode.ButtonB, props.input),
 	})
 end
 

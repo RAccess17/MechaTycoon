@@ -27,6 +27,7 @@ Tokens.color = table.freeze({
 	-- The cockpit monitors' lit glass, warm or Kestrel's cold, its shade and its text.
 	cristalCalido = Color3.fromHex("5A3214"),
 	cristalFrio = Color3.fromHex("1F4452"),
+	cristalAlarma = Color3.fromHex("7E1A1E"), -- with the hull critical
 	cristalSombra = Color3.fromHex("060505"),
 	cristalTexto = Color3.fromHex("FFB98A"),
 })

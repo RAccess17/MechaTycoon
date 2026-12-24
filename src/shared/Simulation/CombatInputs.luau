@@ -48,6 +48,8 @@ local ACTIONS: { ActionSpec } = {
 	-- the Shoulder to F (docs/combate-controles.md, "Esquema de controles").
 	{ name = "Tactical", type = BOOL, bindings = { { keyCode = Key.Q }, { keyCode = Key.ButtonL2 } } },
 	{ name = "Shoulder", type = BOOL, bindings = { { keyCode = Key.F }, { keyCode = Key.ButtonL1 } } },
+	-- C is free under the left index finger, V waits for the Core; B is the pad's free face button.
+	{ name = "Melee", type = BOOL, bindings = { { keyCode = Key.C }, { keyCode = Key.ButtonB } } },
 	{ name = "Dash", type = BOOL, bindings = { { keyCode = Key.E }, { keyCode = Key.ButtonR1 } } },
 	{ name = "Jump", type = BOOL, bindings = { { keyCode = Key.Space }, { keyCode = Key.ButtonA } } },
 	{ name = "Zoom", type = BOOL, bindings = { { keyCode = Key.MouseRightButton }, { keyCode = Key.ButtonR3 } } },

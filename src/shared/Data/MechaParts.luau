@@ -20,7 +20,8 @@ export type Part = {
 	model: string, -- path under ReplicatedStorage/Assets
 	-- Chassis only
 	chassisClass: Locomotion.ChassisClass?,
-	integrity: number?,
+	integrity: number?, -- shield and hull together
+	shieldShare: number?, -- how much of it is shield (Data/Shield.SHARE without one)
 	allowed: { [string]: { string } }?,
 	-- Chassis only: what comes with it, one part it can carry per slot its catalog filters, so it can
 	-- always deploy. Mounting a chassis puts these in place of what it cannot carry (Logic/Build).
@@ -68,7 +69,9 @@ local MechaParts: { [string]: Part } = {
 		legs = "MechaParts/Legs/legs_light_kestrel",
 		armScale = 0.87,
 		chassisClass = "Light",
+		-- Half of it comes back between two charges: it fights in and out (RAccess17, 2026-12-23).
 		integrity = 3000,
+		shieldShare = 0.5,
 		allowed = {
 			Weapon = { "shotgun_double_kestrel" },
 			Tactical = { "tac_cloak" },
@@ -89,7 +92,10 @@ local MechaParts: { [string]: Part } = {
 		legs = "MechaParts/Legs/legs_heavy_vardek",
 		armScale = 1.07,
 		chassisClass = "Heavy",
-		integrity = 5400,
+		-- Nearly all hull, which does not come back: 400 more than it had, for the shield it gave up
+		-- (RAccess17, 2026-12-23).
+		integrity = 5800,
+		shieldShare = 0.18,
 		allowed = {
 			Weapon = { "minigun_heavy_vardek" },
 			Tactical = { "tac_energy_shield" },

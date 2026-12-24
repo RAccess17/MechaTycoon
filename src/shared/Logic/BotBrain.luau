@@ -18,6 +18,11 @@ export type Memory = {
 	sideLeft: number, -- seconds until it turns the other way
 	dashIn: number, -- seconds until it may dash
 	guardLeft: number, -- seconds it still wants its energy shield up
+	burst: number, -- seconds of fire left before a rest
+	rest: number, -- seconds of rest left
+	shoulderIn: number, -- seconds until it may use its Shoulder
+	coming: boolean, -- a projectile was coming a moment ago
+	noticed: boolean, -- and it does something about that one
 }
 
 export type Sense = {
@@ -50,15 +55,52 @@ export type Hands = {
 }
 
 function BotBrain.new(): Memory
-	return { side = 1, sideLeft = 0, dashIn = Bots.FIGHT.dashMin, guardLeft = 0 }
+	return {
+		side = 1,
+		sideLeft = 0,
+		dashIn = Bots.FIGHT.dashMin,
+		guardLeft = 0,
+		burst = 0,
+		rest = 0,
+		shoulderIn = Bots.FIGHT.shoulderFirst,
+		coming = false,
+		noticed = false,
+	}
+end
+
+function BotBrain.skill(level: number?): Bots.Skill
+	return Bots.SKILL[math.clamp(level or 1, 1, #Bots.SKILL)]
 end
 
 local function still(): Hands
 	return { moveX = 0, moveY = 0, run = false, dash = false, fire = false, tactical = false, shoulder = false }
 end
 
--- One decision, `dt` seconds after the last. `roll` returns a number from 0 to 1. Changes `memory`.
-function BotBrain.think(mode: Mode, memory: Memory, sense: Sense, dt: number, roll: () -> number): Hands
+-- Whether it holds its fire now: it shoots in bursts, so its rival has moments to answer.
+local function resting(memory: Memory, skill: Bots.Skill, wants: boolean, dt: number): boolean
+	if memory.rest > 0 then
+		memory.rest -= dt
+		if memory.rest <= 0 then
+			memory.burst = skill.burst
+		end
+		return true
+	end
+	if wants then
+		if memory.burst <= 0 then
+			memory.burst = skill.burst
+		end
+		memory.burst -= dt
+		if memory.burst <= 0 then
+			memory.rest = skill.rest
+		end
+	end
+	return false
+end
+
+-- One decision, `dt` seconds after the last. `roll` returns a number from 0 to 1. `level`: how good a pilot
+-- it is (Data/Bots.SKILL). Changes `memory`.
+function BotBrain.think(mode: Mode, memory: Memory, sense: Sense, dt: number, roll: () -> number, level: number?): Hands
+	local skill = BotBrain.skill(level)
 	local hands = still()
 	if mode == "Still" then
 		return hands
@@ -85,6 +127,16 @@ function BotBrain.think(mode: Mode, memory: Memory, sense: Sense, dt: number, ro
 
 	memory.sideLeft -= dt
 	memory.dashIn -= dt
+	memory.shoulderIn -= dt
+	-- One roll for each projectile: it sees that one coming or it does not.
+	if sense.incoming and not memory.coming then
+		memory.noticed = roll() < skill.notices
+	end
+	memory.coming = sense.incoming
+	local incoming = sense.incoming and memory.noticed
+	if resting(memory, skill, hands.fire, dt) then
+		hands.fire = false
+	end
 	if memory.sideLeft <= 0 then
 		memory.side = -memory.side
 		memory.sideLeft = fight.turnMin + (fight.turnMax - fight.turnMin) * roll()
@@ -105,12 +157,12 @@ function BotBrain.think(mode: Mode, memory: Memory, sense: Sense, dt: number, ro
 		hands.moveX, hands.run, hands.fire = memory.side, true, false
 		return hands
 	end
-	if memory.dashIn <= 0 and (sense.incoming or sense.visible) then
+	if memory.dashIn <= 0 and (incoming or sense.visible) then
 		hands.dash = true
-		memory.dashIn = fight.dashMin + (fight.dashMax - fight.dashMin) * roll()
+		memory.dashIn = (fight.dashMin + (fight.dashMax - fight.dashMin) * roll()) * skill.calm
 	end
 	if sense.guard then
-		memory.guardLeft = if sense.incoming then fight.guard else math.max(0, memory.guardLeft - dt)
+		memory.guardLeft = if incoming then fight.guard else math.max(0, memory.guardLeft - dt)
 		hands.tactical = memory.guardLeft > 0 and (sense.guarding or sense.tacticalReady)
 		if hands.tactical then
 			hands.fire, hands.run = false, false
@@ -120,19 +172,31 @@ function BotBrain.think(mode: Mode, memory: Memory, sense: Sense, dt: number, ro
 	if may and not sense.object then
 		hands.tactical = not sense.guard
 			and sense.tacticalReady
-			and (sense.incoming or (if sense.cloak then distance >= fight.near / 2 else distance <= fight.repulse))
+			and (incoming or (if sense.cloak then distance >= fight.near / 2 else distance <= fight.repulse))
 		hands.shoulder = sense.shoulderReady
+			and memory.shoulderIn <= 0
 			and not hands.tactical
 			and (if sense.shoulderLocks then sense.lock >= 1 else sense.off <= fight.aimed)
+		if hands.shoulder then
+			memory.shoulderIn = (fight.shoulderMin + (fight.shoulderMax - fight.shoulderMin) * roll()) * skill.calm
+		end
 	end
 	return hands
 end
 
 -- The chance that an instant shot goes where it aims, after following the rival for `tracked` seconds.
-function BotBrain.hitChance(tracked: number, rivalDashing: boolean): number
-	local hit = Bots.HIT
-	local chance = hit.from + (hit.to - hit.from) * math.clamp(tracked / hit.time, 0, 1)
+function BotBrain.hitChance(tracked: number, rivalDashing: boolean, level: number?): number
+	local hit, skill = Bots.HIT, BotBrain.skill(level)
+	local chance = skill.from + (skill.to - skill.from) * math.clamp(tracked / hit.time, 0, 1)
 	return if rivalDashing then chance * hit.dashing else chance
+end
+
+-- Radians a shot that misses leaves aside of a rival `distance` studs away, from a weapon with a cone of
+-- `spread` degrees: past its body, so a miss is one from any distance.
+function BotBrain.missAngle(distance: number, spread: number, roll: number): number
+	local hit = Bots.HIT
+	local body = math.atan(hit.width / math.max(distance, 1))
+	return body + math.rad(spread + hit.miss.min + (hit.miss.max - hit.miss.min) * roll)
 end
 
 return BotBrain

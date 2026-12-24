@@ -29,6 +29,8 @@ local function sense(over: { [string]: any }?): BotBrain.Sense
 	return base :: any
 end
 
+local BEST = #Bots.SKILL
+
 local function half(): number
 	return 0.5
 end
@@ -82,7 +84,9 @@ end)
 
 test("a fighting bot uses its abilities when they would work", function()
 	local function hands(over: { [string]: any }): BotBrain.Hands
-		return BotBrain.think("Fight", BotBrain.new(), sense(over), 0.1, half)
+		local memory = BotBrain.new()
+		memory.shoulderIn = 0
+		return BotBrain.think("Fight", memory, sense(over), 0.1, half, BEST)
 	end
 	equal(hands({ lock = 0.9 }).shoulder, false, "waits for the full lock")
 	equal(hands({ lock = 1 }).shoulder, true)
@@ -108,16 +112,19 @@ test("a fighting bot dashes now and then, never twice in a row", function()
 end)
 
 test("its aim settles on a rival and a dash shakes it off", function()
-	equal(BotBrain.hitChance(0, false), Bots.HIT.from)
-	equal(BotBrain.hitChance(10, false), Bots.HIT.to)
-	equal(BotBrain.hitChance(10, true), Bots.HIT.to * Bots.HIT.dashing)
+	for level, skill in Bots.SKILL do
+		equal(BotBrain.hitChance(0, false, level), skill.from)
+		equal(math.abs(BotBrain.hitChance(10, false, level) - skill.to) < 1e-9, true)
+		equal(math.abs(BotBrain.hitChance(10, true, level) - skill.to * Bots.HIT.dashing) < 1e-9, true)
+	end
+	equal(BotBrain.hitChance(10, false), BotBrain.hitChance(10, false, 1), "a test bot is the easiest")
 end)
 
 test("a bot with an energy shield raises it at a projectile, keeps it a while and holds its fire", function()
 	local memory = BotBrain.new()
 	local hands = BotBrain.think("Fight", memory, sense({ guard = true }), 0.1, half)
 	equal(hands.tactical, false, "nothing coming")
-	hands = BotBrain.think("Fight", memory, sense({ guard = true, incoming = true }), 0.1, half)
+	hands = BotBrain.think("Fight", memory, sense({ guard = true, incoming = true }), 0.1, half, BEST)
 	equal(hands.tactical and not hands.fire, true)
 	local up = sense({ guard = true, guarding = true, tacticalReady = false })
 	equal(BotBrain.think("Fight", memory, up, 0.1, half).tactical, true, "still up")
@@ -160,6 +167,61 @@ test("against the Relay a fighting bot keeps its abilities", function()
 	equal(hands.fire, true)
 	equal(hands.tactical, false)
 	equal(hands.shoulder, false)
+end)
+
+test("a shot that misses passes beside its rival from any distance", function()
+	for _, distance in { 15, 30, 70, 120, 300 } do
+		for _, spread in { 0, 0.6, 5 } do
+			local off = BotBrain.missAngle(distance, spread, 0)
+			-- Even the pellet nearest to it clears half a Frame's width.
+			local aside = distance * math.tan(math.min(off - math.rad(spread), 1.4))
+			equal(aside > 10, true, `{aside} studs aside at {distance}`)
+		end
+	end
+end)
+
+test("a fighting bot fires in bursts, longer the better it is", function()
+	local function share(level: number): number
+		local memory, fired = BotBrain.new(), 0
+		for _ = 1, 600 do
+			fired += if BotBrain.think("Fight", memory, sense(), 0.1, half, level).fire then 1 else 0
+		end
+		return fired / 600
+	end
+	local last = 0
+	for level = 1, BEST do
+		local now = share(level)
+		equal(now > last and now < 1, true, `level {level} fires {now} of the time`)
+		last = now
+	end
+end)
+
+test("it misses some of what comes at it, and decides once for each", function()
+	local memory = BotBrain.new()
+	local function late(): number
+		return 0.99
+	end
+	for _ = 1, 5 do
+		equal(BotBrain.think("Fight", memory, sense({ incoming = true }), 0.1, late, 1).tactical, false)
+	end
+	BotBrain.think("Fight", memory, sense(), 0.1, late, 1)
+	equal(
+		BotBrain.think("Fight", memory, sense({ incoming = true }), 0.1, function()
+			return 0
+		end, 1).tactical,
+		true
+	)
+end)
+
+test("its Shoulder waits at first and between uses", function()
+	local memory, uses = BotBrain.new(), 0
+	for index = 1, 600 do
+		if BotBrain.think("Fight", memory, sense(), 0.1, half, 1).shoulder then
+			uses += 1
+			equal(index * 0.1 >= Bots.FIGHT.shoulderFirst - 0.11, true, "not at once")
+		end
+	end
+	equal(uses >= 3 and uses <= 8, true, `{uses} in a minute`)
 end)
 
 TestKit.finish()

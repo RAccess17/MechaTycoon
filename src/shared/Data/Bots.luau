@@ -9,13 +9,31 @@ Bots.MAX = 7 -- with the player, the 8 Frames every device was measured with
 Bots.RESPAWN = 3 -- seconds a destroyed bot takes to stand up again where it started
 
 Bots.THINK = 0.1 -- seconds between two decisions
-Bots.TURN = math.rad(200) -- radians per second its aim can turn
 Bots.SIGHT = 420 -- studs
 Bots.LOOK_AHEAD = 22 -- studs: it goes around what is closer than this in its way
 
--- The share of its instant shots that go where it aims (docs/pve-pvp.md, "Juego limpio"): it grows
--- while it follows the same rival and halves against a dash. The others leave `miss` degrees off.
-Bots.HIT = table.freeze({ from = 0.3, to = 0.7, time = 2, dashing = 0.5, miss = table.freeze({ min = 2.5, max = 6 }) })
+-- How good a pilot it is, by level: a hostile Frame's is its mission's threat, the test bots' the first.
+-- They all fought as the last one does until RAccess17 found them too good and a bit unfair (2026-12-23).
+export type Skill = {
+	read from: number, -- share of its instant shots that go where it aims, as it finds its rival...
+	read to: number, -- ...and once it has followed it for HIT.time (docs/pve-pvp.md, "Juego limpio")
+	read turn: number, -- radians per second its aim can turn
+	read notices: number, -- share of the projectiles coming at it that it does something about
+	read burst: number, -- seconds it fires before a rest
+	read rest: number,
+	read calm: number, -- times the seconds between its dashes and between its Shoulder's uses
+}
+Bots.SKILL = table.freeze({
+	table.freeze({ from = 0.15, to = 0.45, turn = math.rad(120), notices = 0.35, burst = 1.1, rest = 0.9, calm = 1.6 }),
+	table.freeze({ from = 0.2, to = 0.52, turn = math.rad(140), notices = 0.5, burst = 1.4, rest = 0.75, calm = 1.3 }),
+	table.freeze({ from = 0.25, to = 0.6, turn = math.rad(165), notices = 0.65, burst = 1.8, rest = 0.6, calm = 1.1 }),
+	table.freeze({ from = 0.3, to = 0.7, turn = math.rad(200), notices = 0.8, burst = 2.4, rest = 0.4, calm = 1 }),
+}) :: { Skill }
+
+-- A dash cuts its share of hits. The shots that miss pass `miss` degrees beside the rival, past its `width`
+-- and the weapon's own cone. Until 2026-12-23 they left 2.5 to 6 degrees off its middle, which from close
+-- still struck its body: nearly every shot landed.
+Bots.HIT = table.freeze({ time = 2.5, dashing = 0.4, miss = table.freeze({ min = 1, max = 4 }), width = 11 })
 
 -- Strafe: seconds to each side.
 Bots.STRAFE_TIME = 1.4
@@ -34,6 +52,9 @@ Bots.FIGHT = table.freeze({
 	dashMax = 5,
 	runFrom = 160, -- runs to close in from beyond this
 	repulse = 24, -- studs: pushes a rival this close away
+	shoulderFirst = 3, -- seconds into a fight before its Shoulder
+	shoulderMin = 5, -- seconds more between two of its uses, once ready
+	shoulderMax = 9,
 	guard = 2, -- seconds it keeps its energy shield up against a projectile
 })
 

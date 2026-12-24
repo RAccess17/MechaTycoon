@@ -7,6 +7,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local CockpitController = require(script.Parent.CockpitController)
 local CombatFeedback = require(script.Parent.Parent.UI.State.CombatFeedback)
 local FrameBudget = require(script.Parent.Parent.FrameBudget)
 local Frames = require(ReplicatedStorage.Shared.Frames)
@@ -53,6 +54,7 @@ end
 
 local function onStrike(value: { Zone: HitZones.Zone, Damage: number, From: Vector3 })
 	CombatFeedback.markZone(value.Zone)
+	CockpitController.strike(value.Damage, false)
 	local frame = Frames.of(player)
 	local root = frame and frame.PrimaryPart
 	if root then

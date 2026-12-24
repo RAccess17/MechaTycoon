@@ -192,6 +192,25 @@ WeaponPoses.GUARD_VIEW = table.freeze({
 	outer = { x = 0, y = 1, z = 0 },
 })
 
+-- The left arm in a melee blow (Logic/Melee.arm): drawn back, and shot out ahead. On the Frame itself the
+-- ways its upper arm and forearm point; from its own cockpit, as RAISED_VIEW.
+WeaponPoses.PUNCH = table.freeze({
+	back = table.freeze({ upper = { x = -0.45, y = -0.55, z = 0.7 }, fore = { x = 0.1, y = 0.15, z = -1 } }),
+	ahead = table.freeze({ upper = { x = 0.2, y = -0.12, z = -1 }, fore = { x = 0.22, y = 0.02, z = -1 } }),
+})
+WeaponPoses.PUNCH_VIEW = table.freeze({
+	back = table.freeze({
+		elbow = { x = -6.8, y = -6.6, z = -3 },
+		fore = { x = 0.3, y = 0.45, z = -0.85 },
+		outer = { x = -1, y = 0, z = -0.3 },
+	}),
+	ahead = table.freeze({
+		elbow = { x = -4.4, y = -6.4, z = -5.8 }, -- out of the view: the arm comes in from its edge
+		fore = { x = 0.24, y = 0.3, z = -1 },
+		outer = { x = -1, y = 0, z = -0.16 },
+	}),
+})
+
 -- An ability takes the weapon out of the cockpit's view, both arms with it: this far from where they
 -- are, studs from the eye.
 WeaponPoses.AWAY = table.freeze({ x = 2, y = -15, z = 3 })

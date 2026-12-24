@@ -374,12 +374,15 @@ local function slotBody(props: Props, slot: string, partId: string, choose: (str
 	local old, moved = movement(now), movement(new)
 	if oldChassis and newChassis and old and moved then
 		local oldSystem, newSystem = Systems.of(now.System), Systems.of(new.System)
-		local oldShield, oldHull = Shield.split(oldChassis.integrity or 0, ShieldData.SHARE, oldSystem.shield)
-		local newShield, newHull = Shield.split(newChassis.integrity or 0, ShieldData.SHARE, newSystem.shield)
+		local oldShield, oldHull =
+			Shield.split(oldChassis.integrity or 0, oldChassis.shieldShare or ShieldData.SHARE, oldSystem.shield)
+		local newShield, newHull =
+			Shield.split(newChassis.integrity or 0, newChassis.shieldShare or ShieldData.SHARE, newSystem.shield)
 		stat("INTEGRIDAD", oldShield + oldHull, newShield + newHull, false, "")
 		if slot == "System" or slot == "Chassis" then
 			local delay = ShieldData.DELAY
 			stat("ESCUDO", oldShield, newShield, false, "")
+			stat("BLINDAJE", oldHull, newHull, false, "")
 			stat("ESPERA DEL ESCUDO", delay * oldSystem.shieldDelay, delay * newSystem.shieldDelay, true, " s")
 		end
 		local tactical, shoulder = Abilities[now.Tactical], Abilities[now.Shoulder]

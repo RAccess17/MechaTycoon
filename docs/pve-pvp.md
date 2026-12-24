@@ -349,7 +349,16 @@ Añadido el 21 de diciembre de 2026 a petición de RAccess17: probar combate ent
 | Quieto y dispara | Apunta y dispara sin moverse |
 | Combate | Se mantiene entre 70 y 120 studs, se mueve de lado, usa dash cada 2,5 a 5 s, dispara el Hombro con la fijación llena y usa el Repulsor si te acercas a 24 studs o le llega un cohete |
 
-- **Juego limpio.** Las mismas reglas que los enemigos: 0,7 s de reacción, 30 a 70 % de acierto a lo largo de 2 s, la mitad contra un dash, y giro de 200°/s. Los tiros que fallan se desvían de 2,5° a 6°.
+- **Juego limpio.** 0,7 s de reacción, como los enemigos. Lo demás depende del nivel del piloto (`Bots.SKILL`; RAccess17, 23 de diciembre de 2026: eran demasiado buenos). Los bots de prueba usan el nivel 1 y el mecha hostil, el de la amenaza de su misión:
+
+  | Nivel | Acierto, a lo largo de 2,5 s | Giro | Proyectiles que esquiva | Ráfaga y pausa |
+  | --- | --- | --- | --- | --- |
+  | 1 | 15 a 45 % | 120°/s | 35 % | 1,1 s y 0,9 s |
+  | 2 | 20 a 52 % | 140°/s | 50 % | 1,4 s y 0,75 s |
+  | 3 | 25 a 60 % | 165°/s | 65 % | 1,8 s y 0,6 s |
+  | 4 | 30 a 70 % | 200°/s | 80 % | 2,4 s y 0,4 s |
+
+  Contra un dash acierta el 40 % de eso. Un tiro fallado pasa al lado del rival a cualquier distancia; antes el desvío era un ángulo fijo y de cerca pegaba igual. El Hombro espera 3 s al empezar y de 5 a 9 s entre usos, más en los niveles bajos.
 - **Reaparición:** a los 3 s, donde empezó. Máximo 7, que con el jugador suman los 8 Armazones medidos en cada dispositivo.
 - **Arena PvP, abierta a todos.** Terminal "ARN-01 · ARENA PVP" junto a la plataforma de despliegue. Despliega en `ArenaPrueba`, todos contra todos. En la Fase 2 el PvP pasa a su propio place.
 - **Sala de pruebas, solo desarrollo.** Se entra por el cartel del campo de tiro (CDT-01) y existe solo en Studio y en el place de pruebas, para las cuentas de `Data/DevAccess`. Los jugadores ahí no se hacen daño entre sí. Desde el hito 6 el mismo cartel lleva a los demás jugadores al **campo de tiro**: la misma sala, con tres Armazones diana (Medio quieto a 70 studs, Ligero de lado a lado a 110, Pesado quieto a 150) que nunca pierden Integridad, y el daño por segundo de la ráfaga en el HUD. En Studio, `/campo` entra como un jugador normal.

@@ -399,6 +399,7 @@ function FrameBuilder.build(spec: Spec): (Model?, string?)
 	root:SetAttribute(Attr.Shoulder, spec.slots.Shoulder)
 	root:SetAttribute(Attr.TacUses, 0)
 	root:SetAttribute(Attr.ShoUses, 0)
+	root:SetAttribute(Attr.MeleeUses, 0)
 	local weaponStats = Weapons[spec.slots.Weapon]
 	root:SetAttribute(Attr.Ammo, if weaponStats then weaponStats.magazine else 0)
 	root:SetAttribute(Attr.Shots, 0)

@@ -104,6 +104,7 @@ Enemies.ELITE = table.freeze({
 		Shoulder = "sh_microrockets",
 	}) :: { [string]: string },
 	relayShare = 0.05,
+	health = 0.85, -- times its chassis's: half of it is a shield that comes back
 	-- How often, and for how long, it goes for the Relay with a rival in sight.
 	relayChance = 0.35,
 	moodTime = 7, -- seconds
