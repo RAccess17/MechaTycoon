@@ -1135,6 +1135,36 @@ function CombatService.ram(owner: Pilot, center: Vector3, radius: number, damage
 	end
 end
 
+-- `owner`'s fist strikes `target`'s Frame (MeleeService): full damage whatever the zone, half against a fresh
+-- dash. Returns whether an energy shield took it instead.
+function CombatService.melee(owner: Pilot, target: Pilot, damage: number): boolean
+	local from, root = rootOf(owner), rootOf(target)
+	if from == nil or root == nil then
+		return false
+	end
+	local eye, chest = Frames.chest(from), Frames.chest(root)
+	local toward = chest - eye
+	local _, dashGuard = currentBoxes(target)
+	local dealt = damage
+		* CombatService.shareOf(owner, false)
+		* (if dashGuard then HitZones.DASH_DAMAGE_MULTIPLIER else 1)
+	local last = lastSample(target)
+	local plate = last and toward.Magnitude > 1e-3 and guardStops(target, last, eye, toward.Unit, toward.Magnitude)
+	if plate then
+		strikeGuard(owner, target, dealt, eye + toward.Unit * plate)
+		return true
+	end
+	applyDamage(owner, target, "Front", dealt, chest)
+	return false
+end
+
+-- The same on an enemy that is no Frame.
+function CombatService.meleeEnemy(owner: Pilot, id: number, damage: number, at: Vector3)
+	if enemyTargets then
+		enemyTargets.damage(id, damage * CombatService.shareOf(owner, false), owner, at, false)
+	end
+end
+
 -- A Frame dropping from the sky landed at `feet`: every other Frame right under it is destroyed
 -- at once, and the kill is `owner`'s (Data/Deploy, Logic/Landing).
 function CombatService.crush(owner: Pilot, feet: Vector3, radius: number, height: number)

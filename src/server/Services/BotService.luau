@@ -42,7 +42,7 @@ BotService.MODE = "Mode" -- attribute on the Bots folder: what every bot does
 
 local Attr = FrameSimulation.Attr
 local STEER_BOX = Vector3.new(14, 8, 2) -- studs: about as wide as a Frame
-local THREAT = 1 -- its reaction is that of this threat's enemies
+local THREAT = 1 -- a test bot reacts and fights as this threat's enemies
 
 -- What a hostile Frame is sent for.
 export type Hunt = {
@@ -84,6 +84,11 @@ local sight = ShotGroups.params(ShotGroups.SIGHT)
 -- One the development room added, that its panel rules.
 local function isDev(bot: Bot): boolean
 	return bot.hunt == nil and bot.fixed == nil
+end
+
+-- How good a pilot it is (Data/Bots.SKILL).
+local function levelOf(bot: Bot): number
+	return if bot.hunt then bot.hunt.threat else THREAT
 end
 
 local function number(root: BasePart, name: string): number
@@ -423,7 +428,7 @@ local function think(bot: Bot, root: BasePart)
 		reacted = true
 		bot.engaged = nil
 	elseif rival and sees and mayEngage(bot, rival) then
-		local reaction = Enemies.FAIR.reaction[if hunt then hunt.threat else THREAT]
+		local reaction = Enemies.FAIR.reaction[levelOf(bot)]
 		reacted = bot.seenSince ~= nil and time() - bot.seenSince >= reaction
 		bot.engaged = if hunt then rival else nil
 	else
@@ -458,7 +463,8 @@ local function think(bot: Bot, root: BasePart)
 		Bots.THINK,
 		function()
 			return random:NextNumber()
-		end
+		end,
+		levelOf(bot)
 	)
 	bot.hands.move = if mode(bot) == "Fight"
 		then steer(bot, root, Vector2.new(hands.moveX, hands.moveY))
@@ -481,7 +487,9 @@ local function turn(bot: Bot, root: BasePart, dt: number)
 	local want = if other then CFrame.lookAt(eye, aimPoint(root, eye, other)).Rotation else bot.home.Rotation
 	local have = bot.hands.look
 	local angle = math.acos(math.clamp(have.LookVector:Dot(want.LookVector), -1, 1))
-	bot.hands.look = if angle < 1e-3 then want else have:Lerp(want, math.min(1, Bots.TURN * dt / angle))
+	bot.hands.look = if angle < 1e-3
+		then want
+		else have:Lerp(want, math.min(1, BotBrain.skill(levelOf(bot)).turn * dt / angle))
 end
 
 local function step(dt: number)
@@ -510,23 +518,27 @@ local function step(dt: number)
 	end
 end
 
--- The fairness rules on its instant shots (docs/pve-pvp.md, "Juego limpio"): some leave off its aim.
-local function aim(pilot: Pilot, _origin: Vector3, direction: Vector3): Vector3
+-- The fairness rules on its instant shots (docs/pve-pvp.md, "Juego limpio"): some pass beside the rival.
+local function aim(pilot: Pilot, origin: Vector3, direction: Vector3): Vector3
 	local bot = bots[pilot]
 	local other = bot and bot.rival and rivalRoot(bot.rival)
 	if bot == nil or other == nil or bot.onRelay then
 		return direction
 	end
 	local tracked = if bot.seenSince then time() - bot.seenSince else 0
-	if random:NextNumber() < BotBrain.hitChance(tracked, number(other, Attr.DashLeft) > 0) then
+	if random:NextNumber() < BotBrain.hitChance(tracked, number(other, Attr.DashLeft) > 0, levelOf(bot)) then
 		return direction
 	end
-	local miss = Bots.HIT.miss
-	local off = math.rad(random:NextNumber(miss.min, miss.max))
-	local around = random:NextNumber(0, 2 * math.pi)
-	return (
-		CFrame.lookAlong(Vector3.zero, direction) * CFrame.Angles(off * math.cos(around), off * math.sin(around), 0)
-	).LookVector
+	local frame = Frames.of(pilot)
+	local weapon = frame and frame.PrimaryPart and Weapons[frame.PrimaryPart:GetAttribute(Attr.Weapon) :: string]
+	local distance = (other.Position - origin).Magnitude
+	local off = BotBrain.missAngle(distance, if weapon then weapon.spread else 0, random:NextNumber())
+	local side = if random:NextNumber() < 0.5 then -1 else 1
+	return (CFrame.lookAlong(Vector3.zero, direction) * CFrame.Angles(
+		off * random:NextNumber(-0.15, 0.3),
+		off * side,
+		0
+	)).LookVector
 end
 
 function BotService.Init()

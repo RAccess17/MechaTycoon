@@ -736,15 +736,11 @@ function ArmPose.stow(rig: Rig, bones: Bones, amount: number): Bones
 	return pointArm(rig.arms.ArmR, bones, WeaponPoses.STOWED, amount)
 end
 
--- The same from the own cockpit (WeaponPoses.RAISED_VIEW), placed from the eye: the viewmodel hides
--- the upper arm, so the forearm goes straight to where it frames well. `guard`: as an energy
--- shield wants it (WeaponPoses.GUARD_VIEW).
-function ArmPose.raiseInView(rig: Rig, eye: Vector3, bones: Bones, amount: number, guard: boolean): Bones
-	if amount <= 0 then
-		return bones
-	end
+-- The left arm `amount` of the way from `bones` to where `view` has it from the eye. `square`: leaves the
+-- chassis's rest tilt out.
+type ArmView = { read elbow: Way, read fore: Way, read outer: Way }
+local function placeInView(rig: Rig, eye: Vector3, bones: Bones, amount: number, view: ArmView, square: boolean): Bones
 	local arm = rig.arms.ArmL
-	local view = if guard then WeaponPoses.GUARD_VIEW else WeaponPoses.RAISED_VIEW
 	local fromEye = ArmPose.chassis(rig, 0):Inverse() * CFrame.new(eye)
 	local way, outer = vector(view.fore).Unit, vector(view.outer).Unit
 	-- The bones' own axes: Y back toward the elbow, X in, away from the arm's outer side.
@@ -752,7 +748,7 @@ function ArmPose.raiseInView(rig: Rig, eye: Vector3, bones: Bones, amount: numbe
 	local x = (-outer - y * -outer:Dot(y)).Unit
 	-- The chassis rests a little tilted and the arm hangs plumb from it: square to the rival, a guard's
 	-- forearm leaves that tilt out.
-	local plumb = if guard then ArmPose.chassis(rig, 0).Rotation else CFrame.identity
+	local plumb = if square then ArmPose.chassis(rig, 0).Rotation else CFrame.identity
 	local turn = fromEye.Rotation * CFrame.fromMatrix(Vector3.zero, x, y) * plumb * arm.base.Rotation
 	local elbow = fromEye * (vector(view.elbow) * rig.scale)
 	local fore = CFrame.new(elbow) * turn * arm.neutral.Forearm
@@ -763,6 +759,48 @@ function ArmPose.raiseInView(rig: Rig, eye: Vector3, bones: Bones, amount: numbe
 		Forearm = bones.Forearm:Lerp(fore, amount),
 		Hand = bones.Hand:Lerp(hand, amount),
 	}
+end
+
+-- The same from the own cockpit (WeaponPoses.RAISED_VIEW), placed from the eye: the viewmodel hides
+-- the upper arm, so the forearm goes straight to where it frames well. `guard`: as an energy
+-- shield wants it (WeaponPoses.GUARD_VIEW).
+function ArmPose.raiseInView(rig: Rig, eye: Vector3, bones: Bones, amount: number, guard: boolean): Bones
+	if amount <= 0 then
+		return bones
+	end
+	return placeInView(
+		rig,
+		eye,
+		bones,
+		amount,
+		if guard then WeaponPoses.GUARD_VIEW else WeaponPoses.RAISED_VIEW,
+		guard
+	)
+end
+
+local function between(a: Way, b: Way, t: number): Way
+	return { x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t, z = a.z + (b.z - a.z) * t }
+end
+
+-- The left arm in a melee blow (WeaponPoses.PUNCH): `away` of the way from `bones` into it, `out` of the way
+-- from drawn back to stretched. On every other screen; the server leaves the arm's hitboxes be.
+function ArmPose.punch(rig: Rig, bones: Bones, away: number, out: number): Bones
+	local back, ahead = WeaponPoses.PUNCH.back, WeaponPoses.PUNCH.ahead
+	local ways = { upper = between(back.upper, ahead.upper, out), fore = between(back.fore, ahead.fore, out) }
+	return pointArm(rig.arms.ArmL, bones, ways, away)
+end
+
+-- The same from the own cockpit (WeaponPoses.PUNCH_VIEW).
+function ArmPose.punchInView(rig: Rig, eye: Vector3, bones: Bones, away: number, out: number): Bones
+	if away <= 0 then
+		return bones
+	end
+	local back, ahead = WeaponPoses.PUNCH_VIEW.back, WeaponPoses.PUNCH_VIEW.ahead
+	return placeInView(rig, eye, bones, away, {
+		elbow = between(back.elbow, ahead.elbow, out),
+		fore = between(back.fore, ahead.fore, out),
+		outer = between(back.outer, ahead.outer, out),
+	}, false)
 end
 
 -- An arm, with whatever its hand holds, moved `offset` studs (of the poses' own size) as the pilot's eye sees it.

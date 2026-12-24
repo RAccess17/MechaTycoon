@@ -13,10 +13,12 @@ local Abilities = require(ReplicatedStorage.Shared.Data.Abilities)
 local Ability = require(ReplicatedStorage.Shared.Logic.Ability)
 local BaseStatus = require(script.Parent.Parent.UI.State.BaseStatus)
 local CameraController = require(script.Parent.CameraController)
+local CombatFeedback = require(script.Parent.Parent.UI.State.CombatFeedback)
 local FrameBudget = require(script.Parent.Parent.FrameBudget)
 local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
 local FrameStatus = require(script.Parent.Parent.UI.State.FrameStatus)
 local Frames = require(ReplicatedStorage.Shared.Frames)
+local GameFeel = require(ReplicatedStorage.Shared.Data.GameFeel)
 local Guard = require(ReplicatedStorage.Shared.Logic.Guard)
 local Hud = require(script.Parent.Parent.UI.Hud)
 local InputController = require(script.Parent.InputController)
@@ -26,6 +28,8 @@ local ModuleController = require(script.Parent.ModuleController)
 local ProfileState = require(script.Parent.Parent.UI.State.ProfileState)
 local React = require(ReplicatedStorage.Packages.React)
 local ReactRoblox = require(ReplicatedStorage.Packages.ReactRoblox)
+local SoundController = require(script.Parent.SoundController)
+local Sounds = require(ReplicatedStorage.Shared.Data.Sounds)
 local StationPromptController = require(script.Parent.StationPromptController)
 
 local Attr = FrameSimulation.Attr
@@ -56,6 +60,12 @@ local function ready(root: BasePart, slot: string, cooldown: string): number
 		return 1
 	end
 	local share = Ability.readiness(number(root, cooldown), ability, rechargeOf(root, cooldown == Attr.TacCd))
+	return math.floor(share * FrameStatus.READY_STEPS) / FrameStatus.READY_STEPS
+end
+
+local function meleeReady(root: BasePart): number
+	local blow = FrameSimulation.blowOf(root)
+	local share = if blow then 1 - math.clamp(number(root, Attr.MeleeCd) / blow.cooldown, 0, 1) else 1
 	return math.floor(share * FrameStatus.READY_STEPS) / FrameStatus.READY_STEPS
 end
 
@@ -126,8 +136,27 @@ local function read(): FrameStatus.Status?
 		shoulderId = text(root, Attr.Shoulder),
 		shoulderReady = ready(root, Attr.Shoulder, Attr.ShoCd),
 		shoulderCharging = number(root, Attr.ShoCharge) > 0,
+		meleeReady = meleeReady(root),
 		modules = text(root, Attr.Modules),
 	}
+end
+
+-- The alarm of a critical hull: a line as it begins, and a beep with each beat.
+local critical = false
+local lastBeat = 0
+local function watchCritical(status: FrameStatus.Status?)
+	local now = status ~= nil
+		and status.integrity > 0
+		and status.integrity <= status.integrityMax * GameFeel.CRITICAL_SHARE
+	if now and not critical then
+		CombatFeedback.addLine("ALERTA", "INTEGRIDAD CRÍTICA", true)
+	end
+	critical = now
+	local beat = math.floor(os.clock() / GameFeel.CRITICAL_PERIOD)
+	if now and beat ~= lastBeat then
+		SoundController.play(Sounds.CRITICAL)
+	end
+	lastBeat = beat
 end
 
 function HudController.Init() end
@@ -143,7 +172,9 @@ function HudController.Start()
 		"HudStatus",
 		Enum.RenderPriority.Last.Value,
 		FrameBudget.wrap("Hud", function()
-			FrameStatus.set(read())
+			local status = read()
+			FrameStatus.set(status)
+			watchCritical(status)
 			local player = Players.LocalPlayer
 			local onFoot = player.Character ~= nil and Frames.of(player) == nil
 			if BaseStatus.onFoot() ~= onFoot then

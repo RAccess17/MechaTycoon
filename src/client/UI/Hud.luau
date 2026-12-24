@@ -16,10 +16,12 @@ local BaseHud = require(script.Parent.Components.BaseHud)
 local BaseStatus = require(script.Parent.State.BaseStatus)
 local CockpitScreens = require(script.Parent.State.CockpitScreens)
 local CombatFeedback = require(script.Parent.State.CombatFeedback)
+local CriticalGlass = require(script.Parent.Components.CriticalGlass)
 local DamageDirection = require(script.Parent.Components.DamageDirection)
 local DashCharges = require(script.Parent.Components.DashCharges)
 local FrameStatus = require(script.Parent.State.FrameStatus)
 local Frames = require(ReplicatedStorage.Shared.Frames)
+local GameFeel = require(ReplicatedStorage.Shared.Data.GameFeel)
 local HintPanel = require(script.Parent.Components.HintPanel)
 local IntegrityPanel = require(script.Parent.Components.IntegrityPanel)
 local LockMark = require(script.Parent.Components.LockMark)
@@ -157,6 +159,10 @@ local function Hud(props: Props)
 	-- While destroyed the camera is outside (CameraController): only the system lines stay.
 	local frameStatus = useAtom(FrameStatus.status)
 	local status = if down then nil else frameStatus
+	local critical = status ~= nil
+		and status.integrity > 0
+		and status.integrity <= status.integrityMax * GameFeel.CRITICAL_SHARE
+	local viewGlass = useAtom(CockpitScreens.view)
 	local lock = useAtom(LockState.lock)
 	local onFoot = useAtom(BaseStatus.onFoot)
 	local wallet = useAtom(BaseStatus.wallet)
@@ -200,6 +206,7 @@ local function Hud(props: Props)
 			height = CockpitScreens.CANVAS[id].y,
 			clock = clock,
 			shock = CockpitScreens.shock,
+			critical = critical,
 		}, content)
 	end
 	local function centered(content: any): any
@@ -221,6 +228,12 @@ local function Hud(props: Props)
 			then nil
 			else e(SensorOverlay, { clock = clock, scale = scale, reduced = options.hudDensity == 2 }),
 		Shade = if screens then e(ScreenShade) else nil,
+		Critical = if critical and viewGlass
+			then ReactRoblox.createPortal(
+				e(CriticalGlass, { clock = clock, height = CockpitScreens.VIEW_HEIGHT }),
+				viewGlass
+			)
+			else nil,
 		Static = if status
 			then e(ScreenStatic, { clock = clock, shock = CockpitScreens.shock, bands = STATIC_BANDS })
 			else nil,
@@ -308,6 +321,7 @@ local function Hud(props: Props)
 				shield = status.shield,
 				shieldMax = status.shieldMax,
 				hit = zoneHit,
+				critical = critical,
 			}),
 		}),
 		Dash = status and e("Frame", {
@@ -344,6 +358,13 @@ local function Hud(props: Props)
 					active = false,
 					charging = status.shoulderCharging,
 					blocked = false,
+				},
+				melee = {
+					partId = "melee",
+					ready = status.meleeReady,
+					active = false,
+					charging = false,
+					blocked = status.tacticalBlocked,
 				},
 			}),
 		}),
@@ -486,6 +507,7 @@ local function Hud(props: Props)
 				ready = status and {
 					Tactical = if status.tacticalBlocked then 0 else status.tacticalReady,
 					Shoulder = if status.shoulderCharging then 0 else status.shoulderReady,
+					Melee = if status.tacticalBlocked then 0 else status.meleeReady,
 				},
 			})
 			else nil,

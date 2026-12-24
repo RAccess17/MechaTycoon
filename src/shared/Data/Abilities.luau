@@ -84,14 +84,14 @@ local Abilities: { [string]: Ability } = {
 			immunity = 3, -- docs: no control effect chains
 		}),
 	},
-	-- docs/combate-controles.md: up to 6 s, 30 % of the Heavy's Integrity, 10 s from its end. It covers
+	-- docs/combate-controles.md: up to 6 s, 28 % of the Heavy's Integrity, 10 s from its end. It covers
 	-- the whole front but the feet; the flanks stay open.
 	tac_energy_shield = {
 		cooldown = 10,
 		charge = 0,
 		hold = 6,
 		guard = table.freeze({
-			share = 0.3,
+			share = 0.28, -- 1624 of the Heavy, as when it had 5400
 			least = 0.25,
 			-- Wider than the Heavy's shoulders since 2026-12-22 (RAccess17); it was 19 by 17.
 			up = 3.9,

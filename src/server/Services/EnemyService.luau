@@ -18,7 +18,6 @@ local Workspace = game:GetService("Workspace")
 local Ability = require(ReplicatedStorage.Shared.Logic.Ability)
 local Blast = require(ReplicatedStorage.Shared.Logic.Blast)
 local BotBrain = require(ReplicatedStorage.Shared.Logic.BotBrain)
-local Bots = require(ReplicatedStorage.Shared.Data.Bots)
 local CombatService = require(script.Parent.CombatService)
 local Destruction = require(ReplicatedStorage.Shared.Data.Destruction)
 local Enemies = require(ReplicatedStorage.Shared.Data.Enemies)
@@ -481,8 +480,8 @@ local function fireTurret(drone: Drone, current: Encounter, muzzle: Vector3)
 			CombatService.strike(victim, data.damage * current.damage, muzzle)
 		else
 			-- It goes past one side of the Frame, and on to what is behind.
-			local miss = Bots.HIT.miss
-			local off = math.rad(random:NextNumber(miss.min, miss.max)) * (if random:NextNumber() < 0.5 then -1 else 1)
+			local off = BotBrain.missAngle((chest - muzzle).Magnitude, 0, random:NextNumber())
+				* (if random:NextNumber() < 0.5 then -1 else 1)
 			local way = (CFrame.lookAt(muzzle, chest) * CFrame.Angles(math.abs(off) / 2, off, 0)).LookVector
 			local world = Workspace:Raycast(muzzle, way * data.range, sight)
 			to = if world then world.Position else muzzle + way * data.range

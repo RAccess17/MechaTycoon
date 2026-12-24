@@ -527,7 +527,7 @@ local function spawnFrame(relay: BasePart): boolean
 	local aside = toward.Unit:Cross(Vector3.yAxis) * random:NextNumber(-40, 40)
 	local feet = Vector3.new(entry.Position.X, entry.Position.Y - entry.Size.Y / 2, entry.Position.Z) + toward.Unit * 15
 	local chassis = MechaParts[Enemies.ELITE.slots.Chassis]
-	local toughness = healthOf(chassis.integrity or 0) / (chassis.integrity or 1)
+	local toughness = Enemies.ELITE.health * healthOf(chassis.integrity or 0) / (chassis.integrity or 1)
 	local problem = BotService.hunt(CFrame.lookAlong(feet + aside, toward.Unit), {
 		players = squad,
 		relay = relay,

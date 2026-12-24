@@ -1,5 +1,7 @@
 --!strict
+local MechaParts = require("../src/shared/Data/MechaParts")
 local Shield = require("../src/shared/Logic/Shield")
+local ShieldData = require("../src/shared/Data/Shield")
 local TestKit = require("./TestKit")
 
 local test, equal = TestKit.test, TestKit.equal
@@ -43,6 +45,18 @@ end)
 
 test("it never passes the maximum", function()
 	equal(Shield.regen(1190, 1200, 6, 1, 5, 4), 1200)
+end)
+
+test("the Light is the most shield, the Heavy the most hull", function()
+	local function split(id: string): (number, number)
+		local chassis = MechaParts[id]
+		return Shield.split(chassis.integrity or 0, chassis.shieldShare or ShieldData.SHARE)
+	end
+	local lightShield, lightHull = split("chassis_light_kestrel")
+	local mediumShield, mediumHull = split("chassis_medium_osric")
+	local heavyShield, heavyHull = split("chassis_heavy_vardek")
+	equal(lightShield > mediumShield and mediumShield > heavyShield, true)
+	equal(lightHull < mediumHull and mediumHull < heavyHull, true)
 end)
 
 TestKit.finish()

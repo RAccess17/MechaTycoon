@@ -5,6 +5,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local CockpitShock = require(ReplicatedStorage.Shared.Logic.CockpitShock)
+local GameFeel = require(ReplicatedStorage.Shared.Data.GameFeel)
 local React = require(ReplicatedStorage.Packages.React)
 local ScreenStatic = require(script.Parent.ScreenStatic)
 local Tokens = require(script.Parent.Parent.Styles.Tokens)
@@ -17,6 +18,7 @@ export type Props = {
 	height: number, -- of the canvas, for the scan lines
 	clock: any?, -- binding of os.clock(), for the static of a heavy blow
 	shock: CockpitShock.State?,
+	critical: boolean?, -- the hull is: the glass beats in red
 	children: any?,
 }
 
@@ -27,6 +29,7 @@ local SLIP = 14 -- pixels the picture slips aside at the strongest blow
 
 local function ScreenGlass(props: Props)
 	local shock = props.shock
+	local ground = if props.cold then color.cristalFrio else color.cristalCalido
 	local lines: { [string]: any } = {}
 	for index = 0, math.floor(props.height / LINE_STEP) do
 		lines["Line" .. index] = e("Frame", {
@@ -39,7 +42,11 @@ local function ScreenGlass(props: Props)
 	end
 	return e("Frame", {
 		Size = UDim2.fromScale(1, 1),
-		BackgroundColor3 = if props.cold then color.cristalFrio else color.cristalCalido,
+		BackgroundColor3 = if props.clock and props.critical
+			then props.clock:map(function(now: number)
+				return ground:Lerp(color.cristalAlarma, GameFeel.criticalBeat(now))
+			end)
+			else ground,
 		BorderSizePixel = 0,
 	}, {
 		Shade = e("Frame", {

@@ -19,6 +19,8 @@ local Destruction = require("../Data/Destruction")
 local Frames = require("../Frames")
 local Locomotion = require("../Data/Locomotion")
 local MechaParts = require("../Data/MechaParts")
+local Melee = require("../Logic/Melee")
+local MeleeData = require("../Data/Melee")
 local Modules = require("../Logic/Modules")
 local Movement = require("../Logic/Movement")
 local Pilots = require("../Pilots")
@@ -81,6 +83,11 @@ FrameSimulation.Attr = table.freeze({
 	ShoLeft = "ShoLeft", -- seconds the launcher still stays out after firing
 	ShoUses = "ShoUses",
 	ShoWas = "ShoWas",
+	-- The melee blow (Data/Melee)
+	Melee = "Melee", -- seconds it still lasts
+	MeleeCd = "MeleeCd", -- seconds until another
+	MeleeUses = "MeleeUses", -- since deploy
+	MeleeWas = "MeleeWas",
 	-- A shove along the ground (Ability.shoveSpeed): the Repulsor's, on its user or on a rival
 	ShoveX = "ShoveX", -- direction times distance, studs
 	ShoveZ = "ShoveZ",
@@ -109,6 +116,9 @@ local abilityListener: AbilityListener? = nil
 export type LandListener = (player: Pilot, at: Vector3) -> ()
 -- Server only: told when a dropping Frame touches the ground.
 local landListener: LandListener? = nil
+export type MeleeListener = (player: Pilot) -> ()
+-- Server only: told of every melee blow, on the step it lands.
+local meleeListener: MeleeListener? = nil
 local JUMP_AIR_LOCK = 0.2
 
 -- Server only: the bots' hands, by bot (setVirtual).
@@ -206,9 +216,19 @@ function FrameSimulation.shoulderBusy(root: BasePart): boolean
 	return number(root, Attr.ShoCharge) > 0 or number(root, Attr.ShoLeft) > 0
 end
 
--- Whether an ability keeps the weapon away.
+-- The melee blow of this Frame's chassis, and whether it is in the middle of one.
+function FrameSimulation.blowOf(root: BasePart): MeleeData.Blow?
+	local chassis = MechaParts[root:GetAttribute(Attr.Chassis) :: string]
+	return chassis and chassis.chassisClass and MeleeData.BLOWS[chassis.chassisClass]
+end
+
+function FrameSimulation.striking(root: BasePart): boolean
+	return number(root, Attr.Melee) > 0
+end
+
+-- Whether an ability or a blow keeps the weapon away.
 function FrameSimulation.acting(root: BasePart): boolean
-	return FrameSimulation.tacticalBusy(root) or FrameSimulation.shoulderBusy(root)
+	return FrameSimulation.tacticalBusy(root) or FrameSimulation.shoulderBusy(root) or FrameSimulation.striking(root)
 end
 
 -- Whether it is down because of how the Frame moves: running, a run-dash or its stabilization. From
@@ -240,7 +260,11 @@ end
 function FrameSimulation.integrityOf(root: BasePart): (number, number)
 	local chassis = MechaParts[root:GetAttribute(Attr.Chassis) :: string]
 	local changed = FrameSimulation.systemOf(root)
-	return Shield.split((chassis and chassis.integrity or 0) * changed.hull, ShieldData.SHARE, changed.shield)
+	return Shield.split(
+		(chassis and chassis.integrity or 0) * changed.hull,
+		chassis and chassis.shieldShare or ShieldData.SHARE,
+		changed.shield
+	)
 end
 
 -- The weapon a Frame carries, with what its Modules do to its magazine and its reload.
@@ -473,6 +497,42 @@ local function stepGuard(player: Pilot, root: BasePart, context: Instance | Comb
 	)
 end
 
+-- The melee blow: its button, its times and the step ahead it takes. Returns whether one begins now.
+local function stepMelee(
+	player: Pilot,
+	root: BasePart,
+	context: Instance | CombatInputs.Virtual,
+	forward: Vector3,
+	locked: boolean,
+	barred: boolean,
+	dt: number
+): boolean
+	local blow = FrameSimulation.blowOf(root)
+	if blow == nil then
+		return false
+	end
+	local down = not locked and CombatInputs.isDown(context, "Melee")
+	local pressed = down and not barred and root:GetAttribute(Attr.MeleeWas) ~= true
+	root:SetAttribute(Attr.MeleeWas, down)
+	local state, begins, lands = Melee.step(
+		{ left = number(root, Attr.Melee), cooldown = number(root, Attr.MeleeCd) },
+		blow,
+		pressed,
+		locked,
+		dt
+	)
+	root:SetAttribute(Attr.Melee, state.left)
+	root:SetAttribute(Attr.MeleeCd, state.cooldown)
+	if begins then
+		root:SetAttribute(Attr.MeleeUses, (number(root, Attr.MeleeUses) + 1) % SHOT_ID_RANGE)
+		FrameSimulation.shove(root, forward, blow.lunge, MeleeData.LUNGE_TIME)
+	end
+	if lands and meleeListener then
+		meleeListener(player)
+	end
+	return begins
+end
+
 local function stepFrame(player: Pilot, frame: FrameParts, dt: number)
 	local root = frame.root
 	local stats = FrameSimulation.statsFor(root)
@@ -588,7 +648,8 @@ local function stepFrame(player: Pilot, frame: FrameParts, dt: number)
 	root:SetAttribute(Attr.ShoLeft, math.max(0, number(root, Attr.ShoLeft) - dt))
 	local cloak = FrameSimulation.cloakOf(root)
 	-- With the trigger down a camouflage would break as it starts: the press does nothing.
-	local barred = stabilize > 0 or (cloak ~= nil and triggerHeld)
+	local striking = FrameSimulation.striking(root)
+	local barred = stabilize > 0 or striking or (cloak ~= nil and triggerHeld)
 	local tactical = stepAbility(player, root, context, "Tactical", TACTICAL_NAMES, locked, barred, dt)
 	if tactical then
 		root:SetAttribute(Attr.TacLeft, tactical.hold)
@@ -598,18 +659,21 @@ local function stepFrame(player: Pilot, frame: FrameParts, dt: number)
 	if repulse then
 		FrameSimulation.shove(root, -forward, repulse.recoil.distance, repulse.recoil.time)
 	end
-	local shoulder = stepAbility(player, root, context, "Shoulder", SHOULDER_NAMES, locked, false, dt)
+	local shoulder = stepAbility(player, root, context, "Shoulder", SHOULDER_NAMES, locked, striking, dt)
 	if shoulder then
 		-- A longer salvo keeps the launcher out until its last projectile.
 		local salvo = shoulder.salvo
 		local more = if salvo then FrameSimulation.systemOf(root).salvo * salvo.interval else 0
 		root:SetAttribute(Attr.ShoLeft, shoulder.hold + more)
 	end
+	-- The left arm does one thing at a time, and the stabilization after a run-dash holds it too.
+	local busy = stabilize > 0 or FrameSimulation.tacticalBusy(root) or FrameSimulation.shoulderBusy(root)
+	local struck = stepMelee(player, root, context, forward, locked, busy, dt)
 	if cloak then
 		local left = math.max(0, number(root, Attr.Cloak) - dt)
 		if tactical then
 			left = cloak.rise + cloak.time
-		elseif locked or triggerHeld or shoulder or number(root, Attr.ShoCharge) > 0 then
+		elseif locked or triggerHeld or shoulder or struck or number(root, Attr.ShoCharge) > 0 then
 			left = 0
 		end
 		root:SetAttribute(Attr.Cloak, left)
@@ -694,6 +758,12 @@ end
 function FrameSimulation.setAbilityListener(listener: AbilityListener)
 	assert(RunService:IsServer(), "abilities are only listened to on the server")
 	abilityListener = listener
+end
+
+-- Server only. What a melee blow does is decided outside the simulation (MeleeService).
+function FrameSimulation.setMeleeListener(listener: MeleeListener)
+	assert(RunService:IsServer(), "blows are only listened to on the server")
+	meleeListener = listener
 end
 
 -- Server only. The landing's blast is applied outside the simulation (DeployService).

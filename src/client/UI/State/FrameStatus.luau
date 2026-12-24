@@ -33,6 +33,7 @@ export type Status = {
 	shoulderId: string,
 	shoulderReady: number,
 	shoulderCharging: boolean,
+	meleeReady: number, -- 0 just used to 1 ready
 	modules: string, -- this mission's, as Logic/Modules writes them
 }
 

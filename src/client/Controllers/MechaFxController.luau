@@ -37,6 +37,7 @@ local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulat
 local Frames = require(ReplicatedStorage.Shared.Frames)
 local GameFeel = require(ReplicatedStorage.Shared.Data.GameFeel)
 local LegsController = require(script.Parent.LegsController)
+local Melee = require(ReplicatedStorage.Shared.Logic.Melee)
 local Pilots = require(ReplicatedStorage.Shared.Pilots)
 local Recoil = require(ReplicatedStorage.Shared.Logic.Recoil)
 local ViewmodelController = require(script.Parent.ViewmodelController)
@@ -74,6 +75,8 @@ type Tracked = {
 	bones: { [ArmPose.ArmName]: ArmPose.Bones }, -- as last solved, before the ability's move
 	raise: number, -- 0 to 1, the left arm up (Ability.reach)
 	launcher: number, -- 0 to 1, the launcher out
+	punch: number, -- 0 to 1, the left arm in a melee blow, and how far stretched (Logic/Melee.arm)
+	reach: number,
 	pod: Motor6D?, -- the launcher's joint on the chassis
 	barrels: Motor6D?, -- a rotary weapon's turning barrels
 	turned: number, -- radians they have turned
@@ -162,9 +165,11 @@ local function moveArms(entry: Tracked, raise: number, away: number)
 					raise,
 					FrameSimulation.guardOf(entry.source) ~= nil
 				)
+				bones = ArmPose.punchInView(entry.rig, entry.eye, bones, entry.punch, entry.reach)
 			end
 		elseif name == "ArmL" then
 			bones = ArmPose.raise(entry.rig, bones, raise, FrameSimulation.guardOf(entry.source) ~= nil)
+			bones = ArmPose.punch(entry.rig, bones, entry.punch, entry.reach)
 		elseif FrameSimulation.guardOf(entry.source) then
 			bones = ArmPose.stow(entry.rig, bones, raise)
 		end
@@ -178,7 +183,16 @@ local function step(entry: Tracked, now: number)
 	entry.raise = Ability.reach(entry.raise, FrameSimulation.tacticalBusy(entry.source), dt)
 	entry.launcher = Ability.reach(entry.launcher, FrameSimulation.shoulderBusy(entry.source), dt)
 	local raise, launcher = WeaponPose.ease(entry.raise), WeaponPose.ease(entry.launcher)
-	local away = math.max(raise, launcher)
+	local blow, left = FrameSimulation.blowOf(entry.source), entry.source:GetAttribute(Attr.Melee)
+	local punch, reach = 0, 0
+	if blow and type(left) == "number" then
+		local drawn, out = Melee.arm(left, blow)
+		punch = WeaponPose.ease(drawn)
+		reach = WeaponPose.ease(out or 0)
+	end
+	local struck = entry.punch ~= punch or entry.reach ~= reach
+	entry.punch, entry.reach = punch, reach
+	local away = math.max(raise, launcher, punch)
 	local podKick = launcherKick(entry, now)
 	if entry.eye then
 		ViewmodelController.placeLauncher(launcher, podKick)
@@ -196,7 +210,7 @@ local function step(entry: Tracked, now: number)
 		entry.turned = (entry.turned + dt * spin * rotary.fireRate * 2 * math.pi / rotary.spin.barrels) % (2 * math.pi)
 		entry.barrels.Transform = CFrame.Angles(0, 0, entry.turned)
 	end
-	local moved = entry.appliedRaise ~= raise or entry.appliedAway ~= away
+	local moved = struck or entry.appliedRaise ~= raise or entry.appliedAway ~= away
 	entry.appliedRaise, entry.appliedAway = raise, away
 	local shots = entry.source:GetAttribute(Attr.Shots)
 	local count = if type(shots) == "number" then shots else 0
@@ -359,6 +373,8 @@ local function update()
 				bones = {},
 				raise = 0,
 				launcher = 0,
+				punch = 0,
+				reach = 0,
 				pod = if pod and pod:IsA("Motor6D") then pod else nil,
 				barrels = if barrels and barrels:IsA("Motor6D") then barrels else nil,
 				turned = 0,

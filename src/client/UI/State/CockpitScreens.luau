@@ -27,6 +27,10 @@ CockpitScreens.CANVAS = table.freeze({
 
 CockpitScreens.shown = Charm.atom(nil :: Screens?)
 
+-- The big screen the pilot looks through: a clear glass behind the whole cockpit, in any setting.
+CockpitScreens.VIEW_HEIGHT = 1080 -- pixels of its canvas; as wide as the view
+CockpitScreens.view = Charm.atom(nil :: SurfaceGui?)
+
 -- The last heavy blow the Frame took (CockpitController): read with the clock, never an atom.
 CockpitScreens.shock = CockpitShock.new()
 

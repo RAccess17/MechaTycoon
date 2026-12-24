@@ -277,6 +277,8 @@ GameFeel.KILL_MARKER_TIME = 0.6
 -- least FROM of its shield and hull together within WINDOW seconds. A drone's plasma or
 -- a threat I turret does not; a rocket, a salvo or a shotgun up close does. At FULL it is as strong as it gets.
 GameFeel.SHOCK_FROM = 0.08
+-- A shotgun is a blow by nature: two pellets are enough (RAccess17, 2026-12-23, felt none of its hits).
+GameFeel.SHOCK_FROM_SHOTGUN = 0.015
 GameFeel.SHOCK_FULL = 0.3
 GameFeel.SHOCK_LEAST = 0.4 -- how strong the weakest one that counts is
 GameFeel.SHOCK_WINDOW = 0.15 -- seconds
@@ -285,5 +287,20 @@ GameFeel.SHOCK_TRAUMA = 0.35 -- added to the camera's shake at full strength
 GameFeel.SHOCK_JOLT = 0.45 -- how far the cockpit jumps, of 10 to half the screen's height
 GameFeel.SHOCK_ROLL = math.rad(1.6)
 GameFeel.SHOCK_SPARKS = 8 -- at full strength
+
+-- A hull at or under this share is critical: the edges of the screen, the bars, the monitors and the
+-- cockpit's lamps beat in red together, with an alarm (RAccess17, 2026-12-23, asked for it plainer).
+GameFeel.CRITICAL_SHARE = 0.25
+GameFeel.CRITICAL_PERIOD = 1 -- seconds from one beat to the next
+
+-- 0 to 1: how strong the red is at `now`. Quick up, slow down, like a heart.
+function GameFeel.criticalBeat(now: number): number
+	local t = now / GameFeel.CRITICAL_PERIOD % 1
+	return if t < 0.18 then t / 0.18 else (1 - (t - 0.18) / 0.82) ^ 2
+end
+
+-- What a melee blow does to the pilots' cameras.
+GameFeel.MELEE_TRAUMA = 0.35 -- to whoever lands it
+GameFeel.MELEE_SWING_TRAUMA = 0.12
 
 return table.freeze(GameFeel)

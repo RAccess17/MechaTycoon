@@ -32,7 +32,12 @@ return {
 		local input = (Enum.PreferredInput :: any)[props.controls.input]
 		local function at(x: number, tactical: AbilityBoxes.Box, shoulder: AbilityBoxes.Box)
 			return e("Frame", { Position = UDim2.fromOffset(x, 24), BackgroundTransparency = 1 }, {
-				Boxes = e(AbilityBoxes, { tactical = tactical, shoulder = shoulder, input = input }),
+				Boxes = e(AbilityBoxes, {
+					tactical = tactical,
+					shoulder = shoulder,
+					melee = state("melee", { ready = shoulder.ready }),
+					input = input,
+				}),
 			})
 		end
 		return e("Frame", {
@@ -41,12 +46,12 @@ return {
 			BorderSizePixel = 0,
 		}, {
 			Ready = at(24, state("tac_repulsor", {}), state("sh_microrockets", {})),
-			Recharging = at(174, state("tac_repulsor", { ready = 0.4 }), state("sh_microrockets", { ready = 0.6 })),
-			Blocked = at(324, state("tac_repulsor", { blocked = true }), state("sh_pulse_cannon", {})),
-			Charging = at(474, state("tac_repulsor", { ready = 0.1 }), state("sh_pulse_cannon", { charging = true })),
-			Cloaked = at(774, state("tac_cloak", { ready = 0.5, active = true }), state("sh_microrockets", {})),
+			Recharging = at(234, state("tac_repulsor", { ready = 0.4 }), state("sh_microrockets", { ready = 0.6 })),
+			Blocked = at(444, state("tac_repulsor", { blocked = true }), state("sh_pulse_cannon", {})),
+			Charging = at(654, state("tac_repulsor", { ready = 0.1 }), state("sh_pulse_cannon", { charging = true })),
+			Cloaked = at(1074, state("tac_cloak", { ready = 0.5, active = true }), state("sh_microrockets", {})),
 			Shielding = at(
-				624,
+				864,
 				state("tac_energy_shield", { ready = 0.6, active = true }),
 				state("sh_pulse_cannon", {})
 			),

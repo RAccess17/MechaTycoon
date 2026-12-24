@@ -26,7 +26,7 @@ local player = Players.LocalPlayer
 local Key = Enum.KeyCode
 
 -- The combat context's actions the touch buttons drive.
-InputController.TOUCH_ACTIONS = table.freeze({ "Fire", "Dash", "Jump", "Tactical", "Shoulder", "Zoom" })
+InputController.TOUCH_ACTIONS = table.freeze({ "Fire", "Dash", "Jump", "Tactical", "Shoulder", "Melee", "Zoom" })
 
 local combat: InputContext? = nil
 local touchStick: InputBinding? = nil -- Move

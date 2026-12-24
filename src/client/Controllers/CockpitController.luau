@@ -4,7 +4,8 @@
 -- the camera, nearer than the arms and the weapon, which are seen through its screen. Its pieces hold
 -- to the edges and the corners of the screen, each at its own depth, so it fits any shape of it. Its
 -- three monitors are lit: the HUD draws the map, the mission and the Modules on their glass
--- (UI/State/CockpitScreens). It sways a little with the weapon, and its lamps blink with the hull low.
+-- (UI/State/CockpitScreens). It sways a little with the weapon. With the hull critical its lamps, its
+-- frame's light and its monitors beat in red, and so does the big screen behind it (CriticalGlass).
 -- A heavy blow (Logic/CockpitShock) makes it jump, throws sparks, lights the lamps and fills the monitors
 -- with static; small hits do not. The camera shake setting tones it down. The player may reduce or hide it (Data/Settings); a small screen reduces it by itself.
 
@@ -30,13 +31,12 @@ local CockpitController = {}
 local player = Players.LocalPlayer
 
 local DEPTH = 0.3 -- studs before the camera: past its near plane, nearer than the weapon
+local VIEW_DEPTH = 0.45 -- of the big screen: just past the farthest of the cockpit
 local AUTHORED = 10 -- studs that are half the screen's height in the models
 local REDUCED_OUT = 0.45 -- how far the reduced one draws back, in shares of a post's width
 local POST = 1.7 -- studs, as authored
 local SWAY = 0.012 -- of the weapon's sway
 local SMALL_SCREEN = 500 -- pixels of height
-local LOW_HULL = 0.25
-local BLINK = 2.5 -- times a second
 local SPARK_COLOR = Color3.fromHex("FFC27A")
 local SPARK_LIFE = 0.55 -- seconds
 local SPARK_FALL = 26 -- in the models' units, a second squared
@@ -56,7 +56,9 @@ type Shown = {
 	parts: { BasePart },
 	offsets: { CFrame }, -- of each, from the point DEPTH ahead of the camera
 	lamps: { BasePart },
+	lights: { { part: BasePart, color: Color3 } }, -- the light along the screen's frame, and its own color
 	lit: boolean,
+	red: boolean, -- the frame's light is not its own color now
 }
 
 local shown: Shown? = nil
@@ -64,8 +66,6 @@ local shown: Shown? = nil
 -- A spark, in the models' units from the point DEPTH ahead of the camera.
 type Spark = { part: Part, at: Vector3, speed: Vector3, born: number }
 local sparks: { Spark } = {}
-local lastWhole: number? = nil -- shield and hull together, a frame ago
-local watched: BasePart? = nil -- the Frame they are of
 
 -- Which edge of the screen each piece holds to: -1, 0 or 1 across and up.
 local EDGES: { [string]: Vector2 } = {
@@ -101,6 +101,56 @@ local function light(model: Model?, chassis: string)
 	)
 end
 
+-- The big screen: a clear part behind the cockpit and before the arms, as big as the view at any zoom.
+local viewPart: Part? = nil
+local viewGui: SurfaceGui? = nil
+
+local function hideView()
+	if viewPart then
+		viewPart:Destroy()
+		viewPart = nil
+	end
+	if viewGui then
+		viewGui.Enabled = false
+	end
+end
+
+local function newView(camera: Camera): Part
+	local part = Instance.new("Part")
+	part.Name = "CockpitView"
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CanTouch = false
+	part.CastShadow = false
+	part.Transparency = 1
+	part.Parent = camera
+	viewPart = part
+	if viewGui then
+		viewGui.Adornee = part
+		viewGui.Enabled = true
+	end
+	return part
+end
+
+local function moveView(camera: Camera, aspect: number)
+	local found = viewPart
+	if found and found.Parent ~= camera then
+		hideView()
+		found = nil
+	end
+	local part = found or newView(camera)
+	local high = 2 * VIEW_DEPTH * math.tan(math.rad(camera.FieldOfView) / 2)
+	local size = Vector3.new(high * aspect, high, 0.05)
+	if not part.Size:FuzzyEq(size, 1e-3) then
+		part.Size = size
+		if viewGui then
+			viewGui.CanvasSize = Vector2.new(CockpitScreens.VIEW_HEIGHT * aspect, CockpitScreens.VIEW_HEIGHT)
+		end
+	end
+	part.CFrame = camera.CFrame * CFrame.new(0, 0, -VIEW_DEPTH - 0.025)
+end
+
 local function remove()
 	if shown then
 		light(nil, "")
@@ -122,6 +172,7 @@ local function build(chassis: string, full: boolean, unit: number, aspect: numbe
 	local offsets: { CFrame } = {}
 	local out = if full then 0 else REDUCED_OUT * POST / AUTHORED * unit
 	local lamps: { BasePart } = {}
+	local lights: { { part: BasePart, color: Color3 } } = {}
 	local scale = unit / AUTHORED
 	for name, edge in EDGES do
 		local group = model:FindFirstChild(name)
@@ -150,6 +201,8 @@ local function build(chassis: string, full: boolean, unit: number, aspect: numbe
 			table.insert(offsets, offset + Vector3.new(x, y, 0))
 			if part:GetAttribute("Lamp") == true then
 				table.insert(lamps, part)
+			elseif part.Material == Enum.Material.Neon and part:GetAttribute("Extra") ~= true then
+				table.insert(lights, { part = part, color = part.Color })
 			end
 		end
 	end
@@ -164,14 +217,16 @@ local function build(chassis: string, full: boolean, unit: number, aspect: numbe
 		parts = parts,
 		offsets = offsets,
 		lamps = lamps,
+		lights = lights,
 		lit = false,
+		red = false,
 	}
 end
 
 local function lowHull(root: BasePart): boolean
 	local hull = player:GetAttribute("Integrity") -- CombatService
 	local _, max = FrameSimulation.integrityOf(root)
-	return type(hull) == "number" and hull < max * LOW_HULL
+	return type(hull) == "number" and hull <= max * GameFeel.CRITICAL_SHARE
 end
 
 local function throwSparks(strength: number, aspect: number)
@@ -222,27 +277,22 @@ local function clearSparks()
 	table.clear(sparks)
 end
 
--- What the own Frame lost since the last frame may be a heavy blow.
-local function feel(root: BasePart, aspect: number)
-	local hull, shield = player:GetAttribute("Integrity"), player:GetAttribute("Shield") -- CombatService
-	if type(hull) ~= "number" or type(shield) ~= "number" then
-		lastWhole = nil
-		return
-	end
-	local whole, before = hull + shield, lastWhole
-	lastWhole = whole
-	if root ~= watched then
-		watched = root -- another Frame: nothing was lost
-		return
-	end
-	if before == nil or whole >= before then
+-- The own Frame was hit for `damage` (WeaponController, MissionController): it may be a heavy blow.
+function CockpitController.strike(damage: number, shotgun: boolean)
+	local frame = Frames.of(player)
+	local root = frame and frame.PrimaryPart
+	local camera = Workspace.CurrentCamera
+	if root == nil or camera == nil then
 		return
 	end
 	local shieldMax, hullMax = FrameSimulation.integrityOf(root)
-	local strength = CockpitShock.hurt(CockpitScreens.shock, (before - whole) / (shieldMax + hullMax), os.clock())
+	local whole = math.max(shieldMax + hullMax, 1)
+	local strength = CockpitShock.hurt(CockpitScreens.shock, damage / whole, os.clock(), shotgun)
 	if strength then
 		CameraController.addTrauma(GameFeel.SHOCK_TRAUMA * strength)
-		throwSparks(strength, aspect)
+		if shown then
+			throwSparks(strength, camera.ViewportSize.X / math.max(camera.ViewportSize.Y, 1))
+		end
 	end
 end
 
@@ -254,10 +304,16 @@ local function update(dt: number)
 	if
 		camera == nil
 		or root == nil
-		or choice == 3
 		or player:GetAttribute(Destruction.DOWN) == true
 		or root:GetAttribute(FrameSimulation.Attr.Arriving) == true
 	then
+		clearSparks()
+		hideView()
+		return remove()
+	end
+	local aspect = camera.ViewportSize.X / math.max(camera.ViewportSize.Y, 1)
+	moveView(camera, aspect)
+	if choice == 3 then
 		clearSparks()
 		return remove()
 	end
@@ -265,7 +321,6 @@ local function update(dt: number)
 	local full = choice == 1 and camera.ViewportSize.Y >= SMALL_SCREEN
 	-- Its size is for the view without zoom: zoomed in, it leaves the view by its edges.
 	local unit = DEPTH * math.tan(math.rad(CockpitZoom.fieldOfView(0)) / 2)
-	local aspect = camera.ViewportSize.X / math.max(camera.ViewportSize.Y, 1)
 	local shrunk = camera.ViewportSize.Y / Tokens.REFERENCE_HEIGHT
 	local grow = math.clamp(Tokens.MIN_PANEL_SCALE / shrunk, 1, MOST_GROWN)
 	local current = shown
@@ -285,7 +340,6 @@ local function update(dt: number)
 		return
 	end
 	local sway = CameraController.weaponSway().Position * SWAY
-	feel(root, aspect)
 	local now = os.clock()
 	local shock = CockpitShock.level(CockpitScreens.shock, now)
 	local shake = shock * SettingsState.get("shake")
@@ -299,11 +353,19 @@ local function update(dt: number)
 		places[index] = base * offset
 	end
 	Workspace:BulkMoveTo(current.parts, places, Enum.BulkMoveMode.FireCFrameChanged)
-	local lit = shock > 0.1 or (lowHull(root) and math.floor(now * BLINK * 2) % 2 == 0)
+	local critical = lowHull(root)
+	local beat = if critical then GameFeel.criticalBeat(now) else 0
+	local lit = shock > 0.1 or beat > 0.35
 	if lit ~= current.lit then
 		current.lit = lit
 		for _, lamp in current.lamps do
 			lamp.Color = if lit then LAMP_ON else LAMP_OFF
+		end
+	end
+	if critical or current.red then
+		current.red = critical
+		for _, glow in current.lights do
+			glow.part.Color = glow.color:Lerp(LAMP_ON, beat)
 		end
 	end
 end
@@ -326,6 +388,17 @@ function CockpitController.Start()
 		gui.Parent = holder
 		guis[index] = gui
 	end
+	local view = Instance.new("SurfaceGui")
+	view.Name = "CockpitView"
+	view.ResetOnSpawn = false
+	view.Enabled = false
+	view.Face = Enum.NormalId.Back
+	view.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
+	view.LightInfluence = 0
+	view.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	view.Parent = holder
+	viewGui = view
+	CockpitScreens.view(view)
 	RunService:BindToRenderStep("Cockpit", Enum.RenderPriority.Camera.Value + 8, FrameBudget.wrap("Cockpit", update))
 end
 

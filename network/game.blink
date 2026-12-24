@@ -126,6 +126,19 @@ event RocketExploded {
 	},
 }
 
+-- A melee blow struck something (MeleeService), to everyone: the sparks and the sound. Damage goes out as
+-- Hit or EnemyHit events. No Victim: an enemy that is no Frame.
+event MeleeHit {
+	From: Server,
+	Type: Reliable,
+	Call: SingleSync,
+	Data: struct {
+		Shooter: Instance,
+		Victim: Instance?,
+		At: vector,
+	},
+}
+
 -- The Micro-rockets' lock (AbilityService), to its pilot only: what it is on and how far, 0 to 100.
 -- At 100 a salvo is guided. Kept: with the aim off it, the hundredths of a second it still
 -- lasts; 0 while the aim is on it. No target and 0 when there is none.

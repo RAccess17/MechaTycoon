@@ -26,6 +26,7 @@ export type Props = {
 	shield: number?,
 	shieldMax: number?,
 	hit: ZoneHit?,
+	critical: boolean?, -- the hull is: what is left of it beats in red
 }
 
 local SEGMENTS = 20
@@ -141,6 +142,11 @@ end
 
 local function IntegrityPanel(props: Props)
 	local integrity, max = props.integrity, props.max
+	local function hull(now: number): Color3
+		return if props.critical
+			then color.luzCabina:Lerp(color.alarma, 0.45 + 0.55 * GameFeel.criticalBeat(now))
+			else color.luzCabina
+	end
 	local trailRef = React.useRef({ last = integrity, from = integrity, at = -math.huge } :: Trail)
 	local trail = trailRef.current :: Trail
 	if integrity < trail.last then
@@ -164,7 +170,7 @@ local function IntegrityPanel(props: Props)
 			BorderSizePixel = 0,
 			BackgroundColor3 = props.clock:map(function(now: number)
 				if i <= filled then
-					return color.luzCabina
+					return hull(now)
 				end
 				local mark = if max > 0 then trailValue(trail, now) / max else 0
 				return if i <= math.ceil(mark * SEGMENTS - 1e-6) then color.hudDanoReciente else color.hudVacio
@@ -202,7 +208,7 @@ local function IntegrityPanel(props: Props)
 		fill[piece.name] = e("Frame", {
 			Position = UDim2.new(0, piece.x, 1, piece.y - SILHOUETTE_HEIGHT),
 			Size = UDim2.fromOffset(piece.w, piece.h),
-			BackgroundColor3 = color.luzCabina,
+			BackgroundColor3 = if props.critical then props.clock:map(hull) else color.luzCabina,
 			BorderSizePixel = 0,
 			ZIndex = 3,
 		})

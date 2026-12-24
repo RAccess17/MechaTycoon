@@ -6,9 +6,9 @@ local TestKit = require("./TestKit")
 
 local test, equal = TestKit.test, TestKit.equal
 
-test("the Heavy's shield takes 30 % of its Integrity", function()
+test("the Heavy's shield takes 28 % of its Integrity", function()
 	local guard = assert(Abilities.tac_energy_shield.guard)
-	equal(Guard.capacity(MechaParts.chassis_heavy_vardek.integrity :: number, guard.share), 1620)
+	equal(Guard.capacity(MechaParts.chassis_heavy_vardek.integrity :: number, guard.share), 1624)
 end)
 
 test("the hit that breaks it is stopped whole", function()

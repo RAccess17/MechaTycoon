@@ -16,11 +16,14 @@ local CameraController = require(script.Parent.CameraController)
 local FrameBudget = require(script.Parent.Parent.FrameBudget)
 local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
 local Frames = require(ReplicatedStorage.Shared.Frames)
+local GameFeel = require(ReplicatedStorage.Shared.Data.GameFeel)
 local LockState = require(script.Parent.Parent.UI.State.LockState)
 local Net = require(ReplicatedStorage.Shared.Net.Client)
 local Pilots = require(ReplicatedStorage.Shared.Pilots)
 local RocketController = require(script.Parent.RocketController)
 local ShotGroups = require(ReplicatedStorage.Shared.Simulation.ShotGroups)
+local SoundController = require(script.Parent.SoundController)
+local Sounds = require(ReplicatedStorage.Shared.Data.Sounds)
 local WeaponPose = require(ReplicatedStorage.Shared.Logic.WeaponPose)
 
 type Pilot = Pilots.Pilot
@@ -49,7 +52,11 @@ local LAUNCH_TRAUMA = 0.12 -- each projectile leaving the own shoulder
 local PULSE_TRAUMA = 0.4
 
 type Effect = { part: Part, born: number, life: number, update: (t: number) -> () }
-type Watch = { tactical: number, shoulder: number, glow: Part? }
+type Watch = { tactical: number, shoulder: number, melee: number, glow: Part? }
+local SPARK_COLOR = Color3.fromHex("FFC27A")
+local SPARKS = 14
+local SPARK_TIME = 0.4
+local SPARK_REACH = 14 -- studs
 
 local effects: { Effect } = {}
 local watched: { [BasePart]: Watch } = {}
@@ -133,9 +140,10 @@ end
 
 local function watch(frame: Model, root: BasePart, own: boolean)
 	local tactical, shoulder = number(root, Attr.TacUses), number(root, Attr.ShoUses)
+	local melee = number(root, Attr.MeleeUses)
 	local entry = watched[root]
 	if entry == nil then
-		watched[root] = { tactical = tactical, shoulder = shoulder, glow = nil }
+		watched[root] = { tactical = tactical, shoulder = shoulder, melee = melee, glow = nil }
 		return
 	end
 	-- A correction may take a predicted use back: then the count goes down and nothing shows.
@@ -152,6 +160,15 @@ local function watch(frame: Model, root: BasePart, own: boolean)
 		end
 	end
 	entry.tactical = tactical
+	if melee > entry.melee then
+		if own then
+			SoundController.play(Sounds.MELEE_SWING, Sounds.OWN_VOLUME)
+			CameraController.addTrauma(GameFeel.MELEE_SWING_TRAUMA)
+		else
+			SoundController.playAt(Sounds.MELEE_SWING, root.Position, Sounds.NEAR)
+		end
+	end
+	entry.melee = melee
 	local ability = Abilities[root:GetAttribute(Attr.Shoulder) :: string]
 	if shoulder > entry.shoulder and own and ability and ability.salvo then
 		RocketController.predictShoulder(root, shoulder)
@@ -171,6 +188,25 @@ local function watch(frame: Model, root: BasePart, own: boolean)
 	local t = 1 - math.clamp(charge / math.max(ability.charge, 1e-3), 0, 1)
 	glow.Size = Vector3.one * (CHARGE_SIZE.min + (CHARGE_SIZE.max - CHARGE_SIZE.min) * t)
 	glow.Position = muzzle
+end
+
+-- A fist met metal at `at`: sparks thrown all around.
+local function sparks(at: Vector3)
+	for _ = 1, SPARKS do
+		local bar = piece(Enum.Material.Neon, SPARK_COLOR)
+		local way = Vector3.new(math.random() - 0.5, math.random() - 0.3, math.random() - 0.5).Unit
+		local reach = SPARK_REACH * (0.5 + math.random() * 0.5)
+		table.insert(effects, {
+			part = bar,
+			born = os.clock(),
+			life = SPARK_TIME,
+			update = function(t: number)
+				local thick = 0.35 * (1 - t)
+				bar.Size = Vector3.new(thick, thick, 2.4 * (1 - t) + 0.05)
+				bar.CFrame = CFrame.lookAlong(at + way * reach * WeaponPose.ease(t) - Vector3.new(0, 7 * t * t, 0), way)
+			end,
+		})
+	end
 end
 
 local function update()
@@ -205,6 +241,15 @@ end
 function AbilityFxController.Init() end
 
 function AbilityFxController.Start()
+	Net.MeleeHit.On(function(value: { Shooter: Pilot, Victim: Pilot?, At: Vector3 })
+		sparks(value.At)
+		if value.Shooter == player or value.Victim == player then
+			SoundController.play(Sounds.MELEE_HIT)
+			CameraController.addTrauma(GameFeel.MELEE_TRAUMA)
+		else
+			SoundController.playAt(Sounds.MELEE_HIT, value.At, Sounds.FAR)
+		end
+	end)
 	Net.LockState.On(function(value: { Target: Pilot?, Enemy: number?, Progress: number, Kept: number })
 		LockState.lock(if value.Target or value.Enemy
 			then {

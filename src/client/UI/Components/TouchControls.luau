@@ -63,6 +63,8 @@ local BUTTONS: { ButtonSpec } = (function()
 		table.insert(list, { action = spec.action, label = spec.label, x = x, y = y, size = ARC_SIZE })
 	end
 	table.insert(list, { action = "Zoom", label = "ZOOM", x = -80, y = -456, size = ZOOM_SIZE })
+	-- Between the zoom and the trigger, where the thumb slides up.
+	table.insert(list, { action = "Melee", label = "GOLPE", x = -80, y = -368, size = ZOOM_SIZE })
 	return list
 end)()
 

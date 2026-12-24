@@ -18,10 +18,10 @@ function CockpitShock.new(): State
 	return { losses = {}, level = 0, at = -math.huge }
 end
 
--- How strong losing `share` of the whole Frame at once is: nothing under FROM, SHOCK_LEAST right there and
--- 1 from FULL on.
-function CockpitShock.strength(share: number): number
-	local from, full = GameFeel.SHOCK_FROM, GameFeel.SHOCK_FULL
+-- How strong losing `share` of the whole Frame at once is: nothing under SHOCK_FROM, or less for a `shotgun`,
+-- SHOCK_LEAST right there and 1 from FULL on.
+function CockpitShock.strength(share: number, shotgun: boolean?): number
+	local from, full = if shotgun then GameFeel.SHOCK_FROM_SHOTGUN else GameFeel.SHOCK_FROM, GameFeel.SHOCK_FULL
 	if share < from then
 		return 0
 	end
@@ -37,7 +37,7 @@ end
 
 -- The Frame lost `share` of its shield and hull together. Returns the blow's strength if it is a new one,
 -- or a stronger one than what is left of the last.
-function CockpitShock.hurt(state: State, share: number, now: number): number?
+function CockpitShock.hurt(state: State, share: number, now: number, shotgun: boolean?): number?
 	local kept: { { at: number, share: number } } = { { at = now, share = share } }
 	local total = share
 	for _, loss in state.losses do
@@ -47,7 +47,7 @@ function CockpitShock.hurt(state: State, share: number, now: number): number?
 		end
 	end
 	state.losses = kept
-	local strength = CockpitShock.strength(total)
+	local strength = CockpitShock.strength(total, shotgun)
 	-- Within the moment of the last blow this is still the same one: only more of it counts.
 	local same = now - state.at <= GameFeel.SHOCK_WINDOW
 	if strength <= (if same then state.level else CockpitShock.level(state, now)) then

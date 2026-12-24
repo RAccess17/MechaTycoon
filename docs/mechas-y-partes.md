@@ -23,11 +23,11 @@ Controles: Disparo, Táctico, Hombro, Dash, Salto y Núcleo; el botón de Núcle
 
 Tres chasis al lanzar. Un cuarto solo si cubre un hueco claro, porque cada chasis trae su hitbox, sus animaciones y su catálogo.
 
-| Chasis | CR | Peso | Integridad | Hitbox | Idea de juego |
-| --- | --- | --- | --- | --- | --- |
-| Ligero | 36 | 25 | 3000 | Pequeña | Flanquear, entrar y salir |
-| Medio | 46 | 35 | 4000 | Media | Versátil, sostiene la línea |
-| Pesado | 52 | 55 | 5400 | Grande | Aguantar y negar zonas |
+| Chasis | CR | Peso | Integridad | De ella, escudo | Hitbox | Idea de juego |
+| --- | --- | --- | --- | --- | --- | --- |
+| Ligero | 36 | 25 | 3000 | 50 % | Pequeña | Flanquear, entrar y salir |
+| Medio | 46 | 35 | 4000 | 30 % | Media | Versátil, sostiene la línea |
+| Pesado | 52 | 55 | 5800 | 18 % | Grande | Aguantar y negar zonas |
 
 Cada chasis trae sus propias piernas y fija cómo se mueve (RAccess17, 22 de diciembre de 2026): antes se elegían aparte, y cada tipo de pierna pedía un modelo por chasis. Los valores están en [combate](combate-controles.md#movimiento-del-armazón).
 
