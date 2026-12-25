@@ -8,6 +8,7 @@
 -- to the running mission (up to the 30 alive cap), to measure a full swarm on a phone.
 -- "/modulo chain" puts a mission Module on (ids in Data/Modules; several at once, separated by spaces).
 -- "/caida" leaves the running mission as if the connection had dropped; deploying again goes back.
+-- "/partida" enters the arena; "/partida 20" leaves the running match 20 seconds.
 -- Like /prueba, the command only exists in Studio or on a test place from Data/DevAccess.
 
 local Players = game:GetService("Players")
@@ -17,6 +18,7 @@ local TextChatService = game:GetService("TextChatService")
 
 local DeployService = require(script.Parent.DeployService)
 local DevAccess = require(ReplicatedStorage.Shared.Data.DevAccess)
+local MatchService = require(script.Parent.MatchService)
 local MechaParts = require(ReplicatedStorage.Shared.Data.MechaParts)
 local MissionService = require(script.Parent.MissionService)
 local ModuleService = require(script.Parent.ModuleService)
@@ -111,6 +113,14 @@ local function onLossCommand(source: TextSource, _text: string)
 	end
 end
 
+local function onMatchCommand(source: TextSource, text: string)
+	local player = Players:GetPlayerByUserId(source.UserId)
+	if player and StressTest.allowed(DevAccess, player.UserId, RunService:IsStudio()) then
+		MatchService.join(player)
+		MatchService.hurry(tonumber(string.match(text, "^%S+%s+(%d+)")))
+	end
+end
+
 function DevService.Init() end
 
 function DevService.Start()
@@ -147,6 +157,11 @@ function DevService.Start()
 	moduleCommand.PrimaryAlias = "/modulo"
 	moduleCommand.Triggered:Connect(onModuleCommand)
 	moduleCommand.Parent = TextChatService
+	local matchCommand = Instance.new("TextChatCommand")
+	matchCommand.Name = "MatchCommand"
+	matchCommand.PrimaryAlias = "/partida"
+	matchCommand.Triggered:Connect(onMatchCommand)
+	matchCommand.Parent = TextChatService
 	local lossCommand = Instance.new("TextChatCommand")
 	lossCommand.Name = "LossCommand"
 	lossCommand.PrimaryAlias = "/caida"

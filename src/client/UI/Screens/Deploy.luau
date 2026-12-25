@@ -1,7 +1,7 @@
 --!strict
 -- The mission cards at the deploy pad (docs/ui-ux.md, "Despliegue"), in the base's theme: a strip
--- along the bottom that leaves the pad in view. One card for each threat level: what comes, what it
--- pays and which blueprints it can drop. With a squad open or a mission running, theirs is the one
+-- along the bottom that leaves the pad in view. One card for each threat level: what comes and what
+-- winning it pays. With a squad open or a mission running, theirs is the one
 -- to join. The server decides (MissionService).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -9,7 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Button = require(script.Parent.Parent.Components.Button)
 local Economy = require(ReplicatedStorage.Shared.Data.Economy)
 local Format = require(ReplicatedStorage.Shared.Logic.Format)
-local MechaParts = require(ReplicatedStorage.Shared.Data.MechaParts)
+local Loot = require(ReplicatedStorage.Shared.Logic.Loot)
 local MissionStatus = require(script.Parent.Parent.State.MissionStatus)
 local Missions = require(ReplicatedStorage.Shared.Data.Missions)
 local React = require(ReplicatedStorage.Packages.React)
@@ -24,7 +24,6 @@ export type Props = {
 	unlocked: number, -- the highest threat this Operator may open
 	selected: number,
 	first: boolean, -- their first mission: the short one
-	blueprints: { [string]: true }, -- already theirs
 	current: MissionStatus.Current, -- the server's one mission
 	onSelect: (threat: number) -> (),
 	onDeploy: () -> (),
@@ -33,7 +32,6 @@ export type Props = {
 }
 
 local CARD = 236
-local MAX_LINES = 4
 
 local ENEMIES: { string } = {
 	"DRONES · TORRETAS · ARMAZÓN HOSTIL",
@@ -54,29 +52,12 @@ local function text(order: number, tags: string, content: string)
 	})
 end
 
--- The names of the parts whose blueprints drop at `threat`, those still missing first.
-type Drop = { name: string, mine: boolean }
-local function drops(threat: number, owned: { [string]: true }): { Drop }
-	local found: { Drop } = {}
-	for partId, part in MechaParts do
-		if Economy.THREAT[part.rarity] == threat then
-			table.insert(found, { name = Format.upper(part.displayName), mine = owned[partId] == true })
-		end
-	end
-	table.sort(found, function(a: Drop, b: Drop): boolean
-		if a.mine ~= b.mine then
-			return b.mine
-		end
-		return a.name < b.name
-	end)
-	return found
-end
-
 local function card(props: Props, threat: number, open: boolean)
 	local locked = threat > props.unlocked and not open
 	local waves = if props.first and threat == 1 and not open then Missions.FIRST_WAVES else #Missions.WAVES
 	local pays = Economy.MISSION_BASE + Economy.MISSION_PER_WAVE * waves
 	pays *= Economy.THREAT_PAY[threat]
+	local xp = Loot.missionXp({ held = true, cleared = waves, waves = waves, threat = threat, participated = true })
 	local rows: { [string]: any } = {
 		Padding = e("UIPadding", {
 			PaddingTop = UDim.new(0, space.s12),
@@ -91,25 +72,11 @@ local function card(props: Props, threat: number, open: boolean)
 		Name = text(1, "Title", `AMENAZA {Format.roman(threat)}`),
 		Enemies = text(2, "Tag", ENEMIES[threat]),
 		Pays = text(3, "Number", `{Format.thousands(pays)} CRÉD.`),
-		Waves = text(
-			4,
-			"Tag",
-			if #drops(threat, props.blueprints) > 0
-				then `{waves} OLEADAS · PLANOS POSIBLES`
-				else `{waves} OLEADAS · CUALQUIER PLANO`
-		),
+		Xp = text(4, "Number", `{Format.thousands(xp)} EXP.`),
+		Waves = text(5, "Tag", `{waves} OLEADAS`),
 	}
 	if locked then
-		rows.Locked = text(5, "Body Alarm", `BLOQUEADA · GANA EN LA {Format.roman(threat - 1)}`)
-	end
-	for index, drop in drops(threat, props.blueprints) do
-		if index <= MAX_LINES then
-			rows["Drop" .. index] = text(
-				5 + index,
-				if drop.mine then "Tag" else "Body",
-				drop.name .. (if drop.mine then " · TUYO" else "")
-			)
-		end
+		rows.Locked = text(6, "Body Alarm", `BLOQUEADA · GANA EN LA {Format.roman(threat - 1)}`)
 	end
 	local joining = props.current.state ~= "Idle"
 	local chosen = if joining then open else threat == props.selected
@@ -171,7 +138,7 @@ local function Deploy(props: Props)
 				[React.Tag] = "Panel",
 				AnchorPoint = Vector2.new(0.5, 1),
 				Position = UDim2.new(0.5, 0, 1, -space.s24),
-				Size = UDim2.fromOffset(width + space.s16 * 2, 356),
+				Size = UDim2.fromOffset(width + space.s16 * 2, 300),
 			}, {
 				Padding = e("UIPadding", {
 					PaddingTop = UDim.new(0, space.s12),

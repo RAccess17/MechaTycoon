@@ -24,6 +24,7 @@ local FrameStatus = require(script.Parent.State.FrameStatus)
 local Frames = require(ReplicatedStorage.Shared.Frames)
 local HintPanel = require(script.Parent.Components.HintPanel)
 local LockState = require(script.Parent.State.LockState)
+local MatchStatus = require(script.Parent.State.MatchStatus)
 local MenuState = require(script.Parent.State.MenuState)
 local MenuTag = require(script.Parent.Components.MenuTag)
 local Minimap = require(script.Parent.Components.Minimap)
@@ -147,6 +148,10 @@ local function missionOut(): boolean
 	return mission ~= nil and mission.out
 end
 
+local function matchOn(): boolean
+	return MatchStatus.status() ~= nil
+end
+
 local function Hud(props: Props)
 	local clock = useClock()
 	local input = usePreferredInput()
@@ -163,6 +168,7 @@ local function Hud(props: Props)
 	local prompt = useAtom(BaseStatus.prompt)
 	local threat = useAtom(missionThreat)
 	local out = useAtom(missionOut)
+	local inMatch = useAtom(matchOn)
 	local offer = useAtom(ModuleState.offer)
 	local menu = useAtom(MenuState.open)
 	local options = useAtom(SettingsState.values)
@@ -180,7 +186,11 @@ local function Hud(props: Props)
 	local touch = input == Enum.PreferredInput.Touch
 	local side = if screens == nil then EDGE elseif touch then SCREEN_EDGE_TOUCH else SCREEN_EDGE
 	local bottom = if touch then TOUCH_LIFT else EDGE
-	local missionPanel = threat and e(FramePanels.Mission, { clock = clock })
+	-- One place for both: nobody is in a mission and a match at once.
+	local missionPanel = if threat
+		then e(FramePanels.Mission, { clock = clock })
+		elseif inMatch then e(FramePanels.Match, { clock = clock })
+		else nil
 
 	-- What a monitor shows, in the middle of its glass.
 	local function glass(id: number, content: any): any
@@ -334,7 +344,7 @@ local function Hud(props: Props)
 		}, {
 			Panel = e(FramePanels.Armament, { scale = scale }),
 		}),
-		Mission = if threat and screens == nil
+		Mission = if missionPanel and screens == nil
 			then e("Frame", {
 				AnchorPoint = Vector2.new(0.5, 0),
 				Position = UDim2.new(0.5, 0, 0, EDGE),
@@ -379,6 +389,7 @@ local function Hud(props: Props)
 					hint = hint,
 					theme = (if onFoot then "Base" else "Cockpit") :: any,
 					input = input,
+					match = inMatch,
 				}),
 			})
 			else nil,
@@ -404,7 +415,10 @@ local function Hud(props: Props)
 				BackgroundTransparency = 1,
 			}, {
 				Scale = e("UIScale", { Scale = grow }),
-				Panel = e(BaseHud, { bay = wallet.bay, credits = wallet.credits, isotopes = wallet.isotopes }),
+				Panel = e(
+					BaseHud,
+					{ bay = wallet.bay, credits = wallet.credits, isotopes = wallet.isotopes, xp = wallet.xp }
+				),
 			})
 			else nil,
 		Prompt = if onFoot

@@ -33,6 +33,7 @@ local controllers: { Bootstrap.Entry } = {
 	{ name = "LightingController", module = require(script.Controllers.LightingController) },
 	{ name = "TutorialController", module = require(script.Controllers.TutorialController) },
 	{ name = "MissionController", module = require(script.Controllers.MissionController) },
+	{ name = "MatchController", module = require(script.Controllers.MatchController) },
 	{ name = "ModuleController", module = require(script.Controllers.ModuleController) },
 	{ name = "StationPromptController", module = require(script.Controllers.StationPromptController) },
 	{ name = "ZoneController", module = require(script.Controllers.ZoneController) },

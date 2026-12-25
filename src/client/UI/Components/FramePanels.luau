@@ -15,6 +15,8 @@ local FrameStatus = require(script.Parent.Parent.State.FrameStatus)
 local IntegrityPanel = require(script.Parent.IntegrityPanel)
 local LockMark = require(script.Parent.LockMark)
 local LockState = require(script.Parent.Parent.State.LockState)
+local MatchPanel = require(script.Parent.MatchPanel)
+local MatchStatus = require(script.Parent.Parent.State.MatchStatus)
 local MissionPanel = require(script.Parent.MissionPanel)
 local MissionStatus = require(script.Parent.Parent.State.MissionStatus)
 local React = require(ReplicatedStorage.Packages.React)
@@ -200,6 +202,22 @@ function FramePanels.Mission(props: { clock: any })
 			linkLost = mission.linkLost,
 			result = mission.result,
 			threat = mission.threat,
+		})
+end
+
+-- The arena match's.
+function FramePanels.Match(props: { clock: any })
+	local match = useAtom(MatchStatus.status)
+	return match
+		and e(MatchPanel, {
+			clock = props.clock,
+			state = match.state,
+			deadline = match.deadline,
+			operators = match.operators,
+			kills = match.kills,
+			bots = match.bots,
+			place = match.place,
+			best = match.best,
 		})
 end
 

@@ -28,9 +28,9 @@ return {
 			BackgroundColor3 = Color3.fromHex("5A5F64"),
 			BorderSizePixel = 0,
 		}, {
-			New = place(0, e(BaseHud, { bay = 3, credits = 0, isotopes = 0 })),
-			Rich = place(0.33, e(BaseHud, { bay = 6, credits = 1284500, isotopes = 45 })),
-			NoBay = place(0.66, e(BaseHud, { bay = nil, credits = 3000, isotopes = 5 })),
+			New = place(0, e(BaseHud, { bay = 3, credits = 0, isotopes = 0, xp = 0 })),
+			Rich = place(0.33, e(BaseHud, { bay = 6, credits = 1284500, isotopes = 45, xp = 33000 })),
+			NoBay = place(0.66, e(BaseHud, { bay = nil, credits = 3000, isotopes = 5, xp = 1700 })),
 		})
 	end,
 }

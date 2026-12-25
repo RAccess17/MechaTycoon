@@ -1,6 +1,6 @@
 --!strict
--- The global menu (Tab; docs/ui-ux.md, "Pantallas de la base"): on foot, the ways to the mission cards,
--- the options and the shop, still shut; in a mission, the options and the way out of it.
+-- The global menu (Tab; docs/ui-ux.md, "Pantallas de la base"): on foot, the ways to the mission cards and the arena,
+-- the options and the shop, still shut; in a mission or a match, the options and the way out of it.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -16,7 +16,9 @@ local space = Tokens.space
 export type Props = {
 	onFoot: boolean,
 	inMission: boolean, -- deployed with the squad: leaving gives up its loot
+	inMatch: boolean, -- the same, in an arena match
 	onDeploy: () -> (),
+	onArena: () -> (),
 	onSettings: () -> (),
 	onAbandon: () -> (),
 	onClose: () -> (),
@@ -46,15 +48,18 @@ local function GlobalMenu(props: Props)
 			then e(Button, {
 				theme = theme,
 				order = 2,
-				text = "DESPLIEGUE",
+				text = "MISIÓN PVE",
 				primary = true,
 				focus = true,
 				onAction = props.onDeploy,
 			})
 			else nil,
+		Arena = if props.onFoot
+			then e(Button, { theme = theme, order = 3, text = "ARENA PVP", onAction = props.onArena })
+			else nil,
 		Settings = e(Button, {
 			theme = theme,
-			order = 3,
+			order = 4,
 			text = "AJUSTES",
 			focus = not props.onFoot,
 			onAction = props.onSettings,
@@ -62,19 +67,19 @@ local function GlobalMenu(props: Props)
 		Shop = if props.onFoot
 			then e(
 				Button,
-				{ theme = theme, order = 4, text = "TIENDA · CERRADA", disabled = true, onAction = function() end }
+				{ theme = theme, order = 5, text = "TIENDA · CERRADA", disabled = true, onAction = function() end }
 			)
 			else nil,
-		Abandon = if props.inMission
+		Abandon = if props.inMission or props.inMatch
 			then e(Button, {
 				theme = theme,
-				order = 5,
-				text = "ABANDONAR MISIÓN · SIN BOTÍN",
+				order = 6,
+				text = if props.inMatch then "ABANDONAR PARTIDA · SIN PAGO" else "ABANDONAR MISIÓN · SIN BOTÍN",
 				hold = HOLD,
 				onAction = props.onAbandon,
 			})
 			else nil,
-		Close = e(Button, { theme = theme, order = 6, text = "CERRAR", onAction = props.onClose }),
+		Close = e(Button, { theme = theme, order = 7, text = "CERRAR", onAction = props.onClose }),
 	}
 	return e(Screen, {
 		theme = theme,

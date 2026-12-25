@@ -1,5 +1,5 @@
 --!strict
--- The menu screens (docs/ui-ux.md, "Pantallas de la base"): the mission report, the Hangar
+-- The menu screens (docs/ui-ux.md, "Pantallas de la base"): the reports, the Hangar
 -- and the mission cards at the deploy pad.
 -- Keeps the player's profile (UI/State/ProfileState) and which menu is open (UI/State/MenuState)
 -- from what the server sends, mounts one ScreenGui per theme, and sends what the player asks for.
@@ -21,6 +21,8 @@ local GlobalMenu = require(script.Parent.Parent.UI.Screens.GlobalMenu)
 local Hangar = require(script.Parent.Parent.UI.Screens.Hangar)
 local HangarView = require(script.Parent.Parent.HangarView)
 local InputController = require(script.Parent.InputController)
+local MatchReport = require(script.Parent.Parent.UI.Screens.MatchReport)
+local MatchStatus = require(script.Parent.Parent.UI.State.MatchStatus)
 local MechaParts = require(ReplicatedStorage.Shared.Data.MechaParts)
 local MenuState = require(script.Parent.Parent.UI.State.MenuState)
 local MissionReport = require(script.Parent.Parent.UI.Screens.MissionReport)
@@ -29,9 +31,11 @@ local Net = require(ReplicatedStorage.Shared.Net.Client)
 local ProfileState = require(script.Parent.Parent.UI.State.ProfileState)
 local React = require(ReplicatedStorage.Packages.React)
 local ReactRoblox = require(ReplicatedStorage.Packages.ReactRoblox)
+local ReportPanel = require(script.Parent.Parent.UI.Components.ReportPanel)
 local SettingsPanel = require(script.Parent.Parent.UI.Screens.SettingsPanel)
 local SettingsState = require(script.Parent.Parent.UI.State.SettingsState)
 local StationPromptController = require(script.Parent.StationPromptController)
+local Teams = require(ReplicatedStorage.Shared.Teams)
 local ZoneController = require(script.Parent.ZoneController)
 local ZonePanel = require(script.Parent.Parent.UI.Screens.ZonePanel)
 local ZoneState = require(script.Parent.Parent.UI.State.ZoneState)
@@ -103,10 +107,15 @@ local function set(list: { string }): { [string]: true }
 end
 
 local function choose(redeploy: boolean)
-	if MenuState.open() ~= "Report" or (redeploy and MenuState.redeploying()) then
+	local menu = MenuState.open()
+	if (menu ~= "Report" and menu ~= "Match") or (redeploy and MenuState.redeploying()) then
 		return
 	end
-	Net.ReportChoice.Fire(redeploy)
+	if menu == "Match" then
+		Net.MatchChoice.Fire(redeploy)
+	else
+		Net.ReportChoice.Fire(redeploy)
+	end
 	if redeploy then
 		MenuState.redeploying(true)
 	else
@@ -140,7 +149,10 @@ local function ReportMenu()
 	local menu = useAtom(MenuState.open)
 	local report = useAtom(MenuState.report)
 	local redeploying = useAtom(MenuState.redeploying)
-	if menu ~= "Report" or report == nil then
+	local match = useAtom(MenuState.match)
+	if menu == "Match" and match then
+		return e(MatchReport, { report = match, chosen = redeploying, onChoose = choose })
+	elseif menu ~= "Report" or report == nil then
 		return nil
 	end
 	return e(MissionReport, { report = report, redeploying = redeploying, onChoose = choose })
@@ -199,7 +211,6 @@ local function DeployMenu()
 		unlocked = profile.threat,
 		selected = threat,
 		first = profile.missions == 0,
-		blueprints = profile.blueprints,
 		current = current,
 		onSelect = selectThreat,
 		onDeploy = deploy,
@@ -235,14 +246,20 @@ local function GlobalMenuRoot()
 	local menu = useAtom(MenuState.open)
 	local onFoot = useAtom(BaseStatus.onFoot)
 	local mission = useAtom(MissionStatus.status)
+	local match = useAtom(MatchStatus.status)
 	if menu ~= "Global" then
 		return nil
 	end
 	return e(GlobalMenu, {
 		onFoot = onFoot,
 		inMission = not onFoot and mission ~= nil and mission.state == "Running",
+		inMatch = not onFoot and match ~= nil and match.state == "Running",
 		onDeploy = function()
 			open("Deploy")
+		end,
+		onArena = function()
+			Net.JoinMatch.Fire(0)
+			open(nil)
 		end,
 		onSettings = function()
 			open("Settings")
@@ -377,6 +394,41 @@ local function watchMission()
 			close("Report")
 		end
 	end)
+	local match = ReplicatedStorage:WaitForChild("Match")
+	match:GetAttributeChangedSignal("State"):Connect(function()
+		if match:GetAttribute("State") ~= "Ended" then
+			close("Match")
+		end
+	end)
+	player:GetAttributeChangedSignal(Teams.MATCH):Connect(function()
+		if player:GetAttribute(Teams.MATCH) ~= true then
+			close("Match")
+		end
+	end)
+end
+
+-- What either report says was paid.
+type Paid = {
+	Participated: boolean,
+	Credits: number,
+	Bonus: number,
+	Isotopes: number,
+	Leveled: number,
+	Xp: number,
+	TotalXp: number,
+	Blueprints: { string },
+}
+local function payOf(value: Paid): ReportPanel.Pay
+	return {
+		participated = value.Participated,
+		credits = value.Credits,
+		bonus = value.Bonus,
+		isotopes = value.Isotopes,
+		leveled = value.Leveled,
+		xp = value.Xp,
+		totalXp = value.TotalXp,
+		blueprints = value.Blueprints,
+	}
 end
 
 local settingsLoaded = false
@@ -404,6 +456,7 @@ function MenuController.Start()
 			credits = value.Credits,
 			isotopes = value.Isotopes,
 			missions = value.Missions,
+			xp = value.Xp,
 			threat = value.Threat,
 			blueprints = set(value.Blueprints),
 			parts = set(value.Parts),
@@ -423,23 +476,32 @@ function MenuController.Start()
 			held = value.Held,
 			cleared = value.Cleared,
 			waves = value.Waves,
-			participated = value.Participated,
-			credits = value.Credits,
-			bonus = value.Bonus,
-			isotopes = value.Isotopes,
+			pay = payOf(value :: any),
 			elite = value.Elite,
 			threat = value.Threat,
 			missed = value.Missed,
 			unlocked = value.Unlocked,
-			blueprint = value.Blueprint,
-			pityLeft = value.PityLeft,
 		})
 		MenuState.redeploying(false)
 		open("Report")
 	end)
+	Net.MatchReport.On(function(value)
+		local standings = {}
+		for index, row in value.Standings do
+			standings[index] = { name = row.Name, kills = row.Kills, deaths = row.Deaths, own = row.Own }
+		end
+		MenuState.match({
+			pay = payOf(value :: any),
+			place = value.Place,
+			bots = value.Bots,
+			standings = standings,
+		})
+		MenuState.redeploying(false)
+		open("Match")
+	end)
 	Net.HangarResult.On(onResult)
 	InputController.MenuAction:Connect(function(name: string)
-		if MenuState.open() == "Report" then
+		if MenuState.open() == "Report" or MenuState.open() == "Match" then
 			choose(name == "Confirm")
 		elseif name == "Back" then
 			open(nil)

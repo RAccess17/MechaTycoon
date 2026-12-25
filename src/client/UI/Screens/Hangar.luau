@@ -15,9 +15,9 @@ local Build = require(ReplicatedStorage.Shared.Logic.Build)
 local BuildRules = require(ReplicatedStorage.Shared.Data.BuildRules)
 local Button = require(script.Parent.Parent.Components.Button)
 local Crafting = require(ReplicatedStorage.Shared.Logic.Crafting)
-local Economy = require(ReplicatedStorage.Shared.Data.Economy)
 local Format = require(ReplicatedStorage.Shared.Logic.Format)
 local HangarFraming = require(ReplicatedStorage.Shared.Logic.HangarFraming)
+local Levels = require(ReplicatedStorage.Shared.Logic.Levels)
 local Loadouts = require(ReplicatedStorage.Shared.Logic.Loadouts)
 local Locomotion = require(ReplicatedStorage.Shared.Data.Locomotion)
 local MechaParts = require(ReplicatedStorage.Shared.Data.MechaParts)
@@ -67,7 +67,6 @@ local PANEL_SHARE = 0.42
 local SLOTS_WIDTH = 200
 local ROW_HEIGHT = 60 -- 48 real pixels at the smallest scale
 local HOLD = 0.6 -- seconds
-local THREATS = { "I", "II", "III" }
 local PAINT = "Paint"
 local SWATCHES_PER_ROW = 5
 
@@ -102,13 +101,13 @@ local function label(order: number?, tags: string, text: string, over: { [string
 	return e("TextLabel", properties)
 end
 
-local function statusText(status: Crafting.Status, mounted: boolean): string
+local function statusText(partId: string, status: Crafting.Status, mounted: boolean): string
 	if mounted then
 		return "MONTADA"
 	elseif status == "Owned" then
 		return "FABRICADA"
 	elseif status == "Locked" then
-		return "SIN PLANO"
+		return `NIVEL {Levels.opens(partId) or 1}`
 	end
 	return "PLANO LISTO"
 end
@@ -243,7 +242,7 @@ local function action(props: Props, partId: string)
 			disabled = true,
 		})
 	elseif status == "Locked" then
-		return button({ text = `PLANO EN AMENAZA {THREATS[Economy.THREAT[part.rarity]] or "I"}`, disabled = true })
+		return button({ text = `SE DESBLOQUEA EN EL NIVEL {Levels.opens(partId) or 1}`, disabled = true })
 	elseif loadoutOf(profile).slots[part.slot] == partId then
 		if table.find(BuildRules.OPTIONAL_SLOTS, part.slot) then
 			return button({
@@ -288,7 +287,7 @@ local function slotBody(props: Props, slot: string, partId: string, choose: (str
 			choose(id)
 		end, {
 			Name = label(1, "Body", MechaParts[id].displayName),
-			Status = label(2, "Tag", statusText(status, now[slot] == id)),
+			Status = label(2, "Tag", statusText(id, status, now[slot] == id)),
 		})
 	end
 	rows.Trait = label(nextOrder(), "Body", part.trait)

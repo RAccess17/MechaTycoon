@@ -49,6 +49,15 @@ Base.STENCIL_COLOR = Color3.fromHex("D9A43A")
 Base.PLATE_FONT = Font.new("rbxasset://fonts/families/RobotoCondensed.json", Enum.FontWeight.Medium)
 Base.PLATE_COLOR = Color3.fromHex("C9CED2")
 
+-- The signs over the two deploy pads (PadService): what each is for, readable from every bay. In the model:
+-- the parts SIGN_TRIM take the pad's color, and on each face a TextLabel SIGN_TITLE and one SIGN_LINE.
+Base.SIGN_ASSET = "Base/PadSign"
+Base.SIGN_TRIM = "Franja"
+Base.SIGN_TITLE = "Titulo"
+Base.SIGN_LINE = "Estado"
+Base.MISSION_SIGN = "MISIÓN PVE"
+Base.ARENA_COLOR = Color3.fromHex("FF8A3D")
+
 -- "HGR-03"
 function Base.hangarCode(index: number): string
 	return string.format("HGR-%02d", index)

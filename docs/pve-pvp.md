@@ -67,7 +67,7 @@ Riesgo a vigilar: el jugador espera sentirse cada vez más fuerte. Aquí esa sen
 | B. Materiales y cosméticos | Materiales raros con tope diario, insignias y pinturas de PvP; los planos salen sobre todo de PvE | El PvP no es obligatorio para progresar y es difícil de abusar | Menos razón para jugar PvP si no te gusta competir |
 | C. Solo cosméticos | El PvP no da progreso | Imposible de abusar | Rompe el pilar "la fábrica alimenta el frente" en PvP |
 
-**Resuelta por la spec de economía.** El PvP da Créditos, Isótopos multiplicados por la racha y cosméticos, nunca planos. Los Isótopos solo compran cosméticos.
+**Cambiada a A por RAccess17 el 24 de diciembre de 2026:** el progreso no debe estar bloqueado al PvE. El PvP da la misma experiencia que el PvE, y los [niveles](economia.md#niveles) abren los planos. El abuso se frena con la participación mínima, el bono de puesto solo contra otros Operadores y el pago en proporción de las partidas cortas. Los Isótopos siguen comprando solo cosméticos. Hasta ese día regía B.
 
 ### P7. Defensa por oleadas y modo roguelike
 
@@ -84,7 +84,7 @@ De Titanfall se toma solo el principio: un cooperativo por oleadas donde se defi
 
 ## PvE
 
-El PvE es la fuente principal de planos. Se juega solo o en cooperativo con hasta 4 jugadores del mismo servidor, en una zona de despliegue separada de la base. Las cifras son valores de partida para ajustar en pruebas.
+El PvE da experiencia, igual que el PvP. Se juega solo o en cooperativo con hasta 4 jugadores del mismo servidor, en una zona de despliegue separada de la base. Las cifras son valores de partida para ajustar en pruebas.
 
 ### Despliegue
 
@@ -164,7 +164,7 @@ Reglas para los enemigos, alineadas con la spec de combate:
   - **Plasma:** vuela recto a 120 studs/s. Quita 110 a un Armazón (la mitad en dash) o 20 al Relé. Apunta un poco por delante de quien se mueve, más cuanto mayor es la amenaza (30, 50, 70 y 90 %). El Escudo de Energía lo detiene.
   - **Repulsor:** devuelve el plasma hacia donde miras. Devuelto, hace 260 en 9 studs, suficiente para derribar un dron en amenaza I.
   - **Oleadas:** de 5 a 15 drones, un cuarto menos que antes, porque ya no se destruyen solos.
-  - **Amenaza IV:** vida ×2,4, daño ×1,8, cantidad ×1,8. Está pensada para builds rotas con 10 Módulos. No tiene planos propios: puede soltar cualquiera que falte y paga ×1,5 Créditos.
+  - **Amenaza IV:** vida ×2,4, daño ×1,8, cantidad ×1,8. Está pensada para builds rotas con 10 Módulos. Paga ×1,5 Créditos y ×1,5 de experiencia.
 - **Versión del hito 2 de la Fase 1** (21 de diciembre de 2026; números en `Data/Missions` y `Data/Enemies`):
   - **Contenido:** 10 oleadas de solo drones (de 6 a 24) en amenaza I desde el hito 3a (eran 3). Si todo el escuadrón está en su primera misión, solo 5. Las torretas, el mecha hostil y las demás amenazas llegan en el hito 5. Medido en Studio: las 5 oleadas duran unos 2 min 15 s; las 10 deberían rondar los 5 minutos, por debajo de los 8 a 12 que pide la spec.
   - **Escuadrón:** el primero que mantiene DESPLEGAR en la plataforma de la base abre el escuadrón. Los demás tienen 20 s para unirse, hasta 4. Hay una sola misión a la vez por servidor; con una en curso, quien mantiene DESPLEGAR queda en cola y entra con el siguiente escuadrón.
@@ -227,26 +227,16 @@ Una cadena de 5 a 7 encuentros cortos en orden aleatorio (oleada, defensa, embos
 
 | Tipo | Fuente | Uso |
 | --- | --- | --- |
-| Plano | Fin de misión PvE, según el nivel de amenaza | Desbloquea fabricar una parte para siempre |
+| Plano | Subir de nivel, en PvE o en PvP | Desbloquea fabricar una parte para siempre |
 | Créditos | Cada misión y partida; no hay producción pasiva | Fabricar partes, desbloquear Ajustes y ranuras |
 | Isótopos | Élites (20 % de ganar 3) y jefes en PvE; partidas PvP | Solo cosméticos; se ganan jugando y nunca se venden |
 
 - Cada jugador del escuadrón recibe su propio botín; nada se reparte ni se roba.
-- Un plano repetido vale 5 Isótopos (ver [economia.md](economia.md)), así nunca hay un drop inútil.
-- Protección de racha: si pasan 4 misiones seguidas sin plano, la siguiente garantiza uno.
-- Costos y tasas: [spec de economía](economia.md). Las partes se fabrican con Créditos. La primera misión da un plano seguro como parte del tutorial.
+- Costos y tasas: [spec de economía](economia.md). Las partes se fabrican con Créditos. El primer despliegue sube al nivel 2 y da su plano, como parte del tutorial.
 
-### Planos por nivel de amenaza (MVP)
+### Planos
 
-El jugador empieza con la build Inicial fabricada (Medio, Rifle, Repulsor, Microcohetes, Supercapacitores). Quedan 7 planos por ganar, repartidos para que cada nivel abra opciones nuevas.
-
-| Amenaza | Planos que puede soltar | Por qué ahí |
-| --- | --- | --- |
-| I | Lanzacohetes, Motor Turbo, Refrigeración, Cañón de Pulso | Todo se puede montar en el chasis Medio inicial |
-| II | Chasis Ligero, Chasis Pesado (con su equipo básico) | Cambian el papel del jugador; piden dominar lo básico |
-| III | Mortero | Exclusivo del Pesado, que ya se consiguió en II |
-
-El sorteo da prioridad a planos que el jugador puede usar con los chasis que ya tiene. Un nivel superior también puede soltar planos de los inferiores.
+El jugador empieza con la build Inicial fabricada (Medio, Rifle, Repulsor, Microcohetes, Supercapacitores). Los 7 planos que quedan se abren con los [niveles](economia.md#niveles), ya no según la amenaza (RAccess17, 24 de diciembre de 2026). Una amenaza más alta da más experiencia.
 
 ## Mapas
 
@@ -273,6 +263,19 @@ El PvP llega en la Fase 2. Vive en un place Arena aparte, en servidores reservad
 - La partida empieza cuando hay al menos 2 jugadores listos; los que llegan después entran al equipo más corto.
 
 ### Todos contra todos (Fase 2)
+
+**Versión corta en la Fase 1** (RAccess17, 24 de diciembre de 2026: para probar el balance con jugadores reales y que el PvP dé progreso). `MatchService`, `Data/Matches`, `Logic/Match`; números de partida.
+
+- **Dónde:** en `ArenaPrueba`, en el mismo servidor de la base, una partida a la vez. Se entra desde la plataforma ARN-01 del patio o desde el menú global.
+- **Empieza** a los 10 s, o en cuanto entran todos los del servidor. Quien llega después cae enseguida.
+- **Termina** a los 10 derribos de Operadores o a los 6 minutos.
+- **Bots** hasta completar 4, con los tres chasis y el nivel 2 de `Bots.SKILL`. Pelean contra todos, también entre ellos. Derribarlos no cuenta para ganar; su daño sí desempata.
+- **Al terminar** nadie puede hacerse daño y sale el informe con la tabla. Se elige OTRA PARTIDA o VOLVER A LA BASE en 20 s.
+- **Puntos de aterrizaje:** los 2 del place y 6 que añade el servidor.
+- Sin MMR, liga ni racha todavía. Pago en la [spec de economía](economia.md#botín-por-actividad).
+- **Desarrollo:** `/partida` entra; `/partida 20` deja 20 s a la que está en curso.
+
+**Versión completa de la Fase 2:**
 
 - De 4 a 8 jugadores en la arena PvP. Si hay menos de 4 humanos, mechas IA completan hasta 4 participantes.
 - Gana el primero en 15 derribos de jugadores, o quien más tenga a los 10 minutos. Los derribos de bots no cuentan para ganar.
@@ -333,7 +336,7 @@ El HUD de visión artificial (recuadros y señales fuera de pantalla) no puede f
 - Racha de combate: sube con victorias seguidas, baja un nivel si pierdes con buen desempeño y se degrada un nivel cada 15 min sin PvP. En party empieza en x1 y es compartida.
 - Objetivo de alto valor desde x2, Escolta, dominación y venganza dan Isótopos extra; paga el juego, nunca otro jugador. No se pagan entre jugadores que estuvieron en grupo en las últimas 24 h.
 - Insignias, pinturas y calcomanías exclusivas de PvP por liga alcanzada.
-- El PvP no da planos; salen solo del PvE.
+- El PvP da experiencia para los niveles, igual que el PvE.
 - Cifras y reglas exactas: sección "Racha de combate y Puntos de Liga" de la spec de economía.
 
 ## Bots y zonas de prueba
@@ -363,7 +366,7 @@ Añadido el 21 de diciembre de 2026 a petición de RAccess17: probar combate ent
   Contra un dash acierta el 40 % de eso. Un tiro fallado pasa al lado del rival a cualquier distancia; antes el desvío era un ángulo fijo y de cerca pegaba igual. El Hombro espera 3 s al empezar y de 13 a 17 s más entre usos, ya recargado, más en los niveles bajos.
 - **Golpe de los bots** (RAccess17, 24 de diciembre de 2026). En combate golpean a quien tengan a 34 studs o menos, casi de frente, a la vista y ya pasada su reacción; nunca al Relé, ni camuflados, ni a la vez que otra habilidad. Entre dos golpes esperan unos 7 s en el nivel 1, 5,5 en el 2, 4,5 en el 3 y 3,5 en el 4, un 30 % arriba o abajo. Los de Escopeta pelean a esa distancia, así que lo usan seguido; los demás, solo si te acercas. Medido en Studio con un Medio: un dash 0,2 a 0,3 s después de que empiecen esquiva 21 de 22, y el Ligero de nivel 1 destruye a un blanco quieto en unos 23 s, como antes.
 - **Reaparición:** a los 3 s, donde empezó. Máximo 7, que con el jugador suman los 8 Armazones medidos en cada dispositivo.
-- **Arena PvP, abierta a todos.** Terminal "ARN-01 · ARENA PVP" junto a la plataforma de despliegue. Despliega en `ArenaPrueba`, todos contra todos. En la Fase 2 el PvP pasa a su propio place.
+- **Arena PvP, abierta a todos.** Desde el 24 de diciembre de 2026 tiene su propia plataforma y se juega por partidas: ver [Todos contra todos](#todos-contra-todos-fase-2).
 - **Campo de tiro, abierto a todos.** Se entra por el cartel CDT-01. Tres Armazones diana (Medio quieto a 70 studs, Ligero de lado a lado a 110, Pesado quieto a 150) que nunca pierden Integridad, y el daño por segundo de la ráfaga en el HUD. Desde el 24 de diciembre de 2026 (RAccess17) también tres drones, uno quieto y dos en ronda, y una torreta: no disparan, sí caen y vuelven a los 3 s. Los jugadores ahí no se hacen daño entre sí. En Studio, `/campo` entra como un jugador normal.
 - **Área de debug, solo desarrollo** (RAccess17, 24 de diciembre de 2026; antes era la misma sala del campo de tiro). Existe solo en Studio y en el place de pruebas, para las cuentas de `Data/DevAccess`; a ellas el cartel CDT-01 las lleva aquí. Son 1200 × 1200 studs sin paredes, con líneas cada 50 studs y la distancia escrita cada 100. Salirse del borde destruye el Armazón. La construye `DebugService` y se maneja con el panel de zona o con `/debug`, que además te lleva allí si estás a pie:
 

@@ -91,8 +91,8 @@ local function publish(player: Player, data: ProfileData)
 	Net.ProfileState.Fire(player, {
 		Credits = data.credits,
 		Isotopes = data.isotopes,
-		Pity = data.pity,
 		Missions = data.missions,
+		Xp = data.rank.xp,
 		Threat = data.threat,
 		Blueprints = keys(data.blueprints),
 		Parts = keys(data.parts),

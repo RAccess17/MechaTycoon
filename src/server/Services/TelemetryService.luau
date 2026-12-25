@@ -64,6 +64,16 @@ function TelemetryService.missionEnded(player: Player, result: string, cleared: 
 	end)
 end
 
+-- The arena match `player` was in ended, with `kills` of theirs and `operators` who fought in it.
+function TelemetryService.matchEnded(player: Player, kills: number, operators: number)
+	step(player, "FirstReport")
+	safely(function()
+		AnalyticsService:LogCustomEvent(player, "MatchEnd", kills, {
+			[Enum.AnalyticsCustomFieldKeys.CustomField01.Name] = `Operators{operators}`,
+		})
+	end)
+end
+
 function TelemetryService.Init() end
 
 function TelemetryService.Start()

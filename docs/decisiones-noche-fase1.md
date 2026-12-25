@@ -12,7 +12,7 @@ RAccess17 revisó la lista el 23 de diciembre de 2026. Lo aprobado o cambiado ya
 | Mecha hostil | Ligero con Escopeta, Camuflaje y Micromisiles. Al Relé le hace el 5 % del daño que haría a un Armazón | Con todo su daño, la Escopeta tiraba el Relé en segundos | `Enemies.ELITE` |
 | Pilotos de los Armazones enemigos | Cuatro niveles, uno por amenaza; el mecha hostil lleva además un 15 % menos de vida | RAccess17 los encontró demasiado buenos e injustos | `Bots.SKILL`, `Enemies.ELITE` |
 | Drones de plasma | 110 de daño, 120 studs/s, aviso de 0,55 s, y un cuarto menos de drones por oleada | El plasma se ve venir y el Repulsor lo devuelve | `Enemies.DRONE`, `Enemies.PLASMA`, `Missions.WAVES` |
-| Premio de la amenaza IV | ×1,5 Créditos, sin planos propios | No quedan piezas del MVP para darle un grupo | `Economy.THREAT_PAY` |
+| Premio de la amenaza IV | ×1,5 Créditos y ×1,5 de experiencia | Es la más difícil | `Economy.THREAT_PAY`, `Levels.THREAT` |
 | Números de los 8 Módulos nuevos | Los de la tabla de [PvE](pve-pvp.md#módulos-de-misión) | Reacción en cadena derriba un dron entero en amenaza I | `Data/Modules` |
 
 ## Lo que no hice y por qué

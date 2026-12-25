@@ -6,6 +6,7 @@
 -- where it started. The simulation, hitboxes, shots, abilities and effects are the players' own code.
 -- The hostile Frames of a mission are bots too (BotService.hunt): they drop from the sky, always
 -- fight, split their fire between the squad and the Relay, and once destroyed do not come back.
+-- And so are those that fill an arena match (BotService.duel): every Frame in it is their rival, bots too.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -56,9 +57,17 @@ export type Hunt = {
 	onDestroyed: () -> (),
 }
 
+-- What a match's bot fights for.
+export type Duel = {
+	level: number, -- how good a pilot it is (Data/Bots.SKILL)
+	rivals: () -> { Pilot }, -- everyone in the match, itself too
+	landing: (pilot: Pilot) -> CFrame?, -- where it drops in, each time
+}
+
 type Bot = {
 	pilot: Folder,
 	hunt: Hunt?,
+	duel: Duel?,
 	fixed: BotBrain.Mode?, -- a practice Frame of the range: always does this, and nothing hurts it
 	engaged: Player?, -- whose attack turn it holds
 	onRelay: boolean, -- goes for the Relay now
@@ -70,7 +79,7 @@ type Bot = {
 	memory: BotBrain.Memory,
 	bornAt: number,
 	think: number, -- seconds until the next decision
-	rival: Player?,
+	rival: Pilot?,
 	seenSince: number?, -- time() it last came to see its rival
 	sees: boolean,
 	respawnAt: number?,
@@ -84,12 +93,12 @@ local sight = ShotGroups.params(ShotGroups.SIGHT)
 
 -- One the development room added, that its panel rules.
 local function isDev(bot: Bot): boolean
-	return bot.hunt == nil and bot.fixed == nil
+	return bot.hunt == nil and bot.fixed == nil and bot.duel == nil
 end
 
 -- How good a pilot it is (Data/Bots.SKILL).
 local function levelOf(bot: Bot): number
-	return if bot.hunt then bot.hunt.threat else THREAT
+	return if bot.hunt then bot.hunt.threat elseif bot.duel then bot.duel.level else THREAT
 end
 
 local function number(root: BasePart, name: string): number
@@ -109,11 +118,15 @@ end
 
 -- Stands a bot's Frame at its home. Returns why it could not.
 local function standUp(bot: Bot): string?
+	local drops = bot.hunt ~= nil or bot.duel ~= nil -- from the sky, as a player does
+	if bot.duel then
+		bot.home = bot.duel.landing(bot.pilot) or bot.home
+	end
 	local frame, problem = FrameBuilder.build({
 		slots = bot.slots,
 		weight = Build.totals(bot.slots, MechaParts).weight,
-		at = if bot.hunt then bot.home + Vector3.new(0, Deploy.ARRIVE_HEIGHT, 0) else bot.home,
-		arriving = bot.hunt ~= nil,
+		at = if drops then bot.home + Vector3.new(0, Deploy.ARRIVE_HEIGHT, 0) else bot.home,
+		arriving = drops,
 		hostile = true,
 	})
 	local root = frame and frame.PrimaryPart
@@ -139,7 +152,13 @@ local function standUp(bot: Bot): string?
 	return nil
 end
 
-local function create(slots: { [string]: string }, home: CFrame, hunt: Hunt?, fixed: BotBrain.Mode?): string?
+local function create(
+	slots: { [string]: string },
+	home: CFrame,
+	hunt: Hunt?,
+	fixed: BotBrain.Mode?,
+	duel: Duel?
+): string?
 	nextId += 1
 	local pilot = Instance.new("Folder")
 	pilot.Name = string.format(if hunt then "HOSTIL-%02d" elseif fixed then "DIANA-%02d" else "BOT-%02d", nextId)
@@ -147,6 +166,8 @@ local function create(slots: { [string]: string }, home: CFrame, hunt: Hunt?, fi
 	if hunt then
 		pilot:SetAttribute(CombatService.TOUGHNESS, hunt.toughness)
 		pilot:SetAttribute(CombatService.POWER, hunt.power)
+	elseif duel then
+		pilot:SetAttribute(Teams.MATCH, true)
 	else
 		pilot:SetAttribute(CombatService.INVULNERABLE, fixed ~= nil or folder:GetAttribute(CombatService.INVULNERABLE))
 	end
@@ -157,6 +178,7 @@ local function create(slots: { [string]: string }, home: CFrame, hunt: Hunt?, fi
 	local bot: Bot = {
 		pilot = pilot,
 		hunt = hunt,
+		duel = duel,
 		fixed = fixed,
 		engaged = nil,
 		onRelay = false,
@@ -217,6 +239,26 @@ end
 -- A hostile Frame that drops at `home` for a mission. Returns why it could not come.
 function BotService.hunt(home: CFrame, hunt: Hunt): string?
 	return create(Enemies.ELITE.slots, home, hunt, nil)
+end
+
+-- A bot for an arena match. Returns why it could not come.
+function BotService.duel(slots: { [string]: string }, duel: Duel): string?
+	return create(slots, CFrame.identity, nil, nil, duel)
+end
+
+-- Leaves `most` bots in the match. Returns how many there are.
+function BotService.keepDuel(most: number): number
+	local kept = 0
+	for pilot, bot in table.clone(bots) do
+		if bot.duel then
+			if kept < most then
+				kept += 1
+			else
+				BotService.remove(pilot)
+			end
+		end
+	end
+	return kept
 end
 
 -- The hostile Frames still fighting.
@@ -311,7 +353,7 @@ function BotService.setInvulnerable(on: boolean)
 end
 
 local function mode(bot: Bot): BotBrain.Mode
-	if bot.hunt then
+	if bot.hunt or bot.duel then
 		return "Fight"
 	elseif bot.fixed then
 		return bot.fixed
@@ -320,11 +362,19 @@ local function mode(bot: Bot): BotBrain.Mode
 	return if table.find(BotBrain.MODES, value :: any) then value :: BotBrain.Mode else "Still"
 end
 
--- The nearest player it sees, or the nearest at all.
-local function chooseRival(bot: Bot, eye: Vector3): (Player?, boolean)
-	local best: Player?, bestSeen, bestDistance = nil, false, math.huge
-	for _, player in if bot.hunt then bot.hunt.players else Players:GetPlayers() do
-		local root = if Teams.allies(bot.pilot, player) then nil else rivalRoot(player)
+-- Everyone it may have for a rival.
+local function rivalsOf(bot: Bot): { Pilot }
+	if bot.hunt then
+		return bot.hunt.players :: any
+	end
+	return if bot.duel then bot.duel.rivals() else Players:GetPlayers() :: any
+end
+
+-- The nearest one it sees, or the nearest at all.
+local function chooseRival(bot: Bot, eye: Vector3): (Pilot?, boolean)
+	local best: Pilot?, bestSeen, bestDistance = nil, false, math.huge
+	for _, player in rivalsOf(bot) do
+		local root = if player == bot.pilot or Teams.allies(bot.pilot, player) then nil else rivalRoot(player)
 		if root == nil or FrameSimulation.cloaked(root) then
 			continue
 		end
@@ -428,10 +478,10 @@ local function think(bot: Bot, root: BasePart)
 		sees = seesRelay(eye, relay)
 		reacted = true
 		bot.engaged = nil
-	elseif rival and sees and mayEngage(bot, rival) then
+	elseif rival and sees and mayEngage(bot, rival :: any) then
 		local reaction = Enemies.FAIR.reaction[levelOf(bot)]
 		reacted = bot.seenSince ~= nil and time() - bot.seenSince >= reaction
-		bot.engaged = if hunt then rival else nil
+		bot.engaged = if hunt then rival :: any else nil
 	else
 		bot.engaged = nil
 	end
@@ -555,7 +605,8 @@ function BotService.Start()
 	CombatService.addDestroyedHandler(function(pilot: Pilot)
 		local bot = bots[pilot]
 		if bot then
-			bot.respawnAt = time() + (if bot.hunt then Enemies.ELITE.wreck else Bots.RESPAWN)
+			bot.respawnAt = time()
+				+ (if bot.hunt then Enemies.ELITE.wreck elseif bot.duel then Destruction.RESPAWN_TIME else Bots.RESPAWN)
 			bot.engaged = nil
 			if bot.hunt then
 				bot.hunt.onDestroyed()

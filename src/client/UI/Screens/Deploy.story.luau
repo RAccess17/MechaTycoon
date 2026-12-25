@@ -29,7 +29,6 @@ return {
 			unlocked = c.unlocked,
 			selected = c.selected,
 			first = c.first,
-			blueprints = { launcher_rocket_shrike = true :: true },
 			current = { state = c.state, threat = 2, members = c.members, wave = 4, waves = 10 },
 			onSelect = nothing,
 			onDeploy = nothing,

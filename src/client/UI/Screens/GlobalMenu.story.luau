@@ -12,12 +12,14 @@ local function nothing() end
 return {
 	react = React,
 	reactRoblox = ReactRoblox,
-	controls = { onFoot = true, inMission = false },
-	story = function(props: { controls: { onFoot: boolean, inMission: boolean } })
+	controls = { onFoot = true, inMission = false, inMatch = false },
+	story = function(props: { controls: { onFoot: boolean, inMission: boolean, inMatch: boolean } })
 		return React.createElement(GlobalMenu, {
 			onFoot = props.controls.onFoot,
 			inMission = props.controls.inMission,
+			inMatch = props.controls.inMatch,
 			onDeploy = nothing,
+			onArena = nothing,
 			onSettings = nothing,
 			onAbandon = nothing,
 			onClose = nothing,
