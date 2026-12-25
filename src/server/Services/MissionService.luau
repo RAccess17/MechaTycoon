@@ -114,6 +114,7 @@ local PAD_REACH = 24 -- studs
 local mayChoose = Throttle.new(2, 2)
 
 local dropLatecomers: () -> ()
+local joinHandlers: { (Player) -> () } = {}
 
 local function setStatus(name: string, value: any)
 	status:SetAttribute(name, value)
@@ -761,11 +762,19 @@ local function waitFor(player: Player, list: { Player }, text: string)
 	Net.MissionLine.Fire(player, { Prefix = "SYS", Text = text, Alarm = false })
 end
 
+-- Told when an Operator asks for the mission, on foot: they give up whatever else they waited for (MatchService).
+function MissionService.addJoinHandler(handler: (Player) -> ())
+	table.insert(joinHandlers, handler)
+end
+
 -- Deploying from the pad: open a squad at `wanted` threat, join the one gathering, or drop into the
 -- mission already running.
 function MissionService.join(player: Player, wanted: number)
 	if Frames.of(player) ~= nil or inSquad(player) then
 		return
+	end
+	for _, handler in joinHandlers do
+		handler(player)
 	end
 	if state == "Running" or state == "Ended" then
 		local place = places[player.UserId]

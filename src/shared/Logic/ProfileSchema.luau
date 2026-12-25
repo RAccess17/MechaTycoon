@@ -3,6 +3,8 @@
 -- Operator and the migrations that bring an older saved profile up to the current version.
 -- Pure functions, no Roblox APIs: tested with Lune (tests/ProfileSchema.spec.luau).
 
+local Levels = require("./Levels")
+
 export type SlotName = "Chassis" | "Weapon" | "Tactical" | "Shoulder" | "System"
 
 export type Loadout = {
@@ -27,10 +29,9 @@ export type Profile = {
 	loadouts: { Loadout },
 	activeLoadout: number,
 	loadoutSlots: number,
-	pity: number, -- won missions in a row without a blueprint
-	missions: number, -- paid PvE missions; 0 means the next one is their first (v2)
+	missions: number, -- paid missions and arena matches; 0 means the next one is their first (v2)
 	threat: number, -- highest threat level unlocked, 1 to 4 (v2)
-	rank: { level: number, xp: number }, -- Phase 2
+	rank: { xp: number }, -- total experience; the level comes from it (Logic/Levels, v5)
 	pvp: { -- Phase 2
 		mmr: number?, -- nil until the first rated match (starting value is a Phase 2 decision)
 		leaguePoints: number,
@@ -66,7 +67,7 @@ export type Profile = {
 
 local ProfileSchema = {}
 
-ProfileSchema.CURRENT_VERSION = 4
+ProfileSchema.CURRENT_VERSION = 5
 ProfileSchema.FREE_LOADOUT_SLOTS = 3
 
 -- The starting build every Operator already has fabricated (docs/mechas-y-partes.md,
@@ -112,10 +113,9 @@ function ProfileSchema.new(): Profile
 		},
 		activeLoadout = 1,
 		loadoutSlots = ProfileSchema.FREE_LOADOUT_SLOTS,
-		pity = 0,
 		missions = 0,
 		threat = 1,
-		rank = { level = 1, xp = 0 },
+		rank = { xp = 0 },
 		pvp = {
 			mmr = nil,
 			leaguePoints = 0,
@@ -173,6 +173,11 @@ local MIGRATIONS: { [number]: (data: { [string]: any }) -> () } = {
 		settings.shake = 1
 		settings.cockpit = 1
 		settings.hudDensity = if settings.hudDensity == "Reduced" then 2 else 1
+	end,
+	-- v5: levels open the blueprints, not luck. Whoever had won some starts at the level they are worth.
+	[4] = function(data)
+		data.pity = nil
+		data.rank = { xp = Levels.earned(data.blueprints) }
 	end,
 }
 

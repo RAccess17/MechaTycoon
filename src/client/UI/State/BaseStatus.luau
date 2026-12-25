@@ -10,7 +10,7 @@ local Charm = require(ReplicatedStorage.Packages.Charm)
 
 local BaseStatus = {}
 
-export type Wallet = { bay: number?, credits: number, isotopes: number }
+export type Wallet = { bay: number?, credits: number, isotopes: number, xp: number }
 
 export type Prompt = {
 	prompt: ProximityPrompt,
@@ -23,12 +23,17 @@ export type Prompt = {
 
 -- On foot (the Character is the avatar, not a Frame).
 BaseStatus.onFoot = Charm.atom(false)
-BaseStatus.wallet = Charm.atom({ bay = nil, credits = 0, isotopes = 0 } :: Wallet)
+BaseStatus.wallet = Charm.atom({ bay = nil, credits = 0, isotopes = 0, xp = 0 } :: Wallet)
 BaseStatus.prompt = Charm.atom(nil :: Prompt?)
 
 function BaseStatus.setWallet(wallet: Wallet)
 	local old = BaseStatus.wallet()
-	if old.bay ~= wallet.bay or old.credits ~= wallet.credits or old.isotopes ~= wallet.isotopes then
+	if
+		old.bay ~= wallet.bay
+		or old.credits ~= wallet.credits
+		or old.isotopes ~= wallet.isotopes
+		or old.xp ~= wallet.xp
+	then
 		BaseStatus.wallet(wallet)
 	end
 end

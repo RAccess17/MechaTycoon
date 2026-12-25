@@ -176,7 +176,7 @@ Builds de ejemplo:
 | Artillero | Medio, Lanzacohetes, Repulsor, Cañón de Pulso, Supercapacitores | 100 | 85 / 70 | Mucho daño a distancia, 15 % más lenta |
 | Inválida | Medio, Lanzacohetes, Repulsor, Cañón de Pulso, Motor Turbo | 104 | 86 / 70 | El hangar no deja desplegar |
 
-El jugador empieza con la build Inicial ya fabricada. El resto llega como planos del combate (D2 = C).
+El jugador empieza con la build Inicial ya fabricada. El resto llega como planos al subir de [nivel](economia.md#niveles), en PvE o en PvP.
 
 ## Ajustes (Fase 2)
 

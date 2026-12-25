@@ -182,10 +182,10 @@ Un error de guardado borra el progreso de un jugador, y eso mata un juego nuevo 
 
 **Decidido: A.**
 
-Esquema del perfil (versión 3), alineado con la spec de mechas y partes: el chasis (Ligero, Medio o Pesado) va primero y filtra Táctico, Hombro y Núcleo; las partes no tienen niveles ni copias:
+Esquema del perfil (versión 5), alineado con la spec de mechas y partes: el chasis (Ligero, Medio o Pesado) va primero y filtra Táctico, Hombro y Núcleo; las partes no tienen niveles ni copias:
 
 ```lua
--- Perfil v4 (ProfileStore). La v3 cambió la ranura Legs por System; la v4 guarda los Ajustes de pantalla. Claves en inglés; ver docs/consolidacion.md.
+-- Perfil v5 (ProfileStore). La v3 cambió la ranura Legs por System; la v4 guarda los Ajustes de pantalla; la v5 cambia la lástima por los niveles. Claves en inglés; ver docs/consolidacion.md.
 version        -- número de esquema, para migraciones
 credits        -- número
 isotopes       -- número (solo cosméticos)
@@ -196,10 +196,9 @@ adjustments    -- { [adjustmentId] = true }  Ajustes genéricos fabricados (Fase
 loadouts       -- lista de builds (formato en mechas-y-partes.md, "Guardado de builds")
 activeLoadout  -- índice
 loadoutSlots   -- 3 gratis; hasta 6 comprando con Créditos
-pity           -- victorias seguidas sin plano (a la 5.ª se garantiza)
-missions       -- misiones PvE cobradas; 0 = la próxima es la primera (v2)
+missions       -- misiones y partidas cobradas; 0 = la próxima es la primera (v2)
 threat         -- nivel de amenaza más alto desbloqueado, 1 a 3 (v2)
-rank           -- { level, xp }  Fase 2
+rank           -- { xp }  experiencia total; el nivel sale de ella (Logic/Levels, v5)
 pvp            -- { mmr, leaguePoints, league, warmupDay, warmupLeft,
                --   streak = { level, updatedAt }, frozenStreak = { level, frozenAt } }  Fase 2
 cosmetics      -- { paints, decals, arms, cockpits, accessories }
@@ -249,7 +248,7 @@ MechaTycoon/
   src/
     shared/
       Data/                  definiciones fijas: partes, armas, materiales, cosméticos
-        Economy.luau         costos, botín, lástima y topes (spec de economía)
+        Economy.luau         costos y botín de las misiones (spec de economía)
       Logic/                 funciones puras: costos, Reactor, botín, daño (probadas con Lune)
       Simulation/            módulos de BindToSimulation, corren en cliente y servidor (T2)
       Net/                   generado por Blink, no editar
@@ -302,7 +301,7 @@ Regla base: el cliente pide, el servidor decide. Cualquier número que venga del
 
 | Quién manda | Datos |
 | --- | --- |
-| Solo el servidor | Créditos, Isótopos, planos, partes, Ajustes, builds, compras, daño, vida, botín (calculado al terminar la actividad, con lástima y topes diarios), participación mínima, resultado de partidas |
+| Solo el servidor | Créditos, Isótopos, planos, partes, Ajustes, builds, compras, daño, vida, botín y niveles (calculados al terminar la actividad), participación mínima, resultado de partidas |
 | Servidor con predicción del cliente (Server Authority) | Posición y movimiento del mecha, disparos |
 | Solo el cliente | Cámara, efectos, UI |
 

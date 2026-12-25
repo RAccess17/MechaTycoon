@@ -67,15 +67,15 @@ test("fractional, NaN and infinite deltas are rejected", function()
 	end
 end)
 
-test("missions add up; pity and threat are set, and threat never goes down", function()
+test("missions and experience add up; threat is set, and threat never goes down", function()
 	local profile = profileWith(0, 0)
-	profile.pity = 3
-	equal((Transaction.apply(profile, { missions = 1, pity = 0, threat = 2 })), true, "ok")
+	profile.rank.xp = 300
+	equal((Transaction.apply(profile, { missions = 1, xp = 200, threat = 2 })), true, "ok")
 	equal(profile.missions, 1, "missions")
-	equal(profile.pity, 0, "pity")
+	equal(profile.rank.xp, 500, "experience")
 	equal(profile.threat, 2, "threat")
 	equal((Transaction.apply(profile, { credits = 10, threat = 1 })), false, "lower threat")
-	equal((Transaction.apply(profile, { credits = 10, pity = -1 })), false, "negative pity")
+	equal((Transaction.apply(profile, { credits = 10, xp = -1 })), false, "negative experience")
 	equal(profile.credits, 0, "credits untouched")
 end)
 

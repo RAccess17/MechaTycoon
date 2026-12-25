@@ -7,16 +7,20 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Format = require(ReplicatedStorage.Shared.Logic.Format)
+local LevelMeter = require(script.Parent.LevelMeter)
 local React = require(ReplicatedStorage.Packages.React)
+local Themes = require(script.Parent.Parent.Styles.Themes)
 local Tokens = require(script.Parent.Parent.Styles.Tokens)
 
 local e = React.createElement
 local color = Tokens.color
+local METER = 260
 
 export type Props = {
 	bay: number?,
 	credits: number,
 	isotopes: number,
+	xp: number, -- in all (Logic/Levels)
 }
 
 local function readout(order: number, tag: string, value: string)
@@ -81,6 +85,14 @@ local function BaseHud(props: Props)
 		}),
 		Credits = readout(2, "CRÉD.", Format.thousands(props.credits)),
 		Isotopes = readout(3, "ISÓTOPOS", Format.thousands(props.isotopes)),
+		Level = e("Frame", {
+			LayoutOrder = 4,
+			AutomaticSize = Enum.AutomaticSize.XY,
+			BackgroundTransparency = 1,
+		}, {
+			Theme = e("StyleLink", { StyleSheet = Themes.sheet("Base") }),
+			Meter = e(LevelMeter, { xp = props.xp, width = METER }),
+		}),
 	})
 end
 

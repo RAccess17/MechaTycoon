@@ -10,6 +10,7 @@ Todo se desbloquea peleando. La base es un hangar seguro donde fabricas, persona
 | --- | --- |
 | Papel del Tycoon | Decidido: mínimo. La base es hangar, taller y vitrina; toda la progresión sale del combate |
 | Monedas | Decidido: Créditos para progreso e Isótopos solo para cosméticos (ganados, nunca vendidos). Se elimina la Aleación |
+| Progresión | Decidido (RAccess17, 24 de diciembre de 2026): niveles con experiencia de PvE y de PvP por igual; cada nivel abre un plano fijo. Reemplaza a los planos al azar de las misiones |
 | E6. Nombre del material raro | Decidido: A, Isótopos ("Núcleo" es la habilidad cargada) |
 | Racha de combate y Puntos de Liga | Decidido (ver su sección) |
 | Apostar Isótopos | Descartado: crea perdedores netos, castiga a quien no paga y tiene riesgo de políticas de Roblox |
@@ -24,18 +25,18 @@ Cada servidor es una base común con 6 bahías de hangar; el Operador recibe una
 | --- | --- |
 | Bahía de hangar (propia) | En su consola: fabricar partes con Créditos y planos, montarlas, elegir Ajustes, pintar y guardar configuraciones. Otros jugadores pueden visitarla y ver tu Armazón y tus trofeos |
 | Campo de tiro | Probar una build contra blancos y drones de práctica |
-| Plataforma de despliegue | Subir al Armazón y elegir misión o partida |
+| Dos plataformas de despliegue | Una para las misiones PvE y otra para la arena PvP, cada una bajo su letrero (RAccess17, 24 de diciembre de 2026) |
 | Tienda de cosméticos | Pinturas, calcomanías, brazos, cabinas y accesorios |
 
 ## Recursos
 
-Hay tres recursos y todos salen del combate. Cada uno tiene un trabajo distinto, para que ninguno pierda valor cuando ya desbloqueaste todo.
+Hay tres recursos y todos salen del combate; la experiencia, aparte, sube el [nivel](#niveles). Cada uno tiene un trabajo distinto, para que ninguno pierda valor cuando ya desbloqueaste todo.
 
 | Recurso | De dónde sale | En qué se gasta |
 | --- | --- | --- |
 | Créditos (Créd.) | Cada misión y partida | Fabricar partes, desbloquear Ajustes, ranuras de configuración, cosméticos básicos |
-| Isótopos | Élites y jefes en PvE, partidas PvP (multiplicados por la racha), recompensas de racha rival, Rango de Operador, planos duplicados | Solo cosméticos exclusivos. Nunca se venden por Robux |
-| Planos | Misiones PvE, según el nivel de amenaza | Desbloquean una parte para siempre |
+| Isótopos | Élites y jefes en PvE, partidas PvP (multiplicados por la racha), recompensas de racha rival, subir de nivel sin plano que ganar | Solo cosméticos exclusivos. Nunca se venden por Robux |
+| Planos | Subir de nivel, en PvE o en PvP | Desbloquean una parte para siempre |
 
 Los cosméticos tienen tres catálogos que no se cruzan: básicos por Créditos, exclusivos por Isótopos y premium por Robux. Pagar nunca da lo que otros ganaron peleando.
 
@@ -45,27 +46,49 @@ Los cosméticos tienen tres catálogos que no se cruzan: básicos por Créditos,
 
 Valores de partida para afinar en playtest.
 
-| Actividad | Créditos | Isótopos | Planos |
+| Actividad | Créditos | Isótopos | Experiencia |
 | --- | --- | --- | --- |
-| Misión PvE de Defensa, 10 oleadas (8 a 12 min) | 1.500 + 250 por oleada superada | 20 % de ganar 3 por élite derrotado; 3 seguros por jefe (Fase 3) | 30 % al terminar, del grupo de su nivel de amenaza |
-| Partida PvP | 1.500, +500 si ganas | 2 si ganas, 1 si pierdes con participación, × multiplicador de racha | No da planos |
+| Misión PvE de Defensa, 10 oleadas (8 a 12 min) | 1.500 + 250 por oleada superada | 20 % de ganar 3 por élite derrotado; 3 seguros por jefe (Fase 3) | 400 por ganar + 60 por oleada: 1.000 en amenaza I; ×1,15, ×1,3 y ×1,5 en II, III y IV |
+| Partida PvP de 6 min (Todos contra todos) | 2.500, +500 al 1.º | 3, 2, 2 y 1 por puesto (× racha en la Fase 2) | 600, y +250, +170 o +90 a los tres primeros |
 
-- La primera misión da un plano Especial seguro (es parte del tutorial). Decidido por RAccess17 el 21 de diciembre de 2026, para que la primera parte esté fabricada antes del minuto 10:
-  - **Corta:** 5 oleadas en vez de 10, solo si todo el escuadrón está en su primera misión.
-  - **Garantizada:** ganes o pierdas, si participaste recibes el plano y tus Créditos suben hasta los 3.000 que cuesta fabricarlo.
+- El primer despliegue, misión o partida, sube al nivel 2 (es parte del tutorial). Decidido por RAccess17 el 21 de diciembre de 2026, para que la primera parte esté fabricada antes del minuto 10:
+  - **Corta:** si es una misión, 5 oleadas en vez de 10, solo si todo el escuadrón está en su primer despliegue.
+  - **Garantizada:** ganes o pierdas, si participaste llegas al nivel 2 y tus Créditos suben hasta los 3.000 que cuesta fabricar su plano.
   - **Plano:** el Lanzacohetes. La Escopeta de doble cañón llega al final de la Fase 1, con el Ligero.
-- **Quien entra a mitad de misión** cobra solo las oleadas que peleó; la victoria le cuenta (plano, lástima, amenaza nueva) si peleó al menos la mitad. Cada mecha hostil derribado da a cada participante un 20 % de probabilidad de 3 Isótopos, ganes o pierdas (era 1; RAccess17 lo subió el 23 de diciembre de 2026, porque una misión daba 0,6 de media y el cosmético más barato cuesta 20).
-- **Amenaza IV:** paga ×1,5 Créditos (`Economy.THREAT_PAY`) y no tiene planos propios: puede soltar cualquiera que falte.
-- Sistema de lástima: si llevas 4 misiones seguidas sin plano, la siguiente lo garantiza.
-- Cada nivel de amenaza tiene su grupo de planos (I: Especiales, II: chasis, III: Prototipos). El plano se elige entre los que aún no tienes de ese grupo. Con el grupo completo, cada duplicado vale 5 Isótopos, así ninguna misión se siente vacía al final.
+- **Quien entra a mitad de misión** cobra solo las oleadas que peleó; la victoria le cuenta (amenaza nueva) si peleó al menos la mitad. Cada mecha hostil derribado da a cada participante un 20 % de probabilidad de 3 Isótopos, ganes o pierdas (era 1; RAccess17 lo subió el 23 de diciembre de 2026, porque una misión daba 0,6 de media y el cosmético más barato cuesta 20).
+- **Amenaza IV:** paga ×1,5 Créditos (`Economy.THREAT_PAY`).
+- **Pago de una partida** (`Data/Matches`, `Logic/Loot`): paga parecido a una misión por minuto, para que ningún modo sea el obligatorio (antes eran 1.500 Créditos).
+  - Hay que hacer 2.500 de daño en una partida completa, menos en proporción si entraste tarde.
+  - El bono de puesto y los Isótopos solo se dan si peleó otro Operador, y el bono solo a quien quedó por delante de alguno. Contra bots se cobra la base.
+  - Una partida que acaba antes de 3 minutos paga en proporción, para que dos amigos no se derriben por turnos.
+  - Quien entra tarde cobra la parte que peleó; quien abandona no cobra.
 - Para cobrar el botín hay que participar, así nadie se queda AFK. Cuenta el daño: al menos el 10 % de la parte que te toca de la vida total de los enemigos (`Logic/MissionRules`; jugando solo en amenaza I, 5 drones en la primera misión y 15 en la de 10 oleadas). El tiempo vivo no cuenta: en la prueba del 21 de diciembre de 2026, un Armazón quieto aguantó hasta el final.
 - **Reglas exactas del hito 3a** (21 de diciembre de 2026; `Data/Economy`, `Logic/Loot`):
-  - **Derrota:** paga el 30 % de lo que ganaron las oleadas superadas (sus 250 y su parte de los 1.500 base). Perder sin superar ninguna no paga nada, para que no convenga desplegarse y autodestruirse.
-  - **Planos y lástima:** solo cuentan las misiones ganadas. Una derrota ni sortea plano ni suma a la lástima.
-  - **Sorteo:** solo salen planos de piezas que ya existen en el juego (`Data/MechaParts`). Mientras el Lanzacohetes sea la única Especial, los siguientes planos se pagan en Isótopos.
+  - **Derrota:** da toda la experiencia de sus oleadas, sin los 400 de ganar. En Créditos paga el 30 % de lo que ganaron las oleadas superadas (sus 250 y su parte de los 1.500 base). Perder sin superar ninguna no paga nada, para que no convenga desplegarse y autodestruirse.
   - **Sin participar:** no se cobra y la misión no cuenta, así que el bono de la primera misión se conserva.
 - No hay tope diario de Isótopos en PvP: solo compran cosméticos, así que no protegen ningún balance.
 - La pantalla de botín aparece al terminar la misión, no al volver a la base. No hay que recoger nada.
+
+## Niveles
+
+RAccess17, 24 de diciembre de 2026: el progreso no debe estar bloqueado al PvE. Las misiones y las partidas dan experiencia, y cada nivel abre siempre el mismo plano, así que siempre se sabe qué sigue. La parte se fabrica después con Créditos. Un nivel no da poder: todo cabe en los mismos 100 de Capacidad de Reactor. Números de partida, en `Data/Levels`; reglas, en `Logic/Levels`.
+
+| Nivel | Experiencia en total | Plano | Fabricar |
+| --- | --- | --- | --- |
+| 2 | 500 (el primer despliegue) | Lanzacohetes | 3.000 Créd. |
+| 3 | 4.500 | Chasis Ligero | 15.000 Créd. |
+| 4 | 7.500 | Cañón de Pulso | 3.000 Créd. |
+| 5 | 12.000 | Chasis Pesado | 15.000 Créd. |
+| 6 | 15.500 | Motor Turbo | 3.000 Créd. |
+| 7 | 19.500 | Refrigeración | 3.000 Créd. |
+| 8 | 24.500 | Mortero | 20.000 Créd. |
+| 9 en adelante | 4.000 más cada uno | 5 Isótopos | — |
+
+- El Cañón de Pulso va antes que el Pesado porque el equipo básico del Pesado ya lo trae: después, ese nivel no daría nada.
+- Un nivel cuyo plano ya tienes da 5 Isótopos.
+- **Perfiles anteriores:** conservan todos sus planos y empiezan en el nivel más alto cuyos planos, y los de los niveles anteriores, ya tenían (migración v5).
+- Los niveles son el Rango de Operador que estaba previsto para la Fase 2.
+- **La Licencia de Operador conserva su +25 % de experiencia** (RAccess17, 24 de diciembre de 2026), aunque ahora la experiencia abre planos: llega antes a los mismos niveles, sin planos exclusivos ni ventaja en CR. Es la única excepción a "nunca se vende progreso".
 
 ## Racha de combate y Puntos de Liga
 
@@ -134,27 +157,27 @@ Con menos de 8 jugadores, los Puntos de Liga, positivos y negativos, se multipli
 
 Fabricar es instantáneo y cada parte se fabrica una sola vez: es tuya para siempre. No hay temporizadores ni costo de reparación. Los brazos son cosméticos y no se fabrican.
 
-| Rareza | Partes del MVP | Plano | Costo de fabricar |
+| Rareza | Partes del MVP | Origen | Costo de fabricar |
 | --- | --- | --- | --- |
 | Estándar | Chasis Medio, Rifle de Asalto, Repulsor, Microcohetes, Supercapacitores | Vienen con el Armazón inicial | Gratis |
-| Especial | Motor Turbo, Refrigeración, Lanzacohetes, Cañón de Pulso | Amenaza I | 3.000 Créd. |
-| Chasis | Chasis Ligero y Pesado, cada uno con su [equipo básico](mechas-y-partes.md#armas-por-chasis) | Amenaza II | 15.000 Créd. |
-| Prototipo | Mortero | Amenaza III | 20.000 Créd. |
+| Especial | Motor Turbo, Refrigeración, Lanzacohetes, Cañón de Pulso | Niveles 2, 4, 6 y 7 | 3.000 Créd. |
+| Chasis | Chasis Ligero y Pesado, cada uno con su [equipo básico](mechas-y-partes.md#armas-por-chasis) | Niveles 3 y 5 | 15.000 Créd. |
+| Prototipo | Mortero | Nivel 8 | 20.000 Créd. |
 
 La rareza no da más poder: todas las partes compiten dentro del límite de 100 de Capacidad de Reactor. Las Armas y los Tácticos son exclusivos de su chasis.
 
 ## Ritmo
 
-Con el equipo básico quedan 7 planos por ganar en lugar de 10, así que la meta de unas 35 misiones y cerca de 6 horas está **por revisar**: con la probabilidad actual tomaría unas 25. Los planos son el límite real; los Créditos deben alcanzar para fabricar cada plano en cuanto cae.
+Hay 7 planos por ganar, en unas 25 misiones o partidas, cerca de 4 horas (ritmo elegido por RAccess17 el 24 de diciembre de 2026). Los niveles son el límite real; los Créditos deben alcanzar para fabricar cada plano en cuanto se abre (lo comprueba `tests/Loot.spec.luau`, jugando solo misiones o solo partidas).
 
 | Momento | Qué debe haber pasado |
 | --- | --- |
 | Minuto 2 | Primer despliegue, guiado por el tutorial |
 | Minuto 10 | Primer plano y primera parte fabricada e instalada |
-| Hora 1 | Una parte nueva en cada ranura del MVP |
-| Unas 6 horas (por revisar) | Los 7 planos del MVP; empiezan los Ajustes (Fase 2) |
+| Hora 1 | El Chasis Ligero |
+| Unas 4 horas | Los 7 planos del MVP; empiezan los Ajustes (Fase 2) |
 
-Regla: ninguna misión debe sentirse vacía. Cada una deja Créditos hacia la siguiente parte, y la lástima garantiza algo nuevo al menos cada 5 misiones.
+Regla: ninguna misión debe sentirse vacía. Cada una deja Créditos hacia la siguiente parte, y experiencia hacia un plano que ya se conoce.
 
 ## Gastos y progresión a largo plazo
 
@@ -165,7 +188,7 @@ Regla: ninguna misión debe sentirse vacía. Cada una deja Créditos hacia la si
 | Desbloquear Ajustes | Abre la ranura de Ajuste de una parte (los Ajustes genéricos salen como planos de PvE): 8.000 Créd. en partes Estándar y Especiales, 20.000 en chasis y Prototipos. Ponerlo o quitarlo es gratis | Créditos | Fase 2 |
 | Cosméticos básicos | Pinturas y calcomanías sencillas | Créditos | Fase 2 |
 | Cosméticos exclusivos | Brazos, cabinas, accesorios, pinturas animadas, trofeos de bahía (de 20 a 300 Isótopos) | Isótopos | Fase 2 |
-| Rango de Operador | Experiencia por misión y partida; cada rango da Isótopos o cosméticos, nunca poder | — | Fase 2 |
+| Niveles (Rango de Operador) | Experiencia por misión y partida; tras el nivel 8, cada uno da Isótopos. Cosméticos, en la Fase 2 | — | MVP |
 | Maestría de parte | Usar una parte desbloquea pinturas y efectos solo para esa parte | — | Fase 3 |
 
 Cuando ya tienes todas las partes, los Créditos siguen sirviendo para Ajustes y partes de temporada, y los Isótopos mantienen su valor porque los cosméticos nunca se acaban. Rango, Maestría y Puntos de Liga reemplazan al rebirth como meta a largo plazo.
@@ -176,7 +199,7 @@ RAccess17 aprobó el plan el 14 de diciembre de 2026. Regla fija: nunca se vende
 
 | Producto | Qué es | Por qué vale la pena | Fase |
 | --- | --- | --- | --- |
-| Licencia de Operador (suscripción mensual) | +25 % de Créditos y experiencia, más un estilo de bahía y un color exclusivos | Ingreso recurrente; los planos siguen siendo el límite real, así que casi no acelera nada | 2 |
+| Licencia de Operador (suscripción mensual) | +25 % de Créditos y experiencia (ver [Niveles](#niveles)), más un estilo de bahía y un color exclusivos | Ingreso recurrente; acelera los niveles y la fabricación, pero no da nada que no se gane jugando | 2 |
 | Servidores privados | Partidas entre amigos y práctica | Barato, esperado en Roblox, casi sin código | 2 |
 | Anuncios con recompensa (opcionales) | Ver un video al terminar una misión da +50 % de Créditos de esa misión, con tiempo de espera entre usos | Monetiza al jugador que nunca paga | 2 |
 | Pagos por participación Premium | Insignia o color de cabina para usuarios Premium | Roblox paga por el tiempo de juego Premium | 2 |
@@ -208,6 +231,6 @@ Fuentes: [Monetización en Roblox](https://create.roblox.com/docs/en-us/get-star
 
 1. **Todos los números en configuración.** Costos, botín y tasas viven en módulos de datos (`src/shared/Data/Economy.luau`), nunca dentro de la lógica.
 2. **El servidor es la autoridad.** El cliente solo pide ("fabricar Lanzacohetes"); el servidor valida y aplica. El cliente nunca envía cantidades ni resultados de botín.
-3. **El botín se calcula en el servidor al terminar la actividad**, con el contador de lástima guardado en el perfil.
+3. **El botín se calcula en el servidor al terminar la actividad**.
 4. **Transacciones atómicas.** Cada fabricación descuenta y entrega en un solo paso; si algo falla, no se cobra.
 5. **Registro de economía** con AnalyticsService (botín, fabricaciones, gastos) para afinar el ritmo con datos reales.

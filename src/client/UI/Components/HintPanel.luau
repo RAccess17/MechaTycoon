@@ -16,6 +16,7 @@ export type Props = {
 	hint: Tutorial.Id,
 	theme: Themes.Name,
 	input: Enum.PreferredInput,
+	match: boolean?, -- in the arena: nothing there to defend
 }
 
 type Hint = { title: string, why: string, key: string?, pad: string?, touch: string? }
@@ -68,6 +69,14 @@ local HINTS: { [string]: Hint } = {
 	craft = { title = "FABRICA TU PRIMER PLANO", why = "En la consola de tu bahía, frente a tu Armazón" },
 }
 
+-- Why, in an arena match, where it is not the mission's.
+local IN_MATCH: { [string]: string } = {
+	move = "Cada rival va por su cuenta: usa las coberturas",
+	fire = "Baja primero el escudo y luego el blindaje",
+	dash = "Esquiva cohetes y rompe la puntería del rival",
+	melee = "Un puñetazo de cerca pega fuerte. No podrás hacer nada más hasta terminarlo",
+}
+
 local function HintPanel(props: Props)
 	local hint = HINTS[props.hint]
 	local key = if props.input == Enum.PreferredInput.Touch
@@ -115,7 +124,7 @@ local function HintPanel(props: Props)
 				[React.Tag] = "Body",
 				LayoutOrder = 2,
 				AutomaticSize = Enum.AutomaticSize.XY,
-				Text = hint.why,
+				Text = if props.match then IN_MATCH[props.hint] or hint.why else hint.why,
 			}),
 		}),
 	})

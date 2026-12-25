@@ -26,6 +26,7 @@ local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulat
 local Frames = require(ReplicatedStorage.Shared.Frames)
 local MechaParts = require(ReplicatedStorage.Shared.Data.MechaParts)
 local ModelValidator = require(script.Parent.Parent.Frame.ModelValidator)
+local Pilots = require(ReplicatedStorage.Shared.Pilots)
 local TelemetryService = require(script.Parent.TelemetryService)
 
 local DeployService = {}
@@ -68,16 +69,15 @@ local function setCombatInputs(player: Player, on: boolean)
 	end
 end
 
--- Where `player`'s Frame lands: of the deploy zone's SpawnLocations, the one farthest from the
--- other players' Frames, so two players never land on each other (the PvP test arena has one at
--- each end). The Frame faces where the SpawnLocation faces, flattened.
-local function landingPoint(player: Player, zoneName: string): CFrame?
+-- Where `player`'s Frame (or a match's bot) lands: of the deploy zone's SpawnLocations, the one farthest from
+-- the other Frames, so two never land on each other. The Frame faces where the SpawnLocation faces, flattened.
+function DeployService.landingPoint(player: Pilots.Pilot, zoneName: string): CFrame?
 	local zone = Workspace:FindFirstChild(zoneName)
 	if zone == nil then
 		return nil
 	end
 	local others: { Vector3 } = {}
-	for _, other in Players:GetPlayers() do
+	for _, other in Pilots.all() do
 		local frame = other ~= player and Frames.of(other)
 		local root = frame and frame.PrimaryPart
 		if root then
@@ -136,7 +136,7 @@ function DeployService.deploy(player: Player, devSlots: { [string]: string }?, z
 		return problem
 	end
 	local zone = zoneName or zones[player] or Deploy.ZONE
-	local landing = landingPoint(player, zone)
+	local landing = DeployService.landingPoint(player, zone)
 	if landing == nil then
 		return `no SpawnLocation in Workspace.{zone}`
 	end

@@ -23,6 +23,7 @@ local ROLES = {
 		Text = color.acero200,
 		Accent = color.amarilloObra,
 		OnAccent = color.acero900,
+		Empty = color.acero500,
 	},
 	Cockpit = {
 		Background = color.acero900,
@@ -31,6 +32,7 @@ local ROLES = {
 		Text = color.luzCabina,
 		Accent = color.luzCabina,
 		OnAccent = color.acero900,
+		Empty = color.hudVacio,
 	},
 }
 
@@ -58,6 +60,7 @@ local RULES: { Rule } = {
 	{ selector = ".Line", properties = { BackgroundColor3 = "$Border", BorderSizePixel = 0 } },
 	{ selector = ".Meter", properties = { BackgroundColor3 = "$Accent", BorderSizePixel = 0 } },
 	{ selector = ".MeterNew", properties = { BackgroundColor3 = "$Text", BorderSizePixel = 0 } },
+	{ selector = ".MeterEmpty", properties = { BackgroundColor3 = "$Empty", BorderSizePixel = 0 } },
 	{ selector = ".MeterAlarm", properties = { BackgroundColor3 = color.alarma, BorderSizePixel = 0 } },
 	{ selector = ".HoldTrack", properties = { BackgroundColor3 = "$Background", BorderSizePixel = 0 } },
 	{ selector = ".Callout", properties = { BackgroundColor3 = "$Accent", BorderSizePixel = 0 } },

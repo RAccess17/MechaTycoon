@@ -378,8 +378,8 @@ event ProfileState {
 	Data: struct {
 		Credits: u32,
 		Isotopes: u32,
-		Pity: u8,
 		Missions: u32,
+		Xp: u32, -- in all; the level comes from it (Logic/Levels)
 		Threat: u8, -- the highest unlocked
 		Blueprints: string[],
 		Parts: string[],
@@ -410,9 +410,52 @@ event MissionReport {
 		Threat: u8,
 		Missed: u8, -- waves over before they joined
 		Unlocked: u8?, -- the threat this mission opened
-		Blueprint: string?,
-		PityLeft: u8,
+		Xp: u32,
+		TotalXp: u32, -- with it
+		Leveled: u16, -- of the Isotopes, from levels with no blueprint to give
+		Blueprints: string[], -- opened by the levels passed
 	},
+}
+
+-- What a finished arena match paid (LootService), to each Operator in it, and how everyone did.
+event MatchReport {
+	From: Server,
+	Type: Reliable,
+	Call: SingleSync,
+	Data: struct {
+		Participated: boolean,
+		Place: u8,
+		Credits: u32,
+		Bonus: u32, -- the first activity's top up
+		Isotopes: u16, -- in all
+		Leveled: u16, -- of them, from levels with no blueprint to give
+		Xp: u32,
+		TotalXp: u32,
+		Blueprints: string[],
+		Bots: u8, -- brought down
+		Standings: struct {
+			Name: string,
+			Kills: u8,
+			Deaths: u8,
+			Own: boolean,
+		}[],
+	},
+}
+
+-- From the global menu: into the arena, as from its pad (MatchService).
+event JoinMatch {
+	From: Client,
+	Type: Reliable,
+	Call: SingleSync,
+	Data: u8(0..0),
+}
+
+-- The match report's button: true to play the next one, false to go back to the base.
+event MatchChoice {
+	From: Client,
+	Type: Reliable,
+	Call: SingleSync,
+	Data: boolean,
 }
 
 -- Mission Modules (ModuleService): three to choose from, for Seconds.

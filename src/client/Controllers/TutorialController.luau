@@ -15,6 +15,7 @@ local Destruction = require(ReplicatedStorage.Shared.Data.Destruction)
 local FrameBudget = require(script.Parent.Parent.FrameBudget)
 local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
 local Frames = require(ReplicatedStorage.Shared.Frames)
+local MatchStatus = require(script.Parent.Parent.UI.State.MatchStatus)
 local MechaParts = require(ReplicatedStorage.Shared.Data.MechaParts)
 local ProfileState = require(script.Parent.Parent.UI.State.ProfileState)
 local SensorState = require(script.Parent.Parent.UI.State.SensorState)
@@ -130,9 +131,12 @@ local function read(): Tutorial.State?
 	local mission = ReplicatedStorage:FindFirstChild("Mission")
 	local frame = Frames.of(player)
 	local root = frame and frame.PrimaryPart
-	local inMission = mission ~= nil
+	local match = MatchStatus.status()
+	local inMission = (
+		mission ~= nil
 		and mission:GetAttribute("State") == "Running"
 		and player:GetAttribute("InSquad") == true
+	) or (match ~= nil and match.state == "Running")
 	local standing = root ~= nil
 		and root:GetAttribute(Attr.Arriving) ~= true
 		and player:GetAttribute(Destruction.DOWN) ~= true
@@ -174,7 +178,7 @@ local function read(): Tutorial.State?
 		seen = seen,
 		near = near,
 		hull = hull,
-		paused = type(deadline) == "number" and deadline > 0,
+		paused = match == nil and type(deadline) == "number" and deadline > 0,
 		repairing = player:GetAttribute("Repairing") == true,
 	}
 end

@@ -14,8 +14,8 @@ export type Change = {
 	isotopes: number?, -- delta
 	blueprints: { string }?, -- blueprint ids to grant (must not be owned yet)
 	parts: { string }?, -- part ids to grant (must not be owned yet)
-	missions: number?, -- paid missions to add
-	pity: number?, -- the new count, not a delta
+	missions: number?, -- paid activities to add
+	xp: number?, -- experience to add
 	threat: number?, -- the new unlocked level, not a delta; it never goes down
 	loadoutSlots: number?, -- the new number of loadouts that fit, not a delta; it never goes down
 }
@@ -70,7 +70,7 @@ function Transaction.validate(profile: ProfileSchema.Profile, change: Change): s
 		or checkGrants("blueprint", change.blueprints, profile.blueprints)
 		or checkGrants("part", change.parts, profile.parts)
 		or checkCount("missions", change.missions, 0)
-		or checkCount("pity", change.pity, 0)
+		or checkCount("xp", change.xp, 0)
 		or checkCount("threat", change.threat, profile.threat)
 		or checkCount("loadoutSlots", change.loadoutSlots, profile.loadoutSlots)
 end
@@ -92,7 +92,7 @@ function Transaction.apply(profile: ProfileSchema.Profile, change: Change): (boo
 		profile.parts[id] = true
 	end
 	profile.missions += change.missions or 0
-	profile.pity = change.pity or profile.pity
+	profile.rank.xp += change.xp or 0
 	profile.threat = change.threat or profile.threat
 	profile.loadoutSlots = change.loadoutSlots or profile.loadoutSlots
 	return true, nil

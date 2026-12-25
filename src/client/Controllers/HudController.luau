@@ -186,6 +186,7 @@ function HudController.Start()
 				bay = if type(bay) == "number" then bay else nil,
 				credits = profile.credits,
 				isotopes = profile.isotopes,
+				xp = profile.xp,
 			})
 		end)
 	)

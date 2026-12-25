@@ -17,6 +17,7 @@ export type Profile = {
 	credits: number,
 	isotopes: number,
 	missions: number,
+	xp: number, -- in all; the level comes from it (Logic/Levels)
 	threat: number, -- the highest unlocked
 	blueprints: { [string]: true },
 	parts: { [string]: true },
@@ -29,6 +30,7 @@ ProfileState.profile = Charm.atom({
 	credits = 0,
 	isotopes = 0,
 	missions = 0,
+	xp = 0,
 	threat = 1,
 	blueprints = {},
 	parts = {},

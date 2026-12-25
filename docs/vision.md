@@ -21,7 +21,7 @@ Todo el progreso sale del combate. La base es una parada corta para convertir el
 1. **Hangar (a pie, zona segura).** En tu bahía del hangar común eliges build, instalas partes, Ajustes y pintura, y la pruebas en el campo de tiro.
 2. **Despliegue.** Subes al Armazón en la plataforma y eliges misión PvE o partida PvP.
 3. **Combate.** Misiones de oleadas o partidas PvP de pocos minutos.
-4. **Botín.** Al terminar aparece la pantalla de botín: Créditos, Isótopos y, en PvE, planos.
+4. **Botín.** Al terminar aparece la pantalla de botín: Créditos, Isótopos y experiencia; subir de nivel abre planos, en PvE y en PvP.
 5. **De vuelta al Hangar.** En la consola de tu bahía fabricas al instante las partes cuyos planos tienes y las montas ahí mismo.
 
 *Diagram: Todo se gana peleando; la base solo prepara el siguiente despliegue (loop principal · 5 pasos en 2 zonas)*
@@ -62,7 +62,7 @@ El riesgo: si más horas dan un mecha más fuerte, el PvP se vuelve "time-to-win
 | B. Comodidad del Tycoon | Gamepasses como 2x Créditos o auto-recolección | Es lo que el jugador de Tycoon espera comprar | Acelera la progresión; solo es aceptable si D1 = C |
 | C. Pase de temporada | Recompensas por jugar, con pista gratis y de pago | Retención e ingreso recurrente | Necesita contenido constante, difícil en solitario |
 
-**Decidido: cosméticos y servicios, nunca progreso.** La opción B quedó sin efecto al eliminar la fábrica, y RAccess17 aprobó el plan E7 de la [spec de economía](economia.md), donde también están las ideas descartadas. No hay 2x Créditos genérico ni comodidades de Tycoon. Nunca se venden planos, materiales raros ni partes.
+**Decidido: cosméticos y servicios, nunca progreso.** La opción B quedó sin efecto al eliminar la fábrica, y RAccess17 aprobó el plan E7 de la [spec de economía](economia.md), donde también están las ideas descartadas. No hay 2x Créditos genérico ni comodidades de Tycoon. Nunca se venden planos, materiales raros ni partes. Única excepción al "nunca progreso": el +25 % de experiencia de la Licencia de Operador, que acelera los niveles (RAccess17, 24 de diciembre de 2026).
 
 | Fase | Qué se vende |
 | --- | --- |

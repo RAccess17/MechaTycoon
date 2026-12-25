@@ -1,6 +1,6 @@
 --!strict
--- The zones outside the missions (Data/Zones): the PvP arena, the firing range and the development room. Their prompts
--- in the base deploy the player's Frame there, and the panel in the cockpit (UI/Screens/ZonePanel)
+-- The zones outside the missions and the matches (Data/Zones): the firing range and the development room. Their prompt
+-- in the base deploys the player's Frame there, and the panel in the cockpit (UI/Screens/ZonePanel)
 -- takes them back. In the development room the same panel puts bots (BotService) and debugging aids
 -- in the server's hands: every request is checked against Data/DevAccess and against where the
 -- player is, so none of it exists in the live game.
@@ -23,6 +23,7 @@ local Enemies = require(ReplicatedStorage.Shared.Data.Enemies)
 local EnemyService = require(script.Parent.EnemyService)
 local FrameSimulation = require(ReplicatedStorage.Shared.Simulation.FrameSimulation)
 local Frames = require(ReplicatedStorage.Shared.Frames)
+local MatchService = require(script.Parent.MatchService)
 local MechaParts = require(ReplicatedStorage.Shared.Data.MechaParts)
 local MissionService = require(script.Parent.MissionService)
 local Net = require(ReplicatedStorage.Shared.Net.Server)
@@ -186,8 +187,9 @@ function ZoneService.enter(player: Player, name: string)
 		return
 	end
 	MissionService.leave(player)
+	MatchService.leave(player)
 	player:SetAttribute(Zones.ATTRIBUTE, name)
-	player:SetAttribute(Teams.DEV_ROOM, if name ~= "Arena" then true else nil)
+	player:SetAttribute(Teams.DEV_ROOM, true)
 	local problem = DeployService.deploy(player, nil, zone.folder)
 	if problem then
 		warn(`[ZoneService] {player.Name} could not deploy to {name}: {problem}`)
@@ -315,25 +317,6 @@ local function makePrompt(parent: Instance, zone: string, object: string)
 	prompt.Parent = parent
 end
 
--- The arena's terminal in the yard.
-local function buildGate(base: Instance)
-	local source = find(Zones.GATE_ASSET)
-	if source == nil then
-		warn(`[ZoneService] no Assets/{Zones.GATE_ASSET}: nobody can enter the arena`)
-		return
-	end
-	local gate = source:Clone() :: Model
-	local root = gate:FindFirstChild("Root") :: BasePart
-	gate.PrimaryPart = root
-	local at = Zones.GATE_AT
-	gate:PivotTo(CFrame.new(at.x, root.Size.Y / 2, at.z) * CFrame.Angles(0, math.rad(at.yaw), 0))
-	gate.Parent = base
-	local spot = gate:FindFirstChild(Zones.GATE_SPOT, true)
-	if spot then
-		makePrompt(spot, "Arena", `{Zones.GATE_CODE} · {Zones.ZONES.Arena.title}`)
-	end
-end
-
 -- The firing range and its entrance.
 local function buildRange(base: Instance)
 	local zone = Zones.ZONES.Range
@@ -358,7 +341,6 @@ function ZoneService.Init() end
 function ZoneService.Start()
 	local base = Workspace:FindFirstChild(Base.FOLDER)
 	if base then
-		buildGate(base)
 		buildRange(base)
 	end
 	ProximityPromptService.PromptTriggered:Connect(function(prompt, player)
@@ -370,7 +352,7 @@ function ZoneService.Start()
 	Net.LeaveZone.On(function(player: Player)
 		if not mayAsk(player) then
 			return
-		elseif MissionService.abandon(player) then
+		elseif MissionService.abandon(player) or MatchService.abandon(player) then
 			return
 		elseif player:GetAttribute(Zones.ATTRIBUTE) ~= nil then
 			DeployService.toBase(player)
